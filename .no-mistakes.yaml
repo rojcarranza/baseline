@@ -1,7 +1,10 @@
 # Gate settings, read from the default branch. Project commands stay off.
+no_ci: true
+allow_repo_commands: false
 commands:
   lint: "python3 -B -m compileall -q baselinelib bin tests && shellcheck hooks/pre-push templates/pre-push.shim .githooks/pre-push scripts/gate && PATH=\"$PWD/bin:$PATH\" sh -c 'baseline size . && baseline scan .'"
   test: "scripts/gate"
-review:
-  conversation: true
-no_ci: true
+gates:
+  - name: pr-agent-review
+    after: review
+    command: python3 "$HOME/.no-mistakes/review-gate/review-gate.py"

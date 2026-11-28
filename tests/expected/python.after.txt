@@ -1,6 +1,6 @@
 PASS      1 one-rule-file    AGENTS.md, one-line CLAUDE.md and current block v1
 PASS      2 rule-file-small  AGENTS.md has 11 lines and 494 bytes
-PASS      3 gate-settings    .no-mistakes.yaml has commands and review, no_ci matches
+PASS      3 gate-settings    .no-mistakes.yaml has commands and a review gate, no_ci matches
 PASS      4 push-hook        .githooks/pre-push set in this working copy
 PASS      5 agent-no-push    agent deny rule for git push
 PASS      6 no-secrets       .env ignored, scanner in the gate, nothing found

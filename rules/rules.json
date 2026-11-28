@@ -14,7 +14,7 @@
     {"id": "rule-file-small", "owner": "project", "enforcer": "check program", "when": "day 0",
      "text": "The rule file stays small: a warning above 200 lines or about 20 KB"},
     {"id": "gate-settings", "owner": "project", "enforcer": "check program", "when": "day 0",
-     "text": "Gate settings in .no-mistakes.yaml: project commands off, the review step named, no_ci matching reality"},
+     "text": "Gate settings in .no-mistakes.yaml: project commands off, a review gate after the review step, no_ci matching reality"},
     {"id": "push-hook", "owner": "baseline", "enforcer": "git hook", "when": "day 0",
      "text": "Direct pushes are refused: .githooks/pre-push, with the hook folder set in each working copy"},
     {"id": "agent-no-push", "owner": "project", "enforcer": "Claude Code", "when": "day 0",

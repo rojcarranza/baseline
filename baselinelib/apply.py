@@ -10,6 +10,9 @@ from .project import HOME, UsageError, git
 BRANCH = "chore/baseline-setup"
 DENY = "Bash(git push:*)"
 GATE_STEPS = " && baseline size . && baseline scan ."
+# The review gate the owner's projects already use; its folder comes from the dotfiles projects.
+REVIEW_GATE = ["gates:", "  - name: pr-agent-review", "    after: review",
+               '    command: python3 "$HOME/.no-mistakes/review-gate/review-gate.py"']
 
 
 def _starter(p):
@@ -65,24 +68,31 @@ def _agent_settings(p, notes):
 
 def _gate(p, notes):
     text = p.read(".no-mistakes.yaml")
+    lint = p.profile().get("lint_command")
+    test = p.profile().get("test_command")
     if text is None:
-        lint = p.profile().get("lint_command")
-        test = p.profile().get("test_command")
-        lines = ["# Gate settings, read from the default branch. Project commands stay off.", "commands:"]
+        lines = ["# Gate settings, read from the default branch. Project commands stay off."]
+        if not checks.has_workflows(p):
+            lines.append("no_ci: true")
+        lines += ["allow_repo_commands: false", "commands:"]
         lines.append("  lint: " + json.dumps((lint + GATE_STEPS) if lint else GATE_STEPS[4:]))
         if test:
             lines.append("  test: " + json.dumps(test))
-        lines += ["review:", "  conversation: true"]
-        if not checks.has_workflows(p):
-            lines.append("no_ci: true")
-        return {".no-mistakes.yaml": "\n".join(lines) + "\n"}
+        return {".no-mistakes.yaml": "\n".join(lines + REVIEW_GATE) + "\n"}
     lines = text.splitlines()
     if not p.has_top_key(text, "commands"):
         lines += ["commands:", "  lint: " + json.dumps(GATE_STEPS[4:])]
     else:
         lines = _extend_lint(lines, notes)
-    if not p.has_top_key(text, "review"):
-        lines += ["review:", "  conversation: true"]
+    if test and not p.gate_commands().get("test") and not any(g.get("after") == "test" for g in p.gates()):
+        start = next(i for i, l in enumerate(lines) if l.startswith("commands:"))
+        lines.insert(start + 1, "  test: " + json.dumps(test))
+    if not any(g.get("after") == "review" for g in p.gates()):
+        if p.has_top_key(text, "gates"):
+            start = next(i for i, l in enumerate(lines) if l.startswith("gates:"))
+            lines[start + 1:start + 1] = REVIEW_GATE[1:]
+        else:
+            lines += REVIEW_GATE
     if not checks.has_workflows(p) and not any(l.strip() == "no_ci: true" for l in lines):
         lines.append("no_ci: true")
     new = "\n".join(lines) + "\n"

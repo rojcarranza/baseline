@@ -192,7 +192,8 @@ class Apply(Sandbox):
 
     def test_extending_an_existing_lint_command_with_a_backslash_keeps_it_intact(self):
         work = make(self.tmp, "docs")
-        gate = 'commands:\n  lint: "grep -E \'\\\\.md$\' README.md"\nreview:\n  conversation: true\nno_ci: true\n'
+        gate = ('commands:\n  lint: "grep -E \'\\\\.md$\' README.md"\ngates:\n  - name: pr-agent-review\n'
+                '    after: review\n    command: run-review\nno_ci: true\n')
         (work / ".no-mistakes.yaml").write_text(gate)
         run(work, "git", "add", "-A")
         run(work, "git", "commit", "-qm", "chore: gate")
@@ -218,11 +219,55 @@ class Apply(Sandbox):
         self.assertIn('test: "swift test"', gate)
         self.assertEqual(run(work, "git", "show", "--stat", "--format=", "HEAD").stdout.count(".baseline/profile.json"), 1)
 
-    def test_existing_gate_keeps_its_commands_and_gains_the_steps(self):
+    def test_existing_gate_keeps_everything_and_only_extends_the_lint_line(self):
         work = make(self.tmp, "purity-armor")
+        original = (work / ".no-mistakes.yaml").read_text()
         baseline(work, "apply")
-        self.assertEqual((work / ".no-mistakes.yaml").read_text(),
-                         'commands:\n  lint: "swiftlint && baseline size . && baseline scan ."\n  test: "swift test"\nreview:\n  conversation: true\nno_ci: true\n')
+        want = original.replace("  lint: python3 scripts/check_links.py --secrets\n",
+                                '  lint: "python3 scripts/check_links.py --secrets && baseline size . && baseline scan ."\n')
+        self.assertNotEqual(want, original)
+        self.assertEqual((work / ".no-mistakes.yaml").read_text(), want)
+
+    def test_new_projects_get_the_same_review_gate_the_owners_projects_use(self):
+        work = make(self.tmp, "docs")
+        baseline(work, "apply")
+        self.assertEqual((work / ".no-mistakes.yaml").read_text(), (
+            "# Gate settings, read from the default branch. Project commands stay off.\n"
+            "no_ci: true\nallow_repo_commands: false\ncommands:\n  lint: \"baseline size . && baseline scan .\"\n"
+            "gates:\n  - name: pr-agent-review\n    after: review\n"
+            "    command: python3 \"$HOME/.no-mistakes/review-gate/review-gate.py\"\n"))
+
+    def test_a_gate_file_without_a_review_gate_gets_one_inside_its_gates_list(self):
+        work = make(self.tmp, "docs")
+        (work / ".no-mistakes.yaml").write_text("no_ci: true\ncommands:\n  lint: make lint\ngates:\n  - name: full-suite\n    after: test\n    command: make test\n")
+        run(work, "git", "add", "-A")
+        run(work, "git", "commit", "-qm", "chore: gate")
+        self.assertIn("review gate", [l for l in baseline(work, "check").stdout.splitlines() if " gate-settings " in l][0])
+        baseline(work, "apply")
+        self.assertEqual((work / ".no-mistakes.yaml").read_text(), (
+            "no_ci: true\ncommands:\n  lint: \"make lint && baseline size . && baseline scan .\"\n"
+            "gates:\n  - name: pr-agent-review\n    after: review\n"
+            "    command: python3 \"$HOME/.no-mistakes/review-gate/review-gate.py\"\n"
+            "  - name: full-suite\n    after: test\n    command: make test\n"))
+
+    def test_a_test_suite_kept_in_a_gate_counts_as_the_test_command(self):
+        work = make(self.tmp, "go")
+        (work / ".no-mistakes.yaml").write_text(
+            "no_ci: true\nallow_repo_commands: false\ncommands:\n  lint: make lint && baseline size . && baseline scan .\n"
+            "gates:\n  - name: full-suite\n    after: test\n    command: make test\n"
+            "  - name: pr-agent-review\n    after: review\n    command: run-review\n")
+        run(work, "git", "add", "-A")
+        run(work, "git", "commit", "-qm", "chore: gate")
+        line = [l for l in baseline(work, "check").stdout.splitlines() if " tests-lint " in l][0]
+        self.assertEqual(line, "PASS     11 tests-lint       the gate runs test and lint")
+
+    def test_a_review_key_alone_is_not_a_review_gate(self):
+        work = make(self.tmp, "docs")
+        (work / ".no-mistakes.yaml").write_text("no_ci: true\ncommands:\n  lint: x\nreview:\n  conversation: true\n")
+        run(work, "git", "add", "-A")
+        run(work, "git", "commit", "-qm", "chore: gate")
+        line = [l for l in baseline(work, "check").stdout.splitlines() if " gate-settings " in l][0]
+        self.assertEqual(line, "GAP       3 gate-settings    no review gate: a gates entry with after: review")
 
     def test_long_files_are_listed_and_may_shrink_but_not_grow(self):
         work = make(self.tmp, "go")
@@ -364,8 +409,10 @@ class Doctor(Sandbox):
             ["present", "no-mistakes"], ["missing", "backpass"], ["missing", "kun"], ["missing", "lavish-axi"],
             ["missing", "quota-axi"], ["missing", "chrome-devtools-axi"], ["present", "gh-axi"],
             ["missing", "vision"], ["missing", "treehouse"], ["missing", "tasks-axi"]])
-        self.assertEqual([l.split()[0] for l in lines[10:16]], ["missing", "missing", "missing", "missing", "missing", "present"])
-        self.assertEqual(lines[-1], "next: add the 13 missing items through your dotfiles project")
+        self.assertEqual([l.split()[0] for l in lines[10:17]],
+                         ["missing", "missing", "missing", "missing", "missing", "missing", "present"])
+        self.assertEqual(lines[13].split()[1:3], ["review", "gate"])
+        self.assertEqual(lines[-1], "next: add the 14 missing items through your dotfiles project")
         self.assertEqual(result.returncode, 1)
         self.assertEqual(sorted(p.name for p in self.tmp.rglob("*")), before)
 
@@ -377,6 +424,7 @@ class NoCommand(Sandbox):
         proc = subprocess.Popen(["python3", "-I", "-B", str(BASELINE)], cwd=work, stdin=subprocess.PIPE,
                                 stdout=subprocess.PIPE, text=True)
         self.addCleanup(proc.stdout.close)
+        self.addCleanup(proc.stdin.close)
         self.addCleanup(proc.kill)
         self.assertEqual(proc.wait(timeout=20), 0)
         self.assertEqual(proc.stdout.read(), (EXPECTED / "no-command.txt").read_text())

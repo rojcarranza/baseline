@@ -87,6 +87,27 @@ class Project:
                 commands[key.strip()] = value.strip().strip("'\"")
         return commands
 
+    def gates(self):
+        """The gates: entries of .no-mistakes.yaml as dicts of name, after and command, read line by line."""
+        entries, inside, current = [], False, None
+        for line in (self.read(".no-mistakes.yaml") or "").splitlines():
+            if line.startswith("gates:"):
+                inside = True
+                continue
+            if inside and line[:1] not in (" ", "\t", "", "#", "-"):
+                break
+            body = line.strip()
+            if not inside or not body or body.startswith("#"):
+                continue
+            if body.startswith("- "):
+                current = {}
+                entries.append(current)
+                body = body[2:].strip()
+            key, _, value = body.partition(":")
+            if current is not None and key in ("name", "after", "command"):
+                current[key] = value.strip().strip("'\"")
+        return entries
+
     def gate_text(self):
         return self.read(".no-mistakes.yaml") or ""
 

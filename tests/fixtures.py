@@ -32,7 +32,8 @@ SAMPLES = {
     },
     "purity-armor": {
         "CLAUDE.md": PURITY_RULES,
-        ".no-mistakes.yaml": "commands:\n  lint: \"swiftlint\"\n  test: \"swift test\"\nreview:\n  conversation: true\nno_ci: true\n",
+        # The real project's gate settings, read from its main branch on 28 November.
+        ".no-mistakes.yaml": (Path(__file__).resolve().parent / "fixtures_purity_gate.yaml").read_text(),
         ".githooks/pre-push": "#!/bin/sh\nexit 0\n",
         ".gitignore": ".env\n.build/\n",
         "Sources/PurityArmor/App.swift": "import SwiftUI\n@main struct PurityArmorApp {}\n",

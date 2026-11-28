@@ -55,14 +55,14 @@ def _gate_settings(p):
         return GAP, "allow_repo_commands must not be true"
     if not p.has_top_key(text, "commands"):
         return GAP, "commands section missing"
-    if not p.has_top_key(text, "review"):
-        return GAP, "review step not named"
+    if not any(g.get("after") == "review" for g in p.gates()):
+        return GAP, "no review gate: a gates entry with after: review"
     declared = any(line.strip() == "no_ci: true" for line in text.splitlines())
     if declared and has_workflows(p):
         return GAP, "no_ci is true but the project has CI workflows"
     if not declared and not has_workflows(p):
         return GAP, "no CI workflows and no_ci: true is not declared"
-    return PASS, ".no-mistakes.yaml has commands and review, no_ci matches"
+    return PASS, ".no-mistakes.yaml has commands and a review gate, no_ci matches"
 
 
 def _push_hook(p):
@@ -180,7 +180,9 @@ def _tests_lint(p):
     # The baseline's own size and scan steps share the lint command; only the project's own lint counts.
     own_lint = [seg for seg in commands.get("lint", "").split("&&")
                 if seg.strip() and not re.search(r"baseline (size|scan)", seg)]
-    missing = [k for k, ok in (("test", commands.get("test")), ("lint", own_lint)) if not ok]
+    # A gates entry that runs after the test step is a test suite, as in projects that keep their suite there.
+    suite = commands.get("test") or any(g.get("after") == "test" for g in p.gates())
+    missing = [k for k, ok in (("test", suite), ("lint", own_lint)) if not ok]
     if missing:
         return GAP, "the gate has no %s command" % " or ".join(missing)
     return PASS, "the gate runs test and lint"

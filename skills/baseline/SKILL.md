@@ -76,7 +76,7 @@ Read before you change anything.
 
 1. **Languages.** Read the file extensions and the build files: Package.swift, go.mod, pyproject.toml, package.json, shell scripts.
 2. **Tests and lint.** Read the build files, the scripts folder, the README and any CI workflow. Find the command that runs the tests and the command that runs lint. Prefer the command the project's own CI runs.
-3. **Gate.** Read .no-mistakes.yaml if it exists. Note what its commands and review settings already say.
+3. **Gate.** Read .no-mistakes.yaml if it exists. Note its commands, its gates entries (a review gate that runs after the review step, and any test suites) and whether the project has CI workflows.
 4. **Rule files.** Read AGENTS.md and CLAUDE.md if they exist. Note what each holds. Do not change them yet.
 5. **Hooks and agent settings.** Read .githooks, .claude/settings.json and any existing secret check script.
 6. **Secrets.** Note whether the project uses secrets: an .env.example, a secrets manager config or code that reads secret environment variables.

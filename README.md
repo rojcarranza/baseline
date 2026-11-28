@@ -39,7 +39,7 @@ With no command the program prints the project's state, a two-line summary of th
 - A git working copy.
 - Python 3.9 or newer. The program adds no packages.
 - The `baseline` command on your PATH and a copy of this project in `~/.baseline`, or the folder named by `BASELINE_HOME`. Your dotfiles project installs both.
-- `baseline doctor` lists the ten tools and the per-computer pieces as present or missing. It installs nothing.
+- `baseline doctor` lists the ten tools and the per-computer pieces, including the review gate folder `~/.no-mistakes/review-gate`, as present or missing. It installs nothing.
 
 The ten tools are no-mistakes, backpass, kun, lavish-axi, quota-axi, chrome-devtools-axi, gh-axi, vision, treehouse and tasks-axi.
 Seven of them only need to be on the computer.
@@ -114,7 +114,7 @@ The gate fails when this list and that file differ.
 1. **It reads.** The project's languages, how its tests and lint run, its rule files, hooks, secret handling and files over the size limit. It writes them to `.baseline/profile.json`.
 2. **It shows.** The two-line rule file summary and the link to this page, before anything else.
 3. **It checks.** One line per rule: pass, gap, warning or not yet. Not yet means the rule applies later, such as a vision file after about 30 merged pull requests.
-4. **It adds.** On a new branch, never pushed: `AGENTS.md` with the baseline block, a one-line `CLAUDE.md`, `.no-mistakes.yaml`, `.githooks/pre-push`, a deny rule for direct pushes by the agent, `.env` in `.gitignore`, and the list of code files already over 1,000 lines. A project's own `CLAUDE.md` moves into `AGENTS.md` with its history kept.
+4. **It adds.** On a new branch, never pushed: `AGENTS.md` with the baseline block, a one-line `CLAUDE.md`, `.no-mistakes.yaml` with the review gate your projects already use, `.githooks/pre-push`, a deny rule for direct pushes by the agent, `.env` in `.gitignore`, and the list of code files already over 1,000 lines. A project's own `CLAUDE.md` moves into `AGENTS.md` with its history kept.
 5. **It asks you** only for what is yours: a command it cannot find, two rule files that both hold text, a hook the project wrote, a suspected secret.
 
 ## Usage

@@ -8,6 +8,9 @@ from pathlib import Path
 from .project import HOME, load_rules
 
 
+REVIEW_GATE = Path.home() / ".no-mistakes" / "review-gate" / "review-gate.py"
+
+
 def baseline_home():
     return Path(os.environ.get("BASELINE_HOME", str(Path.home() / ".baseline")))
 
@@ -25,6 +28,7 @@ def pieces():
         ("baseline copy", str(baseline_home()) if os.access(hook, os.X_OK) else None),
         ("baseline on PATH", shutil.which("baseline")),
         ("personal rule file", str(Path.home() / ".claude" / "CLAUDE.md") if (Path.home() / ".claude" / "CLAUDE.md").is_file() else None),
+        ("review gate", str(REVIEW_GATE) if REVIEW_GATE.is_file() else None),
         ("git identity", _git_identity()),
         ("infisical", shutil.which("infisical")),
         ("python 3.9 or newer", sys.executable if sys.version_info >= (3, 9) else None),
