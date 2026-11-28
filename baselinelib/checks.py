@@ -124,26 +124,45 @@ def _size_limit(p):
 def _issue_first(p):
     found = block.find(p.read("AGENTS.md"))
     if found and "Find or create the issue first" in found[1]:
-        return PASS, "rule in the block; the computer guard is read by doctor"
+        return PASS, "rule in the block; branch names checked by the push hook"
     return GAP, "the issue and branch rule is not in the baseline block"
+
+
+def _gh(path, *extra):
+    """Run the GitHub reader; return (output, problem). Exit failures keep the reader's own words."""
+    command = os.environ.get(GITHUB_COMMAND, "gh-axi api").split()
+    try:
+        out = subprocess.run(command + [path, *extra], capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return None, "the reader could not run (%s)" % type(error).__name__
+    text = (out.stdout or out.stderr).strip()
+    return (text, None) if out.returncode == 0 else (text, text.splitlines()[0] if text else "the reader failed")
 
 
 def _github(p, enabled):
     if not enabled:
         return NOT_YET, "read only when asked: check --github"
-    command = os.environ.get(GITHUB_COMMAND, "gh-axi api")
     remote = git(p.root, "remote", "get-url", "origin", check=False).stdout.strip()
     slug = remote.removesuffix(".git").split("github.com")[-1].lstrip(":/")
     if "github.com" not in remote or slug.count("/") != 1:
         return NOT_YET, "origin is not a GitHub project"
+    text, problem = _gh("repos/" + slug, "--jq", "{delete_branch_on_merge: .delete_branch_on_merge, private: .private}")
+    if problem:
+        return NOT_YET, "GitHub could not be read: %s" % problem
     try:
-        out = subprocess.run(command.split() + ["repos/" + slug], capture_output=True, text=True, timeout=30)
-        data = json.loads(out.stdout)
-    except (OSError, ValueError, subprocess.TimeoutExpired):
-        return NOT_YET, "GitHub could not be read; sign in, then run check --github"
-    if data.get("delete_branch_on_merge") is True:
-        return PASS, "delete merged branches is on"
-    return GAP, "delete merged branches is off; turn it on only after your click"
+        data = json.loads(text)
+    except ValueError:
+        return NOT_YET, "GitHub answered in a form baseline cannot read"
+    if data.get("delete_branch_on_merge") is not True:
+        return GAP, "delete merged branches is off; turn it on only after your click"
+    if data.get("private") is False:
+        text, problem = _gh("repos/%s/branches/main/protection" % slug, "--jq", ".url")
+        if problem and ("404" in problem or "Not Found" in problem):
+            return GAP, "public project: the main branch is not protected"
+        if problem:
+            return NOT_YET, "GitHub could not be read: %s" % problem
+        return PASS, "delete merged branches is on; the main branch is protected"
+    return PASS, "delete merged branches is on"
 
 
 def _infisical(p):

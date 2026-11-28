@@ -28,7 +28,7 @@ def run(path, write, out):
         out("README rules rewritten from rules/rules.json")
         return 0
     out("README rules differ from rules/rules.json")
-    for line in set(match.group(1).splitlines()) ^ set(want.splitlines()):
+    for line in sorted(set(match.group(1).splitlines()) ^ set(want.splitlines())):
         out("  differs: " + line)
     out("next: run baseline readme --write")
     return 1

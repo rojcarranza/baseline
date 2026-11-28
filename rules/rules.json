@@ -26,7 +26,7 @@
     {"id": "issue-first", "owner": "computer", "enforcer": "guard on the computer, branch name checked on push", "when": "day 0",
      "text": "Every pull request answers an issue; branches are <type>/<topic>; titles are <type>(<scope>): <summary>"},
     {"id": "github-settings", "owner": "github", "enforcer": "check reads; a change asks you first", "when": "day 0",
-     "text": "GitHub setting: delete merged branches"},
+     "text": "GitHub settings: delete merged branches; public projects protect the main branch"},
     {"id": "infisical", "owner": "project", "enforcer": "check program", "when": "first secret",
      "text": "Secrets live in Infisical, and the project names its Infisical project"},
     {"id": "tests-lint", "owner": "baseline", "enforcer": "gate", "when": "first code",

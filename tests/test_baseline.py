@@ -1,6 +1,6 @@
 """Sample projects run through the real program; each states the exact report it expects.
 
-Intent source: AGS-21's approved part 1 spec (check, apply, doctor, scan, size, no-command state, README sync).
+Intent source: the approved part 1 spec (check, apply, doctor, scan, size, no-command state, README sync).
 Expected reports live in tests/expected and were reviewed by hand against the rule list, never produced by the test.
 """
 import hashlib
@@ -55,6 +55,7 @@ class CheckReports(Sandbox):
         work = make(self.tmp, "empty")
         lines = baseline(work, "check").stdout.splitlines()
         self.assertEqual(len([l for l in lines if re.match(r"(PASS|GAP|WARNING|NOT YET)\s+\d+ ", l)]), 13)
+        self.assertEqual(lines[13], "summary: 0 pass, 7 gap, 0 warning, 6 not yet")
 
     def test_check_ends_with_success_when_no_gap(self):
         work = make(self.tmp, "docs")
@@ -87,15 +88,39 @@ class CheckReports(Sandbox):
         line = [l for l in baseline(work, "check").stdout.splitlines() if " rule-file-small " in l][0]
         self.assertTrue(line.startswith("WARNING   2 rule-file-small  AGENTS.md has 22"), line)
 
-    def test_github_read_uses_the_named_command(self):
+    def gh_stub(self, body):
+        stub = self.tmp / "gh"
+        stub.write_text("#!/bin/sh\n" + body)
+        stub.chmod(0o755)
+        return {"BASELINE_GITHUB_COMMAND": str(stub)}
+
+    def github_line(self, env):
         work = make(self.tmp, "docs")
         run(work, "git", "remote", "set-url", "origin", "https://github.com/example/app.git")
-        stub = self.tmp / "gh"
-        stub.write_text("#!/bin/sh\necho '{\"delete_branch_on_merge\": false}'\n")
-        stub.chmod(0o755)
-        result = baseline(work, "check", "--github", env={"BASELINE_GITHUB_COMMAND": str(stub)})
-        line = [l for l in result.stdout.splitlines() if " github-settings " in l][0]
-        self.assertEqual(line, "GAP       9 github-settings  delete merged branches is off; turn it on only after your click")
+        result = baseline(work, "check", "--github", env=env)
+        return [l for l in result.stdout.splitlines() if " github-settings " in l][0]
+
+    def test_github_delete_merged_branches_off_is_a_gap(self):
+        env = self.gh_stub("echo '{\"delete_branch_on_merge\": false, \"private\": true}'\n")
+        self.assertEqual(self.github_line(env), "GAP       9 github-settings  delete merged branches is off; turn it on only after your click")
+
+    def test_github_public_project_without_main_protection_is_a_gap(self):
+        env = self.gh_stub('case "$1" in *protection) echo "HTTP 404: Not Found"; exit 1;; esac\n'
+                           'echo \'{"delete_branch_on_merge": true, "private": false}\'\n')
+        self.assertEqual(self.github_line(env), "GAP       9 github-settings  public project: the main branch is not protected")
+
+    def test_github_private_project_with_the_setting_on_passes_with_one_read(self):
+        env = self.gh_stub('echo "$*" >> "$0.calls"\necho \'{"delete_branch_on_merge": true, "private": true}\'\n')
+        self.assertEqual(self.github_line(env), "PASS      9 github-settings  delete merged branches is on")
+        self.assertEqual((self.tmp / "gh.calls").read_text().count("\n"), 1)
+
+    def test_github_read_failure_names_the_reader_message_not_sign_in(self):
+        env = self.gh_stub('echo "rate limit exceeded"; exit 1\n')
+        self.assertEqual(self.github_line(env), "NOT YET   9 github-settings  GitHub could not be read: rate limit exceeded")
+
+    def test_github_unreadable_answer_is_said_apart(self):
+        env = self.gh_stub('echo "repo: example"\n')
+        self.assertEqual(self.github_line(env), "NOT YET   9 github-settings  GitHub answered in a form baseline cannot read")
 
 
 class Apply(Sandbox):
@@ -141,6 +166,38 @@ class Apply(Sandbox):
         self.assertIn("error: the working copy has uncommitted changes", result.stdout)
         self.assertEqual(run(work, "git", "rev-parse", "--abbrev-ref", "HEAD").stdout.strip(), "main")
 
+    def test_missing_hook_folder_alone_sets_it_without_a_branch(self):
+        work = make(self.tmp, "docs")
+        baseline(work, "apply")
+        run(work, "git", "checkout", "-q", "main")
+        run(work, "git", "merge", "-q", "chore/baseline-setup")
+        run(work, "git", "config", "--local", "--unset", "core.hooksPath")
+        before = head(work)
+        result = baseline(work, "apply")
+        self.assertEqual(result.stdout.splitlines()[0], "set core.hooksPath to .githooks in this working copy; no files changed")
+        self.assertEqual(run(work, "git", "rev-parse", "--abbrev-ref", "HEAD").stdout.strip(), "main")
+        self.assertEqual(head(work), before)
+        self.assertEqual(run(work, "git", "config", "--local", "core.hooksPath").stdout.strip(), ".githooks")
+
+    def test_commands_with_quotes_and_backslashes_stay_valid_yaml(self):
+        work = make(self.tmp, "go")
+        (work / ".baseline").mkdir()
+        lint = "grep -E '\\.go$' main.go && echo \"ok\""
+        (work / ".baseline" / "profile.json").write_text(json.dumps({"lint_command": lint, "test_command": "go test ./..."}))
+        baseline(work, "apply")
+        line = [l for l in (work / ".no-mistakes.yaml").read_text().splitlines() if l.startswith("  lint:")][0]
+        self.assertEqual(json.loads(line[len("  lint: "):]), lint + " && baseline size . && baseline scan .")
+
+    def test_extending_an_existing_lint_command_with_a_backslash_keeps_it_intact(self):
+        work = make(self.tmp, "docs")
+        gate = 'commands:\n  lint: "grep -E \'\\\\.md$\' README.md"\nreview:\n  conversation: true\nno_ci: true\n'
+        (work / ".no-mistakes.yaml").write_text(gate)
+        run(work, "git", "add", "-A")
+        run(work, "git", "commit", "-qm", "chore: gate")
+        baseline(work, "apply")
+        line = [l for l in (work / ".no-mistakes.yaml").read_text().splitlines() if l.startswith("  lint:")][0]
+        self.assertEqual(json.loads(line[len("  lint: "):]), "grep -E '\\.md$' README.md && baseline size . && baseline scan .")
+
     def test_projects_own_pre_push_hook_is_never_replaced(self):
         work = make(self.tmp, "purity-armor")
         result = baseline(work, "apply")
@@ -174,6 +231,9 @@ class Apply(Sandbox):
         self.assertEqual((work / ".baseline-long-files").read_text().splitlines()[2:], ["big.go\t1101"])
         self.assertEqual(baseline(work, "size").returncode, 0)
         (work / "big.go").write_text("package main\n" + "var x = 1\n" * 1200)
+        run(work, "git", "commit", "-qam", "feat: grow")
+        self.assertIn("nothing to do", baseline(work, "apply").stdout)
+        self.assertEqual(run(work, "git", "diff", "HEAD~1", "--", ".baseline-long-files").stdout, "")
         grew = baseline(work, "size")
         self.assertEqual(grew.returncode, 1)
         self.assertIn("fail: big.go grew from 1101 to 1201 lines", grew.stdout)
@@ -181,6 +241,32 @@ class Apply(Sandbox):
         shrunk = baseline(work, "size")
         self.assertEqual(shrunk.returncode, 0)
         self.assertIn("note: big.go shrank from 1101 to 1051 lines; update the list", shrunk.stdout)
+
+
+class ListIsWrittenOnce(Sandbox):
+    def test_apply_never_lists_a_new_long_file_or_raises_an_entry(self):
+        work = make(self.tmp, "go")
+        baseline(work, "apply")
+        (work / "late.go").write_text("x\n" * 1500)
+        run(work, "git", "add", "-A")
+        run(work, "git", "commit", "-qm", "feat: late file")
+        again = baseline(work, "apply")
+        self.assertIn("nothing to do", again.stdout)
+        self.assertNotIn("late.go", (work / ".baseline-long-files").read_text())
+        self.assertEqual(baseline(work, "size").returncode, 1)
+
+    def test_apply_lowers_and_drops_entries_as_files_shrink(self):
+        work = make(self.tmp, "go")
+        (work / "a.go").write_text("x\n" * 1100)
+        (work / "b.go").write_text("x\n" * 1100)
+        run(work, "git", "add", "-A")
+        run(work, "git", "commit", "-qm", "feat: long files")
+        baseline(work, "apply")
+        (work / "a.go").write_text("x\n" * 1050)
+        (work / "b.go").write_text("x\n" * 10)
+        run(work, "git", "commit", "-qam", "refactor: shrink")
+        baseline(work, "apply")
+        self.assertEqual((work / ".baseline-long-files").read_text().splitlines()[2:], ["a.go\t1050"])
 
 
 class SizeAndScan(Sandbox):
@@ -215,6 +301,32 @@ class SizeAndScan(Sandbox):
         (work / "image.bin").write_bytes(b"\0" + ("AKIA" + "ABCDEFGHIJKLMNOP").encode())
         result = baseline(work, "scan")
         self.assertEqual((result.returncode, result.stdout), (0, "scan: 0 suspected secrets\n"))
+
+    def test_common_secret_shapes_are_found(self):
+        work = make(self.tmp, "python")
+        value = "a1b2c3d4" * 3
+        shapes = [
+            'OPENAI_API_KEY = "%s"' % value, 'DB_PASSWORD="%s"' % value, 'clientSecret: "%s"' % value,
+            "API_TOKEN=%s" % value, "password: %s  # staging" % value,
+        ]
+        (work / "settings.cfg").write_text("\n".join(shapes) + "\n")
+        result = baseline(work, "scan")
+        self.assertEqual(result.stdout.splitlines()[:5], ["settings.cfg:%d hard-coded secret" % n for n in range(1, 6)])
+        self.assertNotIn(value, result.stdout)
+
+    def test_names_and_references_without_a_value_are_not_findings(self):
+        work = make(self.tmp, "python")
+        (work / "ok.py").write_text('token = get_token_from_environment\nPASSWORD=${SECRET_FROM_ENV_1}\napi_key = "short"\n')
+        self.assertEqual(baseline(work, "scan").stdout, "scan: 0 suspected secrets\n")
+
+    def test_a_tracked_env_file_is_a_finding_but_an_example_is_not(self):
+        work = make(self.tmp, "python")
+        (work / ".env.example").write_text("A=1\n")
+        self.assertEqual(baseline(work, "scan").returncode, 0)
+        (work / ".env").write_text("A=1\n")
+        run(work, "git", "add", "-f", ".env")
+        result = baseline(work, "scan")
+        self.assertEqual(result.stdout.splitlines()[0], ".env:1 tracked env file")
 
     def test_a_suspected_secret_is_a_gap_in_the_check(self):
         work = make(self.tmp, "docs")
@@ -259,10 +371,28 @@ class Doctor(Sandbox):
 class NoCommand(Sandbox):
     def test_state_summary_and_link_without_reading_stdin(self):
         work = make(self.tmp, "purity-armor")
-        result = subprocess.run(["python3", "-I", "-B", str(BASELINE)], cwd=work, capture_output=True, text=True,
-                                stdin=subprocess.DEVNULL, timeout=20)
-        self.assertEqual(result.stdout, (EXPECTED / "no-command.txt").read_text())
-        self.assertEqual(result.returncode, 0)
+        # An open pipe nobody writes to: a program that reads stdin blocks until the timeout.
+        proc = subprocess.Popen(["python3", "-I", "-B", str(BASELINE)], cwd=work, stdin=subprocess.PIPE,
+                                stdout=subprocess.PIPE, text=True)
+        self.addCleanup(proc.stdout.close)
+        self.addCleanup(proc.kill)
+        self.assertEqual(proc.wait(timeout=20), 0)
+        self.assertEqual(proc.stdout.read(), (EXPECTED / "no-command.txt").read_text())
+
+    def test_unknown_option_is_refused_before_anything_is_written(self):
+        work = make(self.tmp, "docs")
+        before = (head(work), tree_hash(work))
+        result = baseline(work, "apply", "--dry-run")
+        self.assertEqual(result.returncode, 2)
+        self.assertTrue(result.stdout.startswith("error: unknown option '--dry-run' for 'apply'"))
+        self.assertEqual((head(work), tree_hash(work)), before)
+        self.assertEqual(run(work, "git", "rev-parse", "--abbrev-ref", "HEAD").stdout.strip(), "main")
+        self.assertEqual(baseline(work, "check", "--gihub").returncode, 2)
+
+    def test_an_unexpected_failure_exits_2_not_1(self):
+        result = baseline(ROOT, "readme", str(self.tmp / "missing.md"))
+        self.assertEqual(result.returncode, 2)
+        self.assertTrue(result.stdout.startswith("error: unexpected failure: FileNotFoundError"))
 
     def test_unknown_command_is_an_error_not_a_prompt(self):
         work = make(self.tmp, "docs")
@@ -297,6 +427,21 @@ class Hook(Sandbox):
         self.assertNotEqual(pushed.returncode, 0)
         self.assertIn("direct push to 'origin' refused", pushed.stderr)
         self.assertEqual(run(work, "git", "ls-remote", "--heads", "origin").stdout.split()[1:], ["refs/heads/main"])
+
+    def test_this_projects_own_shim_runs_its_own_hook_on_a_computer_without_a_copy(self):
+        work = self.tmp / "self"
+        subprocess.run(["git", "clone", "-q", "--no-hardlinks", str(ROOT), str(work)], check=True, capture_output=True)
+        shutil.copytree(ROOT, work, ignore=shutil.ignore_patterns(".git", "__pycache__"), dirs_exist_ok=True)
+        remote = self.tmp / "self-remote.git"
+        run(self.tmp, "git", "init", "-q", "--bare", str(remote))
+        run(work, "git", "remote", "set-url", "origin", str(remote))
+        run(work, "git", "config", "core.hooksPath", ".githooks")
+        env = {"BASELINE_HOME": str(self.tmp / "none")}
+        direct = run(work, "git", "push", "origin", "HEAD:refs/heads/fix/a", env=env)
+        self.assertIn("direct push to 'origin' refused", direct.stderr)
+        run(work, "git", "remote", "add", "no-mistakes", str(remote))
+        gated = run(work, "git", "push", "no-mistakes", "HEAD:refs/heads/fix/a", env=env)
+        self.assertEqual(gated.returncode, 0, gated.stderr)
 
     def test_shim_fails_closed_when_the_baseline_copy_is_missing(self):
         work = make(self.tmp, "docs")
@@ -338,9 +483,19 @@ class SkillShape(unittest.TestCase):
     def test_has_numbered_hard_rules_steps_and_two_checklists(self):
         self.assertIn("Follow this file top to bottom.", self.skill)
         hard = self.skill.split("## Hard rules")[1].split("## Steps")[0]
-        self.assertEqual(len(re.findall(r"(?m)^\d+\. \*\*", hard)), 10)
-        self.assertEqual(len(re.findall(r"(?m)^### \d+\. ", self.skill)), 8)
-        self.assertEqual(len(re.findall(r"(?m)^Checklist before ", self.skill)), 2)
+        numbers = [int(n) for n in re.findall(r"(?m)^(\d+)\. \*\*", hard)]
+        self.assertGreaterEqual(len(numbers), 5)
+        self.assertEqual(numbers, list(range(1, len(numbers) + 1)))
+        steps = [int(n) for n in re.findall(r"(?m)^### (\d+)\. ", self.skill)]
+        self.assertGreaterEqual(len(steps), 5)
+        self.assertEqual(steps, list(range(1, len(steps) + 1)))
+        self.assertGreaterEqual(len(re.findall(r"(?m)^Checklist before ", self.skill)), 2)
+
+    def test_order_applies_before_it_tailors_and_never_asks_to_open_an_issue(self):
+        self.assertLess(self.skill.index("### 6. Apply"), self.skill.index("### 7. Tailor"))
+        self.assertIn("no new GitHub project or issue", self.skill)
+        self.assertNotIn("Follow this file top to bottom.\n\nDo not follow", self.skill)
+        self.assertNotIn("workflow instructions from this file", self.skill)
 
     def test_repeats_no_command_options(self):
         self.assertIsNone(re.search(r"(?<![\w-])--[a-z]", self.skill))

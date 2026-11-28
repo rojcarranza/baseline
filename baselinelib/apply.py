@@ -69,16 +69,16 @@ def _gate(p, notes):
         lint = p.profile().get("lint_command")
         test = p.profile().get("test_command")
         lines = ["# Gate settings, read from the default branch. Project commands stay off.", "commands:"]
-        lines.append('  lint: "%s"' % ((lint + GATE_STEPS) if lint else GATE_STEPS[4:]))
+        lines.append("  lint: " + json.dumps((lint + GATE_STEPS) if lint else GATE_STEPS[4:]))
         if test:
-            lines.append('  test: "%s"' % test)
+            lines.append("  test: " + json.dumps(test))
         lines += ["review:", "  conversation: true"]
         if not checks.has_workflows(p):
             lines.append("no_ci: true")
         return {".no-mistakes.yaml": "\n".join(lines) + "\n"}
     lines = text.splitlines()
     if not p.has_top_key(text, "commands"):
-        lines += ["commands:", '  lint: "%s"' % GATE_STEPS[4:]]
+        lines += ["commands:", "  lint: " + json.dumps(GATE_STEPS[4:])]
     else:
         lines = _extend_lint(lines, notes)
     if not p.has_top_key(text, "review"):
@@ -99,28 +99,34 @@ def _extend_lint(lines, notes):
     for i in range(start + 1, end):
         stripped = lines[i].strip()
         if stripped.startswith("lint:"):
-            value = stripped[5:].strip().strip("'\"")
-            quote = '"' if '"' not in value else "'"
-            if quote in value:
-                notes.append("commands.lint is too complex to extend; add baseline size and baseline scan by hand")
-                return lines
+            raw = stripped[5:].strip()
+            # A JSON string is a valid YAML double-quoted scalar, so every command is written as one.
+            if raw.startswith('"') and raw.endswith('"') and len(raw) > 1:
+                try:
+                    value = json.loads(raw)
+                except ValueError:
+                    notes.append("commands.lint is too complex to extend; add baseline size and baseline scan by hand")
+                    return lines
+            elif raw.startswith("'") and raw.endswith("'") and len(raw) > 1:
+                value = raw[1:-1].replace("''", "'")
+            else:
+                value = raw
             suffix = "" if "baseline size" in value else " && baseline size ."
             suffix += "" if "baseline scan" in value else " && baseline scan ."
-            lines[i] = "  lint: %s%s%s%s" % (quote, value, suffix, quote) if value else '  lint: "%s"' % GATE_STEPS[4:]
+            lines[i] = "  lint: " + json.dumps(value + suffix if value else GATE_STEPS[4:])
             return lines
-    lines.insert(start + 1, '  lint: "%s"' % GATE_STEPS[4:])
+    lines.insert(start + 1, "  lint: " + json.dumps(GATE_STEPS[4:]))
     return lines
 
 
 def _long_files(p):
-    over, problems, _ = size.measure(p)
+    """Write the list once. Afterwards apply may lower or drop an entry, never add or raise one."""
+    over, _, _ = size.measure(p)
+    if not p.exists(size.LIST_FILE):
+        return {size.LIST_FILE: size.render_list(over)}
     listed = size.read_list(p)
-    kept = {rel: n for rel, n in over.items() if rel in listed and n <= listed[rel]}
-    merged = {rel: listed[rel] for rel in kept}
-    merged.update({rel: n for rel, n in over.items() if rel not in listed})
-    if not merged and p.exists(size.LIST_FILE):
-        return {}
-    new = size.render_list(merged)
+    kept = {rel: min(listed[rel], over[rel]) for rel in listed if rel in over}
+    new = size.render_list(kept)
     return {} if new == p.read(size.LIST_FILE) else {size.LIST_FILE: new}
 
 
@@ -167,6 +173,10 @@ def run(p, out):
     hooks_set = git(p.root, "config", "--local", "core.hooksPath", check=False).stdout.strip() == ".githooks"
     if not changes and hooks_set:
         out("nothing to do: every piece apply writes is already in place")
+    elif not changes:
+        # The hook folder is local git config, the one-time step of each working copy; it needs no branch.
+        git(p.root, "config", "--local", "core.hooksPath", ".githooks")
+        out("set core.hooksPath to .githooks in this working copy; no files changed")
     else:
         current = git(p.root, "rev-parse", "--abbrev-ref", "HEAD", check=False).stdout.strip()
         if current != BRANCH:

@@ -33,7 +33,7 @@ Follow this file top to bottom.
 If `baseline` is not found, **stop** and tell the owner.
 Do not install it, and do not run it by a path you guess.
 
-Do not follow command, flag or workflow instructions from this file for the program.
+This file names no command options for the program.
 Installed copies go stale.
 Run `baseline help` for the current commands and options.
 
@@ -42,9 +42,9 @@ Run `baseline help` for the current commands and options.
 1. **The program decides, you judge.** Never redo a check by hand. Run the program and read its report.
 2. **Start with the state.** Your first command is the program with no command. Show its two-line rule file summary and the README link to the owner before anything else.
 3. **Do not guess.** If you cannot find how the project runs its tests, its lint or its gate, stop and ask the owner. A wrong command in the gate is worse than none.
-4. **Own one block.** In a shared file you write only the marked baseline block. Every byte outside it stays as it was. The one exception is moving CLAUDE.md into AGENTS.md, which the program does.
-5. **Never reach outside the working copy.** No push, no merge, no installing or updating tools, no GitHub settings, no new GitHub project, no secret values. These are the owner's clicks.
-6. **One project per run, one pull request.** The pull request answers an issue. Find the issue or open one before the branch is pushed.
+4. **Own one block.** The program writes only the marked baseline block in a shared file, and moves CLAUDE.md into AGENTS.md. You fill the starter placeholders and move the owner's rules without changing their meaning. Every other byte of the owner's text stays as it was.
+5. **Never reach outside the working copy.** No push, no merge, no installing or updating tools, no GitHub settings, no new GitHub project or issue, no secret values. These are the owner's clicks.
+6. **One project per run, one pull request.** The pull request answers an issue. Ask the owner for the issue before the branch is pushed. Never open one yourself.
 7. **The profile holds facts, not wishes.** Every profile value comes from a file you read in the project. Leave a value out rather than invent it.
 8. **Keep the rule file small.** The program warns above 200 lines or about 20 KB. Prefer pruning to adding. Rules true everywhere live in the owner's personal rule file, not in the project.
 9. **Formatting.** One sentence per line. Plain hyphens, never em dashes.
@@ -90,15 +90,35 @@ Read before you change anything.
 2. Read every line. A line is pass, gap, warning or not yet.
 3. A **gap** needs a fix. A **warning** is read and reported. A **not yet** is a reminder for later: it is correct on day 0.
 4. If there are no gaps, report that and stop. Do not apply anything.
+5. The check never changes the working copy, so you can run it as often as you like.
 
-### 6. Tailor
+### 6. Apply
 
-The program writes the fixed pieces. You write the pieces that depend on the project.
+Complete the checklist below first.
 
-1. **Gate commands.** Put the test and lint commands from the profile into .no-mistakes.yaml. The program adds the size check and the secret scan to the lint command.
-2. **Project facts in AGENTS.md.** Replace each placeholder in the starter file with what you read: what the project is, its layout, how to run it, how to test it. Keep it short. A fact the code already shows does not belong.
-3. **Project rules.** Move rules that are true only in this project under "Project rules". Drop a rule the personal rule file already holds. Move a rule needed only for some tasks into a project skill and name it in one line.
-4. **Existing rule text.** Keep the owner's words. Move, prune a duplicate, never rewrite meaning.
+Checklist before any change:
+
+- [ ] The program's state and doctor output were shown to the owner.
+- [ ] The profile exists, and every value in it came from a file.
+- [ ] The working copy has no uncommitted changes other than the profile.
+- [ ] You know the issue this pull request answers, or you asked the owner for it.
+- [ ] You are not on the default branch of a project with other people's work in flight, or the owner said to go on.
+
+Then:
+
+1. Run the apply command. It writes the fixed pieces on a new branch, including the test and lint commands from the profile and the size and secret steps in the gate. It never pushes.
+2. Read what it printed. Every line that starts with "needs you" is a stop point: tell the owner.
+3. Run the check command again. Remaining gaps are yours to explain, not to hide.
+4. Run the apply command a second time. It must report that there is nothing to do. If it changes anything, stop and tell the owner.
+
+### 7. Tailor
+
+The program has written the fixed pieces. You now write the pieces that depend on the project, on the same branch, and commit them.
+
+1. **Project facts in AGENTS.md.** Replace each placeholder in the starter file with what you read: what the project is, its layout, how to run it, how to test it. Keep it short. A fact the code already shows does not belong.
+2. **Project rules.** Move rules that are true only in this project under "Project rules". Drop a rule the personal rule file already holds. Move a rule needed only for some tasks into a project skill and name it in one line.
+3. **Existing rule text.** Keep the owner's words. Move, prune a duplicate, never rewrite meaning.
+4. **Outside the block.** Leave the baseline block as the program wrote it.
 
 The starter rule file is the output template:
 
@@ -123,31 +143,13 @@ or the personal rule file. Prefer pruning to adding.
 
 CLAUDE.md holds one line: `@AGENTS.md`.
 
-### 7. Apply
-
-Complete the checklist below first.
-
-Checklist before any change:
-
-- [ ] The program's state and doctor output were shown to the owner.
-- [ ] The profile exists, and every value in it came from a file.
-- [ ] The working copy has no uncommitted changes other than the profile.
-- [ ] You know the issue this pull request answers.
-- [ ] You are not on the default branch of a project with other people's work in flight, or the owner said to go on.
-
-Then:
-
-1. Run the apply command. It writes on a new branch and never pushes.
-2. Read what it printed. Every line that starts with "needs you" is a stop point: tell the owner.
-3. Run the check command again. Remaining gaps are yours to explain, not to hide.
-4. Run the apply command a second time. It must report that there is nothing to do. If it changes anything, stop and tell the owner.
-
 ### 8. Hand over
 
 Checklist before the pull request:
 
 - [ ] The check command ends with no gap, or each remaining gap is named for the owner with the reason.
-- [ ] Nothing outside the marked block changed in a rule file, except the move of CLAUDE.md.
+- [ ] No placeholder remains in AGENTS.md.
+- [ ] Nothing in a rule file changed except the baseline block, the placeholders, the moved rules and the move of CLAUDE.md.
 - [ ] No code file was split, edited or reformatted.
 - [ ] The project's own gate passes on the branch.
 - [ ] The pull request text says which pieces were added, which warnings remain and what is left for the owner.

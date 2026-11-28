@@ -9,7 +9,10 @@ PATTERNS = [
     ("Anthropic or OpenAI key", re.compile(r"\bsk-(?:ant-)?[A-Za-z0-9_-]{32,}\b")),
     ("credential in URL", re.compile(r"://[^/\s:@]+:[^/\s:@]{6,}@[A-Za-z0-9.-]+")),
     ("hard-coded secret", re.compile(
-        r"""(?i)\b(?:api[_-]?key|secret|token|password|passwd)\b['"]?\s*[:=]\s*['"][A-Za-z0-9/+_=.-]{16,}['"]""")),
+        r"""(?i)[a-z0-9_]*(?:api[_-]?key|secret|token|password|passwd)[a-z0-9_]*['"]?\s*[:=]\s*"""
+        r"""(?:['"][A-Za-z0-9/+_=.-]{16,}['"]|"""
+        # An unquoted value must mix letters and digits, so a variable name is not mistaken for a secret.
+        r"""(?=[A-Za-z0-9/+_=.-]*\d)(?=[A-Za-z0-9/+_=.-]*[A-Za-z])[A-Za-z0-9/+_=.-]{16,}\s*(?:#.*)?$)""")),
 ]
 MAX_BYTES = 1_000_000
 
@@ -25,9 +28,17 @@ def scan_text(text):
                 break
 
 
+def is_env_file(rel):
+    name = rel.rsplit("/", 1)[-1]
+    return (name == ".env" or name.startswith(".env.")) and not name.endswith((".example", ".sample", ".template"))
+
+
 def scan(project):
     findings = []
     for rel in project.files():
+        if is_env_file(rel):
+            findings.append((rel, 1, "tracked env file"))
+            continue
         path = project.root / rel
         if path.stat().st_size > MAX_BYTES:
             continue

@@ -28,8 +28,11 @@ SUMMARY = (
 LABELS = {checks.PASS: "PASS", checks.GAP: "GAP", checks.WARNING: "WARNING", checks.NOT_YET: "NOT YET"}
 
 
+ALLOWED_FLAGS = {"check": {"--github"}, "readme": {"--write"}}
+
+
 def _split(args):
-    flags = [a for a in args if a.startswith("--")]
+    flags = [a for a in args if a.startswith("-")]
     rest = [a for a in args if not a.startswith("--")]
     return flags, rest
 
@@ -50,6 +53,11 @@ def _tally(results):
 def main(argv, out=print):
     command, rest = (argv[0], argv[1:]) if argv else ("", [])
     flags, positional = _split(rest)
+    unknown = [f for f in flags if f not in ALLOWED_FLAGS.get(command, set()) and f not in ("-h", "--help")]
+    if unknown and command not in ("-h", "--help", "help"):
+        out("error: unknown option '%s' for '%s'" % (unknown[0], command or "baseline"))
+        out(USAGE.rstrip())
+        return 2
     if command in ("-h", "--help", "help"):
         out(USAGE.rstrip())
         return 0
@@ -93,7 +101,7 @@ def main(argv, out=print):
                 out("note: " + line)
             out("size: %d files over %d lines, %d problems" % (len(over), project.rules["size_limit"], len(problems)))
             if problems:
-                out("next: split the file, or list a file you wrote earlier with baseline apply")
+                out("next: split the file; listed files may shrink but never grow")
             return 1 if problems else 0
         out("error: unknown command '%s'" % command)
         out(USAGE.rstrip())
@@ -103,6 +111,10 @@ def main(argv, out=print):
         out("next: run baseline --help")
         return 2
     except (BrokenPipeError, KeyboardInterrupt):
+        return 2
+    except Exception as error:  # exit 1 means a gap, so any other failure must end in 2
+        out("error: unexpected failure: %s: %s" % (type(error).__name__, error))
+        out("next: run baseline --help, and report this if it repeats")
         return 2
 
 

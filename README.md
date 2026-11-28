@@ -143,7 +143,7 @@ The 13 rules, in `rules/rules.json`, each with an owner, an enforcer and when it
 | 6 | Secrets never committed | baseline | gate | day 0 |
 | 7 | No code file over 1,000 lines | baseline | gate | day 0 |
 | 8 | Issue first, named branches | computer | guard, branch check on push | day 0 |
-| 9 | GitHub deletes merged branches | github | check reads; a change asks you | day 0 |
+| 9 | GitHub settings: delete merged branches; public projects protect main | github | check reads; a change asks you | day 0 |
 | 10 | Secrets live in Infisical | project | check program | first secret |
 | 11 | Tests and lint in the gate | baseline | gate | first code |
 | 12 | A vision file | project | reminder | about 30 merges |
