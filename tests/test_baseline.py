@@ -14,6 +14,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from baselinelib import block
+from baselinelib.project import load_rules
 from tests import fixtures
 from tests.fixtures import BASELINE, ROOT, SAMPLES, baseline, make, run
 
@@ -501,11 +503,14 @@ class SkillShape(unittest.TestCase):
         self.assertIsNone(re.search(r"(?<![\w-])--[a-z]", self.skill))
 
     def test_starter_template_matches_the_programs_template(self):
-        template = (ROOT / "templates" / "AGENTS.starter.md").read_text()
         shown = self.skill.split("```\n# <Project name>")[1].split("```")[0]
-        for line in template.splitlines():
-            if line != "{block}":
-                self.assertIn(line, "# <Project name>" + shown)
+        shown_lines = [l for l in ("# <Project name>" + shown).splitlines() if l != "(six rules, written by the program)"]
+        rendered = block.render(load_rules(), "x").splitlines()
+        marker_lines = [rendered[0], rendered[1], rendered[-1]]
+        want = []
+        for line in (ROOT / "templates" / "AGENTS.starter.md").read_text().splitlines():
+            want += marker_lines if line == "{block}" else [line]
+        self.assertEqual(shown_lines, want)
 
     def test_skill_uses_no_em_dash(self):
         for path in (ROOT / "skills" / "baseline" / "SKILL.md", ROOT / "README.md"):
