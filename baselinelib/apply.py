@@ -96,13 +96,24 @@ def _gate(p, notes):
     if not any(g.get("after") == "review" for g in p.gates()):
         if p.has_top_key(text, "gates"):
             start = next(i for i, l in enumerate(lines) if l.startswith("gates:"))
-            lines[start + 1:start + 1] = REVIEW_GATE[1:]
+            if lines[start].split("#")[0].strip() != "gates:":
+                notes.append("gates is written as a flow list; add the review gate from templates by hand")
+            else:
+                lines[start + 1:start + 1] = _review_entry(lines[start + 1:])
         else:
             lines += REVIEW_GATE
     if not checks.has_workflows(p) and not any(l.strip() == "no_ci: true" for l in lines):
         lines.append("no_ci: true")
     new = "\n".join(lines) + "\n"
     return {} if new == text else {".no-mistakes.yaml": new}
+
+
+def _review_entry(after_gates):
+    """The review gate lines, indented like the first entry already under gates."""
+    first = next((l for l in after_gates if l.strip() and not l.lstrip().startswith("#")), "")
+    indent = first[:len(first) - len(first.lstrip())] if first.lstrip().startswith("-") else "  "
+    # The template's dash sits at two spaces; shift every line by the existing entry's indent.
+    return [indent + l[2:] for l in REVIEW_GATE[1:]]
 
 
 def _lint_value(raw, notes):

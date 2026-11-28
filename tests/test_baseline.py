@@ -295,6 +295,27 @@ class Apply(Sandbox):
             "    command: python3 \"$HOME/.no-mistakes/review-gate/review-gate.py\"\n"
             "  - name: full-suite\n    after: test\n    command: make test\n"))
 
+    def test_review_gate_follows_the_indent_of_a_gates_list_written_at_column_0(self):
+        work = make(self.tmp, "docs")
+        (work / ".no-mistakes.yaml").write_text("no_ci: true\ncommands:\n  lint: make lint\ngates:\n- name: unit\n  after: test\n  command: make test\n")
+        run(work, "git", "add", "-A")
+        run(work, "git", "commit", "-qm", "chore: gate")
+        baseline(work, "apply")
+        self.assertEqual((work / ".no-mistakes.yaml").read_text(), (
+            "no_ci: true\ncommands:\n  lint: \"make lint && baseline size . && baseline scan .\"\n"
+            "gates:\n- name: pr-agent-review\n  after: review\n"
+            "  command: python3 \"$HOME/.no-mistakes/review-gate/review-gate.py\"\n"
+            "- name: unit\n  after: test\n  command: make test\n"))
+
+    def test_a_flow_style_gates_list_is_left_for_the_owner(self):
+        work = make(self.tmp, "docs")
+        (work / ".no-mistakes.yaml").write_text("no_ci: true\ncommands:\n  lint: make lint\ngates: []\n")
+        run(work, "git", "add", "-A")
+        run(work, "git", "commit", "-qm", "chore: gate")
+        result = baseline(work, "apply")
+        self.assertIn("needs you: gates is written as a flow list", result.stdout)
+        self.assertIn("gates: []\n", (work / ".no-mistakes.yaml").read_text())
+
     def test_a_test_suite_kept_in_a_gate_counts_as_the_test_command(self):
         work = make(self.tmp, "go")
         (work / ".no-mistakes.yaml").write_text(
