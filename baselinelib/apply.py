@@ -1,6 +1,7 @@
 """apply: write the missing pieces on a new branch and stop before pushing. A second run changes nothing."""
 import json
 import os
+import re
 import stat
 import subprocess
 
@@ -66,6 +67,11 @@ def _agent_settings(p, notes):
     return {".claude/settings.json": json.dumps(data, indent=2) + "\n"}
 
 
+def _own_lint(value):
+    """The project's own lint segments, apart from the baseline size and scan steps."""
+    return [seg for seg in value.split("&&") if seg.strip() and not re.search(r"baseline (size|scan)", seg)]
+
+
 def _gate(p, notes):
     text = p.read(".no-mistakes.yaml")
     lint = p.profile().get("lint_command")
@@ -81,9 +87,9 @@ def _gate(p, notes):
         return {".no-mistakes.yaml": "\n".join(lines + REVIEW_GATE) + "\n"}
     lines = text.splitlines()
     if not p.has_top_key(text, "commands"):
-        lines += ["commands:", "  lint: " + json.dumps(GATE_STEPS[4:])]
+        lines += ["commands:", "  lint: " + json.dumps((lint + GATE_STEPS) if lint else GATE_STEPS[4:])]
     else:
-        lines = _extend_lint(lines, notes)
+        lines = _extend_lint(lines, notes, lint)
     if test and not p.gate_commands().get("test") and not any(g.get("after") == "test" for g in p.gates()):
         start = next(i for i, l in enumerate(lines) if l.startswith("commands:"))
         lines.insert(start + 1, "  test: " + json.dumps(test))
@@ -99,33 +105,41 @@ def _gate(p, notes):
     return {} if new == text else {".no-mistakes.yaml": new}
 
 
-def _extend_lint(lines, notes):
-    """Add the size and scan steps to the commands.lint line, or add the line."""
-    text = "\n".join(lines)
-    if "baseline size" in text and "baseline scan" in text:
-        return lines
+def _lint_value(raw, notes):
+    """The lint command in a YAML scalar, or None when it is too complex to extend safely."""
+    # A JSON string is a valid YAML double-quoted scalar, so every command is written as one.
+    if raw[:1] == '"' and raw.endswith('"') and len(raw) > 1:
+        try:
+            return json.loads(raw)
+        except ValueError:
+            pass
+    elif raw[:1] == "'" and raw.endswith("'") and len(raw) > 1:
+        return raw[1:-1].replace("''", "'")
+    elif raw[:1] not in ('"', "'", "|", ">", "&", "*", "!"):
+        # A trailing comment would swallow the steps added after it.
+        return re.sub(r"\s+#.*$", "", raw)
+    notes.append("commands.lint is too complex to extend; add baseline size and baseline scan by hand")
+    return None
+
+
+def _extend_lint(lines, notes, profile_lint=None):
+    """Add the size and scan steps, and the profile's lint command when the gate has none of its own."""
     start = next(i for i, l in enumerate(lines) if l.startswith("commands:"))
     end = next((i for i in range(start + 1, len(lines)) if lines[i][:1] not in (" ", "\t", "")), len(lines))
     for i in range(start + 1, end):
         stripped = lines[i].strip()
         if stripped.startswith("lint:"):
-            raw = stripped[5:].strip()
-            # A JSON string is a valid YAML double-quoted scalar, so every command is written as one.
-            if raw.startswith('"') and raw.endswith('"') and len(raw) > 1:
-                try:
-                    value = json.loads(raw)
-                except ValueError:
-                    notes.append("commands.lint is too complex to extend; add baseline size and baseline scan by hand")
-                    return lines
-            elif raw.startswith("'") and raw.endswith("'") and len(raw) > 1:
-                value = raw[1:-1].replace("''", "'")
-            else:
-                value = raw
+            value = _lint_value(stripped[5:].strip(), notes)
+            if value is None:
+                return lines
+            if profile_lint and not _own_lint(value):
+                value = " && ".join([profile_lint] + [seg.strip() for seg in value.split("&&") if seg.strip()])
             suffix = "" if "baseline size" in value else " && baseline size ."
             suffix += "" if "baseline scan" in value else " && baseline scan ."
-            lines[i] = "  lint: " + json.dumps(value + suffix if value else GATE_STEPS[4:])
+            if suffix or value != _lint_value(stripped[5:].strip(), []):
+                lines[i] = "  lint: " + json.dumps(value + suffix if value else GATE_STEPS[4:])
             return lines
-    lines.insert(start + 1, "  lint: " + json.dumps(GATE_STEPS[4:]))
+    lines.insert(start + 1, "  lint: " + json.dumps((profile_lint + GATE_STEPS) if profile_lint else GATE_STEPS[4:]))
     return lines
 
 

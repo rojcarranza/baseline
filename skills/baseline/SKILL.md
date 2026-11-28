@@ -118,7 +118,7 @@ The program has written the fixed pieces. You now write the pieces that depend o
 1. **Project facts in AGENTS.md.** Replace each placeholder in the starter file with what you read: what the project is, its layout, how to run it, how to test it. Keep it short. A fact the code already shows does not belong.
 2. **Project rules.** Move rules that are true only in this project under "Project rules". Drop a rule the personal rule file already holds. Move a rule needed only for some tasks into a project skill and name it in one line.
 3. **Existing rule text.** Keep the owner's words. Move, prune a duplicate, never rewrite meaning.
-4. **Outside the block.** Leave the baseline block as the program wrote it.
+4. **The block.** Leave the baseline block as the program wrote it.
 
 The starter rule file is the output template:
 
@@ -185,7 +185,7 @@ Write `.baseline/profile.json`. The program reads it. Leave out any key you cann
 - You cannot find how the project runs its tests, its lint or its gate.
 - CLAUDE.md and AGENTS.md both hold text.
 - The project has its own pre-push hook. Read it and tell the owner what it does before the shim replaces it.
-- The check reports a suspected secret. Never print or repeat the value.
+- The check reports a suspected secret. Never print or repeat the value. A line that is not a secret takes the marker `baseline:allow-secret`, which only the owner may allow.
 - The check reports a code file that grew past its listed size.
 - A command printed a failure you do not understand.
 - The apply command's second run changes anything.

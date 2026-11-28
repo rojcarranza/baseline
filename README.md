@@ -125,7 +125,7 @@ The gate fails when this list and that file differ.
 | `baseline check [project]` | One line per rule. Exit 1 when a gap exists. Changes nothing |
 | `baseline apply [project]` | Writes missing pieces on `chore/baseline-setup`. Never pushes |
 | `baseline doctor` | Tools and per-computer pieces, present or missing |
-| `baseline scan [project]` | The secret scanner. Never prints a value |
+| `baseline scan [project]` | The secret scanner. Never prints a value. A line that is not a secret takes the marker `baseline:allow-secret`; only you decide that |
 | `baseline size [project]` | The size check |
 | `baseline readme` | Checks this page's six rules against `rules/rules.json` |
 

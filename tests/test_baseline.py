@@ -96,6 +96,12 @@ class CheckReports(Sandbox):
         stub.chmod(0o755)
         return {"BASELINE_GITHUB_COMMAND": str(stub)}
 
+    @staticmethod
+    def settings_answer(words):
+        # Like the real reader: only the bare-string query gets a bare line back, any other answer comes as key: value lines.
+        return ('case "$*" in *\'"\\(.delete_branch_on_merge) \\(.private)"\'*) echo "%s";;\n'
+                '*) echo "delete_branch_on_merge: true"; echo "private: false";; esac\n' % words)
+
     def github_line(self, env):
         work = make(self.tmp, "docs")
         run(work, "git", "remote", "set-url", "origin", "https://github.com/example/app.git")
@@ -103,16 +109,21 @@ class CheckReports(Sandbox):
         return [l for l in result.stdout.splitlines() if " github-settings " in l][0]
 
     def test_github_delete_merged_branches_off_is_a_gap(self):
-        env = self.gh_stub("echo '{\"delete_branch_on_merge\": false, \"private\": true}'\n")
+        env = self.gh_stub(self.settings_answer("false true"))
         self.assertEqual(self.github_line(env), "GAP       9 github-settings  delete merged branches is off; turn it on only after your click")
 
     def test_github_public_project_without_main_protection_is_a_gap(self):
-        env = self.gh_stub('case "$1" in *protection) echo "HTTP 404: Not Found"; exit 1;; esac\n'
-                           'echo \'{"delete_branch_on_merge": true, "private": false}\'\n')
+        env = self.gh_stub('case "$1" in *protection) echo "Branch not protected (HTTP 404)"; exit 1;; esac\n'
+                           + self.settings_answer("true false"))
         self.assertEqual(self.github_line(env), "GAP       9 github-settings  public project: the main branch is not protected")
 
+    def test_github_public_project_with_main_protection_passes(self):
+        env = self.gh_stub('case "$1" in *protection) echo "https://api.github.com/x/protection"; exit 0;; esac\n'
+                           + self.settings_answer("true false"))
+        self.assertEqual(self.github_line(env), "PASS      9 github-settings  delete merged branches is on; the main branch is protected")
+
     def test_github_private_project_with_the_setting_on_passes_with_one_read(self):
-        env = self.gh_stub('echo "$*" >> "$0.calls"\necho \'{"delete_branch_on_merge": true, "private": true}\'\n')
+        env = self.gh_stub('echo "$*" >> "$0.calls"\n' + self.settings_answer("true true"))
         self.assertEqual(self.github_line(env), "PASS      9 github-settings  delete merged branches is on")
         self.assertEqual((self.tmp / "gh.calls").read_text().count("\n"), 1)
 
@@ -121,7 +132,7 @@ class CheckReports(Sandbox):
         self.assertEqual(self.github_line(env), "NOT YET   9 github-settings  GitHub could not be read: rate limit exceeded")
 
     def test_github_unreadable_answer_is_said_apart(self):
-        env = self.gh_stub('echo "repo: example"\n')
+        env = self.gh_stub('echo "delete_branch_on_merge: true"; echo "private: false"\n')
         self.assertEqual(self.github_line(env), "NOT YET   9 github-settings  GitHub answered in a form baseline cannot read")
 
 
@@ -200,6 +211,40 @@ class Apply(Sandbox):
         baseline(work, "apply")
         line = [l for l in (work / ".no-mistakes.yaml").read_text().splitlines() if l.startswith("  lint:")][0]
         self.assertEqual(json.loads(line[len("  lint: "):]), "grep -E '\\.md$' README.md && baseline size . && baseline scan .")
+
+    def test_a_lint_line_with_a_trailing_comment_keeps_the_steps_outside_the_comment(self):
+        work = make(self.tmp, "docs")
+        (work / ".no-mistakes.yaml").write_text("no_ci: true\ncommands:\n  lint: swiftlint # style\n"
+                                                "gates:\n  - name: pr-agent-review\n    after: review\n    command: x\n")
+        run(work, "git", "add", "-A")
+        run(work, "git", "commit", "-qm", "chore: gate")
+        baseline(work, "apply")
+        line = [l for l in (work / ".no-mistakes.yaml").read_text().splitlines() if l.startswith("  lint:")][0]
+        self.assertEqual(json.loads(line[len("  lint: "):]), "swiftlint && baseline size . && baseline scan .")
+
+    def test_profile_commands_reach_an_existing_gate_that_has_none_of_its_own(self):
+        work = make(self.tmp, "swift")
+        (work / ".no-mistakes.yaml").write_text("no_ci: true\ngates:\n  - name: pr-agent-review\n    after: review\n    command: x\n")
+        (work / ".baseline").mkdir()
+        (work / ".baseline" / "profile.json").write_text(json.dumps({"test_command": "swift test", "lint_command": "swiftlint"}))
+        run(work, "git", "add", "-A")
+        run(work, "git", "commit", "-qm", "chore: gate")
+        self.assertEqual(baseline(work, "apply").returncode, 0)
+        gate = (work / ".no-mistakes.yaml").read_text()
+        self.assertIn('  lint: "swiftlint && baseline size . && baseline scan ."', gate)
+        self.assertIn('  test: "swift test"', gate)
+        self.assertEqual(baseline(work, "apply").stdout.splitlines()[0], "nothing to do: every piece apply writes is already in place")
+
+    def test_profile_lint_goes_in_front_when_the_gate_lint_holds_only_the_baseline_steps(self):
+        work = make(self.tmp, "swift")
+        (work / ".no-mistakes.yaml").write_text('no_ci: true\ncommands:\n  lint: "baseline size . && baseline scan ."\n'
+                                                "gates:\n  - name: pr-agent-review\n    after: review\n    command: x\n")
+        (work / ".baseline").mkdir()
+        (work / ".baseline" / "profile.json").write_text(json.dumps({"lint_command": "swiftlint"}))
+        run(work, "git", "add", "-A")
+        run(work, "git", "commit", "-qm", "chore: gate")
+        baseline(work, "apply")
+        self.assertIn('  lint: "swiftlint && baseline size . && baseline scan ."', (work / ".no-mistakes.yaml").read_text())
 
     def test_projects_own_pre_push_hook_is_never_replaced(self):
         work = make(self.tmp, "purity-armor")
@@ -361,6 +406,16 @@ class SizeAndScan(Sandbox):
         self.assertEqual(result.stdout.splitlines()[:5], ["settings.cfg:%d hard-coded secret" % n for n in range(1, 6)])
         self.assertNotIn(value, result.stdout)
 
+    def test_a_line_with_the_allow_marker_is_not_a_finding_and_the_next_step_names_it(self):
+        work = make(self.tmp, "python")
+        value = "a1b2c3d4" * 3
+        (work / "keys.py").write_text('tokenKey = "%s"\n' % value)
+        flagged = baseline(work, "scan")
+        self.assertEqual(flagged.returncode, 1)
+        self.assertIn("baseline:allow-secret", flagged.stdout.splitlines()[-1])
+        (work / "keys.py").write_text('tokenKey = "%s"  # baseline:allow-secret\n' % value)
+        self.assertEqual(baseline(work, "scan").stdout, "scan: 0 suspected secrets\n")
+
     def test_names_and_references_without_a_value_are_not_findings(self):
         work = make(self.tmp, "python")
         (work / "ok.py").write_text('token = get_token_from_environment\nPASSWORD=${SECRET_FROM_ENV_1}\napi_key = "short"\n')
@@ -443,6 +498,17 @@ class NoCommand(Sandbox):
         result = baseline(ROOT, "readme", str(self.tmp / "missing.md"))
         self.assertEqual(result.returncode, 2)
         self.assertTrue(result.stdout.startswith("error: unexpected failure: FileNotFoundError"))
+
+    def test_help_after_a_command_prints_usage_and_changes_nothing(self):
+        work = make(self.tmp, "docs")
+        before = (head(work), tree_hash(work))
+        for args in (("apply", "--help"), ("check", "-h"), ("apply", "-h")):
+            with self.subTest(args=args):
+                result = baseline(work, *args)
+                self.assertEqual(result.returncode, 0)
+                self.assertTrue(result.stdout.startswith("baseline - one standard setup"))
+        self.assertEqual((head(work), tree_hash(work)), before)
+        self.assertEqual(run(work, "git", "rev-parse", "--abbrev-ref", "HEAD").stdout.strip(), "main")
 
     def test_unknown_command_is_an_error_not_a_prompt(self):
         work = make(self.tmp, "docs")

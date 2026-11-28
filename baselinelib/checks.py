@@ -146,18 +146,19 @@ def _github(p, enabled):
     slug = remote.removesuffix(".git").split("github.com")[-1].lstrip(":/")
     if "github.com" not in remote or slug.count("/") != 1:
         return NOT_YET, "origin is not a GitHub project"
-    text, problem = _gh("repos/" + slug, "--jq", "{delete_branch_on_merge: .delete_branch_on_merge, private: .private}")
+    # gh-axi re-encodes JSON answers in its own line format, so one bare string is asked for and read as two words.
+    text, problem = _gh("repos/" + slug, "--jq", '"\\(.delete_branch_on_merge) \\(.private)"')
     if problem:
         return NOT_YET, "GitHub could not be read: %s" % problem
-    try:
-        data = json.loads(text)
-    except ValueError:
+    words = text.split()
+    if len(words) != 2 or any(w not in ("true", "false") for w in words):
         return NOT_YET, "GitHub answered in a form baseline cannot read"
-    if data.get("delete_branch_on_merge") is not True:
+    delete_merged, private = (w == "true" for w in words)
+    if not delete_merged:
         return GAP, "delete merged branches is off; turn it on only after your click"
-    if data.get("private") is False:
+    if not private:
         text, problem = _gh("repos/%s/branches/main/protection" % slug, "--jq", ".url")
-        if problem and ("404" in problem or "Not Found" in problem):
+        if problem and "404" in problem:
             return GAP, "public project: the main branch is not protected"
         if problem:
             return NOT_YET, "GitHub could not be read: %s" % problem

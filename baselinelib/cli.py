@@ -33,7 +33,7 @@ ALLOWED_FLAGS = {"check": {"--github"}, "readme": {"--write"}}
 
 def _split(args):
     flags = [a for a in args if a.startswith("-")]
-    rest = [a for a in args if not a.startswith("--")]
+    rest = [a for a in args if not a.startswith("-")]
     return flags, rest
 
 
@@ -51,14 +51,17 @@ def _tally(results):
 
 
 def main(argv, out=print):
+    if any(a in ("-h", "--help") for a in argv):
+        out(USAGE.rstrip())
+        return 0
     command, rest = (argv[0], argv[1:]) if argv else ("", [])
     flags, positional = _split(rest)
-    unknown = [f for f in flags if f not in ALLOWED_FLAGS.get(command, set()) and f not in ("-h", "--help")]
-    if unknown and command not in ("-h", "--help", "help"):
+    unknown = [f for f in flags if f not in ALLOWED_FLAGS.get(command, set())]
+    if unknown and command != "help":
         out("error: unknown option '%s' for '%s'" % (unknown[0], command or "baseline"))
         out(USAGE.rstrip())
         return 2
-    if command in ("-h", "--help", "help"):
+    if command == "help":
         out(USAGE.rstrip())
         return 0
     try:
@@ -92,7 +95,7 @@ def main(argv, out=print):
                     out("%s:%d %s" % (rel, number, name))
                 out("scan: %d suspected secrets" % len(findings))
                 if findings:
-                    out("next: remove the secret, rotate it, keep it in Infisical")
+                    out("next: remove the secret, rotate it, keep it in Infisical; a line that is not a secret takes the marker baseline:allow-secret, which is the owner's call")
                 return 1 if findings else 0
             over, problems, notes = size.measure(project)
             for line in problems:
