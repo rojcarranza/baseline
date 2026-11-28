@@ -11,7 +11,7 @@ The skill is `skills/baseline/SKILL.md`, the program is `bin/baseline`, and the 
 - Test and gate: `scripts/gate`
 <!-- baseline:start v1 - kept current by baseline -->
 ## Working rules
-- Find or create the issue first. Name the branch <type>/<short-topic>.
+- Find or create the issue first. Name the branch `<type>/<short-topic>`.
 - Push only through the gate: no-mistakes.
 - Secrets live in Infisical. Never commit one or put one on a command line.
 - No code file over 1,000 lines.

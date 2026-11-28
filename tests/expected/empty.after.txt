@@ -1,5 +1,5 @@
 WARNING   1 one-rule-file    starter placeholders remain in AGENTS.md
-PASS      2 rule-file-small  AGENTS.md has 21 lines and 852 bytes
+PASS      2 rule-file-small  AGENTS.md has 21 lines and 854 bytes
 PASS      3 gate-settings    .no-mistakes.yaml has commands and a review gate, no_ci matches
 PASS      4 push-hook        .githooks/pre-push set in this working copy
 PASS      5 agent-no-push    agent deny rule for git push

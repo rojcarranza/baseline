@@ -101,7 +101,7 @@ The six working rules, produced from `rules/rules.json`.
 The gate fails when this list and that file differ.
 
 <!-- baseline:rules:start -->
-1. Find or create the issue first. Name the branch <type>/<short-topic>.
+1. Find or create the issue first. Name the branch `<type>/<short-topic>`.
 2. Push only through the gate: <this project's gate command>.
 3. Secrets live in Infisical. Never commit one or put one on a command line.
 4. No code file over 1,000 lines.
