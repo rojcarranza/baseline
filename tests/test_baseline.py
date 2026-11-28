@@ -307,13 +307,48 @@ class Apply(Sandbox):
             "  command: python3 \"$HOME/.no-mistakes/review-gate/review-gate.py\"\n"
             "- name: unit\n  after: test\n  command: make test\n"))
 
+    def commit_gate(self, work, text):
+        (work / ".no-mistakes.yaml").write_text(text)
+        run(work, "git", "add", "-A")
+        run(work, "git", "commit", "-qm", "chore: gate")
+
+    def test_commands_keys_at_four_spaces_keep_their_indent_for_lint_and_test(self):
+        work = make(self.tmp, "swift")
+        (work / ".baseline").mkdir()
+        (work / ".baseline" / "profile.json").write_text(json.dumps({"test_command": "swift test"}))
+        self.commit_gate(work, "no_ci: true\ncommands:\n    lint: make lint\n"
+                               "gates:\n  - name: pr-agent-review\n    after: review\n    command: x\n")
+        baseline(work, "apply")
+        self.assertEqual((work / ".no-mistakes.yaml").read_text(), (
+            "no_ci: true\ncommands:\n    test: \"swift test\"\n    lint: \"make lint && baseline size . && baseline scan .\"\n"
+            "gates:\n  - name: pr-agent-review\n    after: review\n    command: x\n"))
+
+    def test_a_missing_lint_line_is_added_at_the_indent_of_the_other_commands(self):
+        work = make(self.tmp, "docs")
+        self.commit_gate(work, "no_ci: true\ncommands:\n    test: make test\n"
+                               "gates:\n  - name: pr-agent-review\n    after: review\n    command: x\n")
+        baseline(work, "apply")
+        self.assertEqual((work / ".no-mistakes.yaml").read_text(), (
+            "no_ci: true\ncommands:\n    lint: \"baseline size . && baseline scan .\"\n    test: make test\n"
+            "gates:\n  - name: pr-agent-review\n    after: review\n    command: x\n"))
+
+    def test_an_inline_commands_value_is_left_for_the_owner(self):
+        work = make(self.tmp, "swift")
+        (work / ".baseline").mkdir()
+        (work / ".baseline" / "profile.json").write_text(json.dumps({"test_command": "swift test"}))
+        gate = "no_ci: true\ncommands: {}\ngates:\n  - name: pr-agent-review\n    after: review\n    command: x\n"
+        self.commit_gate(work, gate)
+        result = baseline(work, "apply")
+        self.assertIn("needs you: commands is written inline; write it as a block", result.stdout)
+        self.assertEqual((work / ".no-mistakes.yaml").read_text(), gate)
+
     def test_a_flow_style_gates_list_is_left_for_the_owner(self):
         work = make(self.tmp, "docs")
         (work / ".no-mistakes.yaml").write_text("no_ci: true\ncommands:\n  lint: make lint\ngates: []\n")
         run(work, "git", "add", "-A")
         run(work, "git", "commit", "-qm", "chore: gate")
         result = baseline(work, "apply")
-        self.assertIn("needs you: gates is written as a flow list", result.stdout)
+        self.assertIn("needs you: gates is written as a flow list; write it as a block list with one '- name:' entry per line, then run apply again", result.stdout)
         self.assertIn("gates: []\n", (work / ".no-mistakes.yaml").read_text())
 
     def test_a_test_suite_kept_in_a_gate_counts_as_the_test_command(self):

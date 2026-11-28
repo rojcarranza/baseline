@@ -88,16 +88,19 @@ def _gate(p, notes):
     lines = text.splitlines()
     if not p.has_top_key(text, "commands"):
         lines += ["commands:", "  lint: " + json.dumps((lint + GATE_STEPS) if lint else GATE_STEPS[4:])]
+    elif _commands_flow(lines):
+        notes.append("commands is written inline; write it as a block with one key per line, then run apply again")
     else:
         lines = _extend_lint(lines, notes, lint)
-    if test and not p.gate_commands().get("test") and not any(g.get("after") == "test" for g in p.gates()):
+    if test and not p.gate_commands().get("test") and not _commands_flow(lines) \
+            and not any(g.get("after") == "test" for g in p.gates()):
         start = next(i for i, l in enumerate(lines) if l.startswith("commands:"))
-        lines.insert(start + 1, "  test: " + json.dumps(test))
+        lines.insert(start + 1, _commands_indent(lines, start) + "test: " + json.dumps(test))
     if not any(g.get("after") == "review" for g in p.gates()):
         if p.has_top_key(text, "gates"):
             start = next(i for i, l in enumerate(lines) if l.startswith("gates:"))
             if lines[start].split("#")[0].strip() != "gates:":
-                notes.append("gates is written as a flow list; add the review gate from templates by hand")
+                notes.append("gates is written as a flow list; write it as a block list with one '- name:' entry per line, then run apply again")
             else:
                 lines[start + 1:start + 1] = _review_entry(lines[start + 1:])
         else:
@@ -106,6 +109,19 @@ def _gate(p, notes):
         lines.append("no_ci: true")
     new = "\n".join(lines) + "\n"
     return {} if new == text else {".no-mistakes.yaml": new}
+
+
+def _commands_flow(lines):
+    start = next((i for i, l in enumerate(lines) if l.startswith("commands:")), None)
+    return start is not None and lines[start].split("#")[0].strip() != "commands:"
+
+
+def _commands_indent(lines, start):
+    """The indent of the first key under commands, so an added key lines up with the others."""
+    for line in lines[start + 1:]:
+        if line.strip() and not line.lstrip().startswith("#"):
+            return line[:len(line) - len(line.lstrip())] or "  "
+    return "  "
 
 
 def _review_entry(after_gates):
@@ -148,9 +164,9 @@ def _extend_lint(lines, notes, profile_lint=None):
             suffix = "" if "baseline size" in value else " && baseline size ."
             suffix += "" if "baseline scan" in value else " && baseline scan ."
             if suffix or value != _lint_value(stripped[5:].strip(), []):
-                lines[i] = "  lint: " + json.dumps(value + suffix if value else GATE_STEPS[4:])
+                lines[i] = lines[i][:len(lines[i]) - len(lines[i].lstrip())] + "lint: " + json.dumps(value + suffix if value else GATE_STEPS[4:])
             return lines
-    lines.insert(start + 1, "  lint: " + json.dumps((profile_lint + GATE_STEPS) if profile_lint else GATE_STEPS[4:]))
+    lines.insert(start + 1, _commands_indent(lines, start) + "lint: " + json.dumps((profile_lint + GATE_STEPS) if profile_lint else GATE_STEPS[4:]))
     return lines
 
 
