@@ -1,0 +1,5 @@
+#!/bin/sh
+# What the gate runs: the unit tests, which include this project's own check on a fresh clone.
+set -eu
+cd "$(dirname "$0")/.."
+python3 -B -m unittest discover -s tests -t . "$@"

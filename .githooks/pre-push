@@ -1,0 +1,3 @@
+#!/bin/sh
+# baseline's own shim runs the hook in this working copy, since no computer has a pinned copy until part 2.
+exec "$(git rev-parse --show-toplevel)/hooks/pre-push" "$@"

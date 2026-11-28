@@ -1,2 +1,163 @@
-# baseline
-One standard setup for personal projects: a skill, a check program and shared hooks
+<h1 align="center">baseline</h1>
+
+<h3 align="center">One standard setup for every personal project, checked by a program.</h3>
+
+Every new project starts the same way: a rule file for the coding agent, a gate before push, a push hook, a secret check, a limit on file size.
+Set up by hand, each project drifts from the last one, and nothing says which pieces are missing.
+
+**baseline** is a skill and a check program.
+The skill reads a project, new or existing, and tailors the parts that depend on it.
+The program checks 13 rules, writes the fixed pieces on a branch, and tells you what is missing on the computer.
+You approve one pull request.
+
+- **Checked, not remembered** - each rule names one owner and one program that enforces it.
+- **Works on existing projects** - the skill reads the code and setup first, then the program fixes what is missing.
+- **One copy per computer** - projects keep short files that point to it, so one change reaches every project.
+- **Safe by default** - it never pushes, never installs a tool, never changes a GitHub setting and never reads a secret value.
+
+## Quick start
+
+Start the skill in the project's folder:
+
+```
+/baseline
+```
+
+Or run the program directly:
+
+```
+baseline
+baseline check .
+baseline apply .
+```
+
+With no command the program prints the project's state, a two-line summary of the rule file setup and the link to this page.
+`baseline help` lists the current commands and options.
+
+## What it needs
+
+- A git working copy.
+- Python 3.9 or newer. The program adds no packages.
+- The `baseline` command on your PATH and a copy of this project in `~/.baseline`, or the folder named by `BASELINE_HOME`. Your dotfiles project installs both.
+- `baseline doctor` lists the ten tools and the per-computer pieces, including the review gate folder `~/.no-mistakes/review-gate`, as present or missing. It installs nothing.
+
+The ten tools are no-mistakes, backpass, kun, lavish-axi, quota-axi, chrome-devtools-axi, gh-axi, vision, treehouse and tasks-axi.
+Seven of them only need to be on the computer.
+no-mistakes, backpass and vision also leave a file in a project, once the project can use it.
+
+## How it works
+
+```
+ you
+  │  /baseline
+  ▼
+┌──────────────┐   ┌──────────────┐   ┌──────────────┐   ┌──────────────┐
+│ read the     │   │ check        │   │ tailor the   │   │ one pull     │
+│ project      │──▶│ 13 rules     │──▶│ fix          │──▶│ request      │
+│              │   │              │   │              │   │              │
+│ languages    │   │ pass, gap,   │   │ gate         │   │ through the  │
+│ tests, lint  │   │ warning or   │   │ commands,    │   │ gate; you    │
+│ rule files   │   │ not yet      │   │ project      │   │ approve it   │
+│ hooks        │   │              │   │ facts, long  │   │              │
+│ long files   │   │              │   │ file list    │   │              │
+└──────────────┘   └──────────────┘   └──────────────┘   └──────────────┘
+   the skill          the program        skill + program     you
+```
+
+The skill writes what it read into `.baseline/profile.json`, and the program reads it.
+The program asks no questions.
+A second run of `apply` changes nothing.
+Each output names the next step.
+
+## How the rule file is set up
+
+Each project keeps one rule file, `AGENTS.md`, and a one-line `CLAUDE.md` that points to it.
+Claude Code reads only `CLAUDE.md` when both files exist, so the pointer is what lets one file serve every coding agent.
+
+```
+ personal rule file         AGENTS.md in the project            CLAUDE.md
+ one per computer         ┌───────────────────────────────┐   ┌────────────┐
+ rules true everywhere  + │ project facts                 │ ◀─│ @AGENTS.md │
+ never repeated below     │ baseline block, 6 rules       │   └────────────┘
+                          │   kept current by the check   │
+                          │ project rules                 │   project skills
+                          │ upkeep note                   │   rules for some
+                          └───────────────────────────────┘   tasks only
+```
+
+Who reads which file:
+
+- The coding agent reads `CLAUDE.md`, which loads `AGENTS.md`. Agents that read `AGENTS.md` directly get the same text.
+- Your personal rule file holds rules that are true in every project. Projects do not repeat them.
+- `AGENTS.md` holds project facts, the baseline block, project-only rules and a note on keeping the file small.
+- Rules needed only for some tasks move into project skills, which cost nothing in other sessions.
+
+The baseline block is the only part of `AGENTS.md` the program writes.
+It starts with `<!-- baseline:start v1 ... -->` and ends with `<!-- baseline:end -->`.
+Every byte outside it stays yours.
+The check reports a block older than the baseline's version, and warns when the file passes 200 lines or about 20 KB.
+
+The six working rules, produced from `rules/rules.json`.
+The gate fails when this list and that file differ.
+
+<!-- baseline:rules:start -->
+1. Find or create the issue first. Name the branch `<type>/<short-topic>`.
+2. Push only through the gate: <this project's gate command>.
+3. Secrets live in Infisical. Never commit one or put one on a command line.
+4. No code file over 1,000 lines.
+5. Keep the README and documents current in the same pull request.
+6. Read VISION.md before judging what is worth building, once it exists.
+<!-- baseline:rules:end -->
+
+## What you get when you start the skill
+
+1. **It reads.** The project's languages, how its tests and lint run, its rule files, hooks, secret handling and files over the size limit. It writes them to `.baseline/profile.json`.
+2. **It shows.** The two-line rule file summary and the link to this page, before anything else.
+3. **It checks.** One line per rule: pass, gap, warning or not yet. Not yet means the rule applies later, such as a vision file after about 30 merged pull requests.
+4. **It adds.** On a new branch, never pushed: `AGENTS.md` with the baseline block, a one-line `CLAUDE.md`, `.no-mistakes.yaml` with the review gate your projects already use, `.githooks/pre-push`, a deny rule for direct pushes by the agent, `.env` in `.gitignore`, and the list of code files already over 1,000 lines. A project's own `CLAUDE.md` moves into `AGENTS.md` with its history kept.
+5. **It asks you** only for what is yours: a command it cannot find, two rule files that both hold text, a hook the project wrote, a suspected secret.
+
+## Usage
+
+| Command | What it does |
+| --- | --- |
+| `baseline` | State of the project, the two-line rule file summary, this page's link |
+| `baseline check [project]` | One line per rule. Exit 1 when a gap exists. Changes nothing |
+| `baseline apply [project]` | Writes missing pieces on `chore/baseline-setup`. Never pushes |
+| `baseline doctor` | Tools and per-computer pieces, present or missing |
+| `baseline scan [project]` | The secret scanner. Never prints a value. A line that is not a secret takes the marker `baseline:allow-secret`; only you decide that |
+| `baseline size [project]` | The size check |
+| `baseline readme` | Checks this page's six rules against `rules/rules.json` |
+
+Exit codes: 0 ok, 1 a gap or finding, 2 a usage error.
+
+The 13 rules, in `rules/rules.json`, each with an owner, an enforcer and when it applies:
+
+| # | Rule | Owner | Enforced by | When |
+| --- | --- | --- | --- | --- |
+| 1 | One rule file with a one-line pointer | project | check program | day 0 |
+| 2 | The rule file stays small | project | check program | day 0 |
+| 3 | Gate settings on the main branch | project | check program | day 0 |
+| 4 | Direct pushes refused by a hook | baseline | git hook | day 0 |
+| 5 | The agent may not push directly | project | Claude Code | day 0 |
+| 6 | Secrets never committed | baseline | gate | day 0 |
+| 7 | No code file over 1,000 lines | baseline | gate | day 0 |
+| 8 | Issue first, named branches | computer | guard, branch check on push | day 0 |
+| 9 | GitHub settings: delete merged branches; public projects protect main | github | check reads; a change asks you | day 0 |
+| 10 | Secrets live in Infisical | project | check program | first secret |
+| 11 | Tests and lint in the gate | baseline | gate | first code |
+| 12 | A vision file | project | reminder | about 30 merges |
+| 13 | backpass settings | project | reminder | after 2 sessions |
+
+## Project layout
+
+```
+skills/baseline/SKILL.md   the agent's contract
+bin/baseline               the program's entry point
+baselinelib/               checks, apply, doctor, scanner, size check
+rules/rules.json           the rule list, the six working rules, the tool list
+hooks/pre-push             the shared hook the project shims point to
+templates/                 the starter AGENTS.md and the hook shim
+tests/                     sample projects and the report each one must print
+scripts/gate               what the gate runs: tests and the project's own check
+```

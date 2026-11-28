@@ -1,0 +1,21 @@
+# Gates run locally; GitHub runs nothing for this project.
+# The review gate needs ~/.no-mistakes/review-gate from dotfiles.
+no_ci: true
+allow_repo_commands: false
+commands:
+  # Checks that every relative Markdown link points at a file that exists.
+  test: python3 scripts/check_links.py
+  # Fails a push that adds a key or token (scripts/check_links.py --secrets).
+  lint: python3 scripts/check_links.py --secrets
+gates:
+  - name: pr-agent-review
+    after: review
+    command: python3 "$HOME/.no-mistakes/review-gate/review-gate.py"
+test:
+  # The gate reads these instructions only from main.
+  instructions: |
+    Never push and never write to GitHub. In the run worktree, never commit or change git config or remotes.
+    Leave your file edits in the working tree: the gate commits them and pushes the branch itself after every step passes.
+    Write the output of your commands outside the run worktree, for example in your evidence folder.
+    Test the commit the gate left HEAD on. If you moved HEAD, put it back with git checkout --detach <commit> before you finish.
+    Never stop a process you did not start.

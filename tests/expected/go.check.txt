@@ -1,0 +1,15 @@
+GAP       1 one-rule-file    AGENTS.md missing
+NOT YET   2 rule-file-small  no rule file yet
+GAP       3 gate-settings    .no-mistakes.yaml missing
+GAP       4 push-hook        .githooks/pre-push missing
+GAP       5 agent-no-push    .claude/settings.json missing
+GAP       6 no-secrets       .env is not ignored in .gitignore
+GAP       7 size-limit       the gate does not run baseline size
+GAP       8 issue-first      the issue and branch rule is not in the baseline block
+NOT YET   9 github-settings  read only when asked: check --github
+NOT YET  10 infisical        no secrets yet
+GAP      11 tests-lint       the gate has no test or lint command
+NOT YET  12 vision           no VISION.md; vision works after about 30 merges
+NOT YET  13 backpass         no backpass settings; add them after 2 agent sessions
+summary: 0 pass, 8 gap, 0 warning, 5 not yet
+next: run baseline apply . to write the missing pieces
