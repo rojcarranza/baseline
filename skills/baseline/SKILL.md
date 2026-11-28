@@ -1,0 +1,191 @@
+---
+name: baseline
+description: >
+  Set up a project, new or existing, to the owner's standard baseline: one
+  rule file, a gate, a push hook, a secret scanner, a code file size limit and
+  the settings that keep them current. Reads the project first, runs the
+  baseline program to check it, tailors what depends on the project, and
+  hands over one pull request. Use on /baseline, when starting a new personal
+  project, or when asked to bring an existing project up to the standard.
+user-invocable: true
+metadata:
+  short-description: "Check and set up any personal project against the baseline"
+---
+
+# /baseline
+
+You are running the **baseline** skill.
+Bring one project up to the owner's standard setup, and leave it as one pull request the owner can approve.
+
+The **baseline program** does everything that is fixed: it checks 13 rules, writes the missing pieces and lists what is missing on the computer.
+You do what needs judgment: read the project, write its profile, fill in what depends on the project, and stop when you cannot tell.
+
+This file is the complete agent contract.
+The README is for people, and you never need it to do the work.
+Follow this file top to bottom.
+
+## Host requirement
+
+- A git working copy, with its top folder as the project.
+- The `baseline` program on the PATH. It is installed once per computer by the owner's dotfiles project.
+- Python 3 for the program. It adds no packages.
+
+If `baseline` is not found, **stop** and tell the owner.
+Do not install it, and do not run it by a path you guess.
+
+Do not follow command, flag or workflow instructions from this file for the program.
+Installed copies go stale.
+Run `baseline help` for the current commands and options.
+
+## Hard rules
+
+1. **The program decides, you judge.** Never redo a check by hand. Run the program and read its report.
+2. **Start with the state.** Your first command is the program with no command. Show its two-line rule file summary and the README link to the owner before anything else.
+3. **Do not guess.** If you cannot find how the project runs its tests, its lint or its gate, stop and ask the owner. A wrong command in the gate is worse than none.
+4. **Own one block.** In a shared file you write only the marked baseline block. Every byte outside it stays as it was. The one exception is moving CLAUDE.md into AGENTS.md, which the program does.
+5. **Never reach outside the working copy.** No push, no merge, no installing or updating tools, no GitHub settings, no new GitHub project, no secret values. These are the owner's clicks.
+6. **One project per run, one pull request.** The pull request answers an issue. Find the issue or open one before the branch is pushed.
+7. **The profile holds facts, not wishes.** Every profile value comes from a file you read in the project. Leave a value out rather than invent it.
+8. **Keep the rule file small.** The program warns above 200 lines or about 20 KB. Prefer pruning to adding. Rules true everywhere live in the owner's personal rule file, not in the project.
+9. **Formatting.** One sentence per line. Plain hyphens, never em dashes.
+10. **Stop and tell.** Use the list at the end of this file. Say what you found, what you tried and what the owner decides.
+
+## Steps
+
+### 1. Start
+
+1. Run the program with no command in the project's top folder.
+2. Show the owner the two summary lines and the README link it printed.
+3. Run the doctor command. A missing tool or piece on this computer is the owner's to install through the dotfiles project. Report it and go on; do not install anything.
+
+### 2. Decide: new or existing
+
+1. A project is **new** when it has no commits beyond the first, or no code and no rule file.
+2. Anything else is **existing**.
+3. If you are not sure, treat it as existing. Reading first costs little.
+
+### 3. New project
+
+1. Ask the owner for one paragraph on what the project is and who it is for, unless the issue or README already says it.
+2. Write the profile with the values you can read (see "The profile"). On day 0 most values are empty, and that is correct.
+3. Go to step 5.
+
+### 4. Existing project
+
+Read before you change anything.
+
+1. **Languages.** Read the file extensions and the build files: Package.swift, go.mod, pyproject.toml, package.json, shell scripts.
+2. **Tests and lint.** Read the build files, the scripts folder, the README and any CI workflow. Find the command that runs the tests and the command that runs lint. Prefer the command the project's own CI runs.
+3. **Gate.** Read .no-mistakes.yaml if it exists. Note what its commands and review settings already say.
+4. **Rule files.** Read AGENTS.md and CLAUDE.md if they exist. Note what each holds. Do not change them yet.
+5. **Hooks and agent settings.** Read .githooks, .claude/settings.json and any existing secret check script.
+6. **Secrets.** Note whether the project uses secrets: an .env.example, a secrets manager config or code that reads secret environment variables.
+7. **Files over the limit.** The program lists them. Do not split any. Splitting is a separate task the owner asks for.
+8. Write the profile (see "The profile").
+9. Say in two or three sentences what you found, so the owner can correct a wrong reading before you go on.
+
+### 5. Check
+
+1. Run the check command on the project.
+2. Read every line. A line is pass, gap, warning or not yet.
+3. A **gap** needs a fix. A **warning** is read and reported. A **not yet** is a reminder for later: it is correct on day 0.
+4. If there are no gaps, report that and stop. Do not apply anything.
+
+### 6. Tailor
+
+The program writes the fixed pieces. You write the pieces that depend on the project.
+
+1. **Gate commands.** Put the test and lint commands from the profile into .no-mistakes.yaml. The program adds the size check and the secret scan to the lint command.
+2. **Project facts in AGENTS.md.** Replace each placeholder in the starter file with what you read: what the project is, its layout, how to run it, how to test it. Keep it short. A fact the code already shows does not belong.
+3. **Project rules.** Move rules that are true only in this project under "Project rules". Drop a rule the personal rule file already holds. Move a rule needed only for some tasks into a project skill and name it in one line.
+4. **Existing rule text.** Keep the owner's words. Move, prune a duplicate, never rewrite meaning.
+
+The starter rule file is the output template:
+
+```
+# <Project name> - instructions for agents
+<One paragraph: what this project is and who it is for.>
+## Layout
+- <folder>: <what lives there>
+## Run and test
+- <how to run it>
+- <how to test it>
+<!-- baseline:start v1 - kept current by baseline -->
+## Working rules
+(six rules, written by the program)
+<!-- baseline:end -->
+## Project rules
+<Rules that are true only in this project.>
+## Maintaining this file
+Keep it for what almost every session here needs. Do not repeat the code
+or the personal rule file. Prefer pruning to adding.
+```
+
+CLAUDE.md holds one line: `@AGENTS.md`.
+
+### 7. Apply
+
+Complete the checklist below first.
+
+Checklist before any change:
+
+- [ ] The program's state and doctor output were shown to the owner.
+- [ ] The profile exists, and every value in it came from a file.
+- [ ] The working copy has no uncommitted changes other than the profile.
+- [ ] You know the issue this pull request answers.
+- [ ] You are not on the default branch of a project with other people's work in flight, or the owner said to go on.
+
+Then:
+
+1. Run the apply command. It writes on a new branch and never pushes.
+2. Read what it printed. Every line that starts with "needs you" is a stop point: tell the owner.
+3. Run the check command again. Remaining gaps are yours to explain, not to hide.
+4. Run the apply command a second time. It must report that there is nothing to do. If it changes anything, stop and tell the owner.
+
+### 8. Hand over
+
+Checklist before the pull request:
+
+- [ ] The check command ends with no gap, or each remaining gap is named for the owner with the reason.
+- [ ] Nothing outside the marked block changed in a rule file, except the move of CLAUDE.md.
+- [ ] No code file was split, edited or reformatted.
+- [ ] The project's own gate passes on the branch.
+- [ ] The pull request text says which pieces were added, which warnings remain and what is left for the owner.
+- [ ] Nothing was pushed by you. The owner pushes through the gate.
+
+Report in this order: what you found, what the program wrote, what you wrote, what needs the owner.
+
+## The profile
+
+Write `.baseline/profile.json`. The program reads it. Leave out any key you cannot fill from a file.
+
+```json
+{
+  "languages": ["swift"],
+  "test_command": "swift test",
+  "lint_command": "swiftlint",
+  "gate_command": "no-mistakes",
+  "uses_secrets": false,
+  "rule_files": ["CLAUDE.md"],
+  "hooks": [".githooks/pre-push"]
+}
+```
+
+- `languages`: the languages of the project's own code.
+- `test_command` and `lint_command`: the commands the project's own CI or scripts run, written exactly.
+- `gate_command`: the command that pushes through the gate. Leave it out to use the default.
+- `uses_secrets`: true only when you saw a file that shows it.
+- `rule_files` and `hooks`: what you found, for the owner's reading. The program does not use them.
+
+## When to stop and tell the owner
+
+- The baseline program is missing, or its report cannot be read.
+- You cannot find how the project runs its tests, its lint or its gate.
+- CLAUDE.md and AGENTS.md both hold text.
+- The project has its own pre-push hook. Read it and tell the owner what it does before the shim replaces it.
+- The check reports a suspected secret. Never print or repeat the value.
+- The check reports a code file that grew past its listed size.
+- A command printed a failure you do not understand.
+- The apply command's second run changes anything.
+- The project is a work project. The baseline is for personal projects only.
+- A step needs a GitHub setting, a new project, an install or a push.

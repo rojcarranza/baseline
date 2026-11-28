@@ -1,0 +1,15 @@
+WARNING   1 one-rule-file    starter placeholders remain in AGENTS.md
+PASS      2 rule-file-small  AGENTS.md has 21 lines and 852 bytes
+PASS      3 gate-settings    .no-mistakes.yaml has commands and review, no_ci matches
+PASS      4 push-hook        .githooks/pre-push set in this working copy
+PASS      5 agent-no-push    agent deny rule for git push
+PASS      6 no-secrets       .env ignored, scanner in the gate, nothing found
+PASS      7 size-limit       0 files over 1000 lines, none new or grown
+PASS      8 issue-first      rule in the block; the computer guard is read by doctor
+NOT YET   9 github-settings  read only when asked: check --github
+NOT YET  10 infisical        no secrets yet
+NOT YET  11 tests-lint       no code yet
+NOT YET  12 vision           no VISION.md; vision works after about 30 merges
+NOT YET  13 backpass         no backpass settings; add them after 2 agent sessions
+summary: 7 pass, 0 gap, 1 warning, 5 not yet
+next: nothing to fix

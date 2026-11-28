@@ -1,0 +1,97 @@
+"""Reading a project: its files, its profile and the rule list."""
+import json
+import os
+import subprocess
+from pathlib import Path
+
+HOME = Path(__file__).resolve().parent.parent
+
+CODE_EXTENSIONS = {
+    ".swift", ".go", ".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".sh", ".bash", ".nix",
+    ".rs", ".kt", ".java", ".c", ".h", ".cc", ".cpp", ".m", ".rb",
+}
+# Dependency, build and bundle output never counts as project-written code.
+SKIPPED_PARTS = {"node_modules", "vendor", "dist", "build", "Pods", ".build", "DerivedData", "third_party"}
+SKIPPED_SUFFIXES = (".min.js", ".bundle.js", ".pb.go", ".generated.swift")
+
+
+class UsageError(Exception):
+    """A clear error the program reports with exit code 2."""
+
+
+def load_rules():
+    return json.loads((HOME / "rules" / "rules.json").read_text())
+
+
+def git(root, *args, check=True):
+    result = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True)
+    if check and result.returncode != 0:
+        raise UsageError("git %s failed: %s" % (" ".join(args), result.stderr.strip()))
+    return result
+
+
+class Project:
+    def __init__(self, path):
+        self.root = Path(path).resolve()
+        if not self.root.is_dir():
+            raise UsageError("not a folder: %s" % path)
+        top = git(self.root, "rev-parse", "--show-toplevel", check=False)
+        if top.returncode != 0 or Path(top.stdout.strip()).resolve() != self.root:
+            raise UsageError("not the top of a git working copy: %s" % self.root)
+        self.rules = load_rules()
+        self._profile = None
+
+    def read(self, rel):
+        path = self.root / rel
+        return path.read_text(errors="replace") if path.is_file() else None
+
+    def exists(self, rel):
+        return (self.root / rel).exists()
+
+    def files(self):
+        """Tracked files plus untracked files that are not ignored."""
+        out = git(self.root, "ls-files", "-z", "--cached", "--others", "--exclude-standard").stdout
+        names = sorted(set(n for n in out.split("\0") if n))
+        return [n for n in names if (self.root / n).is_file()]
+
+    def is_code(self, rel):
+        parts = Path(rel).parts
+        if any(p in SKIPPED_PARTS for p in parts) or rel.endswith(SKIPPED_SUFFIXES):
+            return False
+        return Path(rel).suffix in CODE_EXTENSIONS
+
+    def code_files(self):
+        return [f for f in self.files() if self.is_code(f)]
+
+    def profile(self):
+        """The profile the skill writes in .baseline/profile.json; absent means the program derives what it can."""
+        if self._profile is None:
+            text = self.read(".baseline/profile.json")
+            try:
+                self._profile = json.loads(text) if text else {}
+            except ValueError:
+                raise UsageError(".baseline/profile.json is not valid JSON")
+        return self._profile
+
+    def gate_commands(self):
+        """Top-level commands: entries of .no-mistakes.yaml, read line by line (no YAML package)."""
+        text = self.read(".no-mistakes.yaml") or ""
+        commands, inside = {}, False
+        for line in text.splitlines():
+            if line.startswith("commands:"):
+                inside = True
+            elif inside and line[:1] not in (" ", "\t", "") and not line.startswith("#"):
+                inside = False
+            elif inside and line.strip() and not line.strip().startswith("#"):
+                key, _, value = line.strip().partition(":")
+                commands[key.strip()] = value.strip().strip("'\"")
+        return commands
+
+    def gate_text(self):
+        return self.read(".no-mistakes.yaml") or ""
+
+    def has_top_key(self, text, key):
+        return any(line.startswith(key + ":") for line in text.splitlines())
+
+    def gate_command(self):
+        return self.profile().get("gate_command", "no-mistakes")

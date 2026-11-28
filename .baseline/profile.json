@@ -1,0 +1,7 @@
+{
+  "languages": ["python", "shell"],
+  "test_command": "python3 -m unittest discover -s tests -t .",
+  "lint_command": "python3 -m compileall -q baselinelib bin tests",
+  "gate_command": "no-mistakes",
+  "uses_secrets": false
+}

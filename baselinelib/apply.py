@@ -1,0 +1,204 @@
+"""apply: write the missing pieces on a new branch and stop before pushing. A second run changes nothing."""
+import json
+import os
+import stat
+import subprocess
+
+from . import block, checks, size
+from .project import HOME, UsageError, git
+
+BRANCH = "chore/baseline-setup"
+DENY = "Bash(git push:*)"
+GATE_STEPS = " && baseline size . && baseline scan ."
+
+
+def _starter(p):
+    text = (HOME / "templates" / "AGENTS.starter.md").read_text()
+    text = text.replace("<Project name>", p.root.name)
+    return text.replace("{block}\n", block.render(p.rules, p.gate_command()))
+
+
+def _rule_files(p, notes):
+    agents, claude = p.read("AGENTS.md"), p.read("CLAUDE.md")
+    out = {}
+    pointer = claude is not None and claude.strip() == "@AGENTS.md"
+    if agents is None and claude and not pointer:
+        # CLAUDE.md content becomes AGENTS.md; the block goes in unless it is there already.
+        agents = claude
+    elif agents is None:
+        out["AGENTS.md"] = _starter(p)
+        agents = None
+    if agents is not None:
+        new = block.replace(agents, p.rules, p.gate_command())
+        if new != p.read("AGENTS.md"):
+            out["AGENTS.md"] = new
+    if not pointer:
+        if claude and p.read("AGENTS.md") is not None:
+            notes.append("CLAUDE.md and AGENTS.md both hold text; merge CLAUDE.md into AGENTS.md by hand")
+        else:
+            out["CLAUDE.md"] = "@AGENTS.md\n"
+    return out
+
+
+def _gitignore(p):
+    if checks.env_ignored(p):
+        return {}
+    text = p.read(".gitignore") or ""
+    if text and not text.endswith("\n"):
+        text += "\n"
+    return {".gitignore": text + ".env\n"}
+
+
+def _agent_settings(p, notes):
+    text = p.read(".claude/settings.json")
+    try:
+        data = json.loads(text) if text else {}
+    except ValueError:
+        notes.append(".claude/settings.json is not valid JSON; fix it, then run apply again")
+        return {}
+    deny = data.setdefault("permissions", {}).setdefault("deny", [])
+    if any("git push" in str(entry) for entry in deny):
+        return {}
+    deny.append(DENY)
+    return {".claude/settings.json": json.dumps(data, indent=2) + "\n"}
+
+
+def _gate(p, notes):
+    text = p.read(".no-mistakes.yaml")
+    if text is None:
+        lint = p.profile().get("lint_command")
+        test = p.profile().get("test_command")
+        lines = ["# Gate settings, read from the default branch. Project commands stay off.", "commands:"]
+        lines.append('  lint: "%s"' % ((lint + GATE_STEPS) if lint else GATE_STEPS[4:]))
+        if test:
+            lines.append('  test: "%s"' % test)
+        lines += ["review:", "  conversation: true"]
+        if not checks.has_workflows(p):
+            lines.append("no_ci: true")
+        return {".no-mistakes.yaml": "\n".join(lines) + "\n"}
+    lines = text.splitlines()
+    if not p.has_top_key(text, "commands"):
+        lines += ["commands:", '  lint: "%s"' % GATE_STEPS[4:]]
+    else:
+        lines = _extend_lint(lines, notes)
+    if not p.has_top_key(text, "review"):
+        lines += ["review:", "  conversation: true"]
+    if not checks.has_workflows(p) and not any(l.strip() == "no_ci: true" for l in lines):
+        lines.append("no_ci: true")
+    new = "\n".join(lines) + "\n"
+    return {} if new == text else {".no-mistakes.yaml": new}
+
+
+def _extend_lint(lines, notes):
+    """Add the size and scan steps to the commands.lint line, or add the line."""
+    text = "\n".join(lines)
+    if "baseline size" in text and "baseline scan" in text:
+        return lines
+    start = next(i for i, l in enumerate(lines) if l.startswith("commands:"))
+    end = next((i for i in range(start + 1, len(lines)) if lines[i][:1] not in (" ", "\t", "")), len(lines))
+    for i in range(start + 1, end):
+        stripped = lines[i].strip()
+        if stripped.startswith("lint:"):
+            value = stripped[5:].strip().strip("'\"")
+            quote = '"' if '"' not in value else "'"
+            if quote in value:
+                notes.append("commands.lint is too complex to extend; add baseline size and baseline scan by hand")
+                return lines
+            suffix = "" if "baseline size" in value else " && baseline size ."
+            suffix += "" if "baseline scan" in value else " && baseline scan ."
+            lines[i] = "  lint: %s%s%s%s" % (quote, value, suffix, quote) if value else '  lint: "%s"' % GATE_STEPS[4:]
+            return lines
+    lines.insert(start + 1, '  lint: "%s"' % GATE_STEPS[4:])
+    return lines
+
+
+def _long_files(p):
+    over, problems, _ = size.measure(p)
+    listed = size.read_list(p)
+    kept = {rel: n for rel, n in over.items() if rel in listed and n <= listed[rel]}
+    merged = {rel: listed[rel] for rel in kept}
+    merged.update({rel: n for rel, n in over.items() if rel not in listed})
+    if not merged and p.exists(size.LIST_FILE):
+        return {}
+    new = size.render_list(merged)
+    return {} if new == p.read(size.LIST_FILE) else {size.LIST_FILE: new}
+
+
+def _hook(p, notes):
+    shim = (HOME / "templates" / "pre-push.shim").read_text()
+    path = p.root / ".githooks" / "pre-push"
+    if path.is_file() and path.read_text() != shim:
+        # A hook the project wrote is never replaced without you reading it first.
+        if "baseline" not in path.read_text():
+            notes.append(".githooks/pre-push is the project's own hook; read it, then replace it with the shim in templates/pre-push.shim")
+        return {}
+    if path.is_file() and os.access(path, os.X_OK):
+        return {}
+    return {".githooks/pre-push": shim}
+
+
+def plan(p):
+    """Return (changes, notes): files to write and what needs you."""
+    notes = []
+    changes = {}
+    for part in (_rule_files(p, notes), _gitignore(p), _agent_settings(p, notes), _gate(p, notes), _hook(p, notes)):
+        changes.update(part)
+    # The long-file list depends on code files only, so it is planned from the current tree.
+    changes.update(_long_files(p))
+    return changes, notes
+
+
+def _tree_is_clean(p):
+    out = git(p.root, "status", "--porcelain", "--untracked-files=all").stdout.splitlines()
+    return [l for l in out if not l[3:].startswith(".baseline/")]
+
+
+def commit(p, message):
+    result = subprocess.run(["git", "-C", str(p.root), "commit", "-q", "-m", message], capture_output=True, text=True)
+    if result.returncode != 0:
+        raise UsageError("git commit failed: %s" % result.stderr.strip())
+
+
+def run(p, out):
+    dirty = _tree_is_clean(p)
+    if dirty:
+        raise UsageError("the working copy has uncommitted changes; commit or stash them first (%s)" % dirty[0][3:])
+    changes, notes = plan(p)
+    hooks_set = git(p.root, "config", "--local", "core.hooksPath", check=False).stdout.strip() == ".githooks"
+    if not changes and hooks_set:
+        out("nothing to do: every piece apply writes is already in place")
+    else:
+        current = git(p.root, "rev-parse", "--abbrev-ref", "HEAD", check=False).stdout.strip()
+        if current != BRANCH:
+            if git(p.root, "show-ref", "--verify", "--quiet", "refs/heads/" + BRANCH, check=False).returncode == 0:
+                raise UsageError("branch %s already exists; switch to it or delete it, then run apply again" % BRANCH)
+            git(p.root, "switch", "-c", BRANCH)
+        if "AGENTS.md" in changes and p.read("AGENTS.md") is None and p.exists("CLAUDE.md") \
+                and p.read("CLAUDE.md").strip() != "@AGENTS.md":
+            # A separate rename commit lets history follow CLAUDE.md into AGENTS.md.
+            git(p.root, "mv", "CLAUDE.md", "AGENTS.md")
+            commit(p, "chore: move CLAUDE.md to AGENTS.md")
+            out("moved CLAUDE.md to AGENTS.md")
+        for rel, text in sorted(changes.items()):
+            path = p.root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+            if rel == ".githooks/pre-push":
+                path.chmod(path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+            out("wrote %s" % rel)
+        git(p.root, "config", "--local", "core.hooksPath", ".githooks")
+        if changes:
+            tracked = sorted(changes) + ([".baseline/profile.json"] if p.exists(".baseline/profile.json") else [])
+            git(p.root, "add", "--", *tracked)
+            commit(p, "chore: set up baseline")
+            out("committed on %s; nothing was pushed" % BRANCH)
+    for note in notes:
+        out("needs you: " + note)
+    gaps = [r for r in checks.run(p) if r[2] == checks.GAP]
+    for number, rule_id, _, detail in gaps:
+        out("gap remains: %s - %s" % (rule_id, detail))
+    if gaps or notes:
+        out("next: fix what is listed, commit it, then run: baseline check .")
+    else:
+        out("next: review the branch, then push through the gate")
+    return 1 if gaps else 0

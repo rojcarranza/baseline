@@ -1,0 +1,5 @@
+baseline state of purity-armor: 2 pass, 6 gap, 0 warning, 5 not yet
+rule file: one AGENTS.md per project, with a one-line CLAUDE.md (@AGENTS.md) and a marked block of six working rules that baseline keeps current
+rule file: rules true everywhere stay in your personal rule file; project-only rules and the upkeep note stay in AGENTS.md
+readme: https://github.com/rojcarranza/baseline#how-the-rule-file-is-set-up
+next: run baseline check . for the full report

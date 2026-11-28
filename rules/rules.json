@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "working_rules": [
+    "Find or create the issue first. Name the branch <type>/<short-topic>.",
+    "Push only through the gate: {gate}.",
+    "Secrets live in Infisical. Never commit one or put one on a command line.",
+    "No code file over 1,000 lines.",
+    "Keep the README and documents current in the same pull request.",
+    "Read VISION.md before judging what is worth building, once it exists."
+  ],
+  "rules": [
+    {"id": "one-rule-file", "owner": "project", "enforcer": "check program", "when": "day 0",
+     "text": "One rule file: AGENTS.md, with a one-line CLAUDE.md pointing to it and the marked baseline block kept current"},
+    {"id": "rule-file-small", "owner": "project", "enforcer": "check program", "when": "day 0",
+     "text": "The rule file stays small: a warning above 200 lines or about 20 KB"},
+    {"id": "gate-settings", "owner": "project", "enforcer": "check program", "when": "day 0",
+     "text": "Gate settings in .no-mistakes.yaml: project commands off, the review step named, no_ci matching reality"},
+    {"id": "push-hook", "owner": "baseline", "enforcer": "git hook", "when": "day 0",
+     "text": "Direct pushes are refused: .githooks/pre-push, with the hook folder set in each working copy"},
+    {"id": "agent-no-push", "owner": "project", "enforcer": "Claude Code", "when": "day 0",
+     "text": "The coding agent may not push directly: a deny rule in .claude/settings.json"},
+    {"id": "no-secrets", "owner": "baseline", "enforcer": "gate", "when": "day 0",
+     "text": "Secrets are never committed: one scanner in the gate, and .env files ignored"},
+    {"id": "size-limit", "owner": "baseline", "enforcer": "gate", "when": "day 0",
+     "text": "No code file over 1,000 lines; files over it today are listed and may only shrink"},
+    {"id": "issue-first", "owner": "computer", "enforcer": "guard on the computer, branch name checked on push", "when": "day 0",
+     "text": "Every pull request answers an issue; branches are <type>/<topic>; titles are <type>(<scope>): <summary>"},
+    {"id": "github-settings", "owner": "github", "enforcer": "check reads; a change asks you first", "when": "day 0",
+     "text": "GitHub setting: delete merged branches"},
+    {"id": "infisical", "owner": "project", "enforcer": "check program", "when": "first secret",
+     "text": "Secrets live in Infisical, and the project names its Infisical project"},
+    {"id": "tests-lint", "owner": "baseline", "enforcer": "gate", "when": "first code",
+     "text": "Tests and lint for the language run in the gate"},
+    {"id": "vision", "owner": "project", "enforcer": "reminder from the check", "when": "about 30 merges",
+     "text": "A vision file that you approved"},
+    {"id": "backpass", "owner": "project", "enforcer": "reminder from the check", "when": "after 2 sessions",
+     "text": "backpass settings, so the rule file is tuned from real sessions"}
+  ],
+  "tools": ["no-mistakes", "backpass", "kun", "lavish-axi", "quota-axi", "chrome-devtools-axi", "gh-axi", "vision", "treehouse", "tasks-axi"],
+  "size_limit": 1000,
+  "rule_file_max_lines": 200,
+  "rule_file_max_bytes": 20000
+}

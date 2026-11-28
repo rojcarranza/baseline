@@ -1,0 +1,200 @@
+"""The 13 checks, one per rule in rules/rules.json. Each returns (status, detail)."""
+import json
+import os
+import re
+import subprocess
+
+from . import block, scan, size
+from .project import git
+
+PASS, GAP, WARNING, NOT_YET = "pass", "gap", "warning", "not yet"
+GITHUB_COMMAND = "BASELINE_GITHUB_COMMAND"
+
+
+def _rule_file(p):
+    agents = p.read("AGENTS.md")
+    claude = p.read("CLAUDE.md")
+    if agents is None:
+        if claude and claude.strip() != "@AGENTS.md":
+            return GAP, "AGENTS.md missing; CLAUDE.md holds the rules and must move into it"
+        return GAP, "AGENTS.md missing"
+    if claude is None or claude.strip() != "@AGENTS.md":
+        return GAP, "CLAUDE.md must hold one line: @AGENTS.md"
+    found = block.find(agents)
+    if not found:
+        return GAP, "baseline block missing in AGENTS.md"
+    version = p.rules["version"]
+    if found[0] < version:
+        return WARNING, "baseline block is v%d, current is v%d" % (found[0], version)
+    if found[1] != block.render(p.rules, p.gate_command()):
+        return WARNING, "baseline block differs from the current rules"
+    if block.has_placeholders(agents):
+        return WARNING, "starter placeholders remain in AGENTS.md"
+    return PASS, "AGENTS.md, one-line CLAUDE.md and current block v%d" % version
+
+
+def _rule_file_small(p):
+    agents = p.read("AGENTS.md")
+    if agents is None:
+        return NOT_YET, "no rule file yet"
+    lines, size_bytes = len(agents.splitlines()), len(agents.encode())
+    if lines > p.rules["rule_file_max_lines"] or size_bytes > p.rules["rule_file_max_bytes"]:
+        return WARNING, "AGENTS.md has %d lines and %d bytes; prune it" % (lines, size_bytes)
+    return PASS, "AGENTS.md has %d lines and %d bytes" % (lines, size_bytes)
+
+
+def has_workflows(p):
+    return any(f.startswith(".github/workflows/") for f in p.files())
+
+
+def _gate_settings(p):
+    text = p.read(".no-mistakes.yaml")
+    if text is None:
+        return GAP, ".no-mistakes.yaml missing"
+    if any(line.strip() == "allow_repo_commands: true" for line in text.splitlines()):
+        return GAP, "allow_repo_commands must not be true"
+    if not p.has_top_key(text, "commands"):
+        return GAP, "commands section missing"
+    if not p.has_top_key(text, "review"):
+        return GAP, "review step not named"
+    declared = any(line.strip() == "no_ci: true" for line in text.splitlines())
+    if declared and has_workflows(p):
+        return GAP, "no_ci is true but the project has CI workflows"
+    if not declared and not has_workflows(p):
+        return GAP, "no CI workflows and no_ci: true is not declared"
+    return PASS, ".no-mistakes.yaml has commands and review, no_ci matches"
+
+
+def _push_hook(p):
+    hook = p.root / ".githooks" / "pre-push"
+    if not hook.is_file():
+        return GAP, ".githooks/pre-push missing"
+    if not os.access(hook, os.X_OK):
+        return GAP, ".githooks/pre-push is not executable"
+    if "baseline" not in hook.read_text():
+        return GAP, ".githooks/pre-push is not the baseline shim"
+    path = git(p.root, "config", "--local", "core.hooksPath", check=False).stdout.strip()
+    if path != ".githooks":
+        return GAP, "core.hooksPath is not .githooks in this working copy"
+    return PASS, ".githooks/pre-push set in this working copy"
+
+
+def _agent_no_push(p):
+    text = p.read(".claude/settings.json")
+    if text is None:
+        return GAP, ".claude/settings.json missing"
+    try:
+        deny = json.loads(text).get("permissions", {}).get("deny", [])
+    except (ValueError, AttributeError):
+        return GAP, ".claude/settings.json is not valid JSON"
+    if any("git push" in str(entry) for entry in deny):
+        return PASS, "agent deny rule for git push"
+    return GAP, "no deny rule for git push"
+
+
+def env_ignored(p):
+    for line in (p.read(".gitignore") or "").splitlines():
+        if line.strip() in (".env", ".env*", "*.env", "/.env", ".env.*"):
+            return True
+    return False
+
+
+def _no_secrets(p):
+    if not env_ignored(p):
+        return GAP, ".env is not ignored in .gitignore"
+    if "baseline scan" not in p.gate_text():
+        return GAP, "the gate does not run baseline scan"
+    findings = scan.scan(p)
+    if findings:
+        return GAP, "%d suspected secrets; run baseline scan" % len(findings)
+    return PASS, ".env ignored, scanner in the gate, nothing found"
+
+
+def _size_limit(p):
+    if "baseline size" not in p.gate_text():
+        return GAP, "the gate does not run baseline size"
+    over, problems, notes = size.measure(p)
+    if problems:
+        return GAP, "; ".join(problems)
+    if notes:
+        return WARNING, "; ".join(notes)
+    return PASS, "%d files over %d lines, none new or grown" % (len(over), p.rules["size_limit"])
+
+
+def _issue_first(p):
+    found = block.find(p.read("AGENTS.md"))
+    if found and "Find or create the issue first" in found[1]:
+        return PASS, "rule in the block; the computer guard is read by doctor"
+    return GAP, "the issue and branch rule is not in the baseline block"
+
+
+def _github(p, enabled):
+    if not enabled:
+        return NOT_YET, "read only when asked: check --github"
+    command = os.environ.get(GITHUB_COMMAND, "gh-axi api")
+    remote = git(p.root, "remote", "get-url", "origin", check=False).stdout.strip()
+    slug = remote.removesuffix(".git").split("github.com")[-1].lstrip(":/")
+    if "github.com" not in remote or slug.count("/") != 1:
+        return NOT_YET, "origin is not a GitHub project"
+    try:
+        out = subprocess.run(command.split() + ["repos/" + slug], capture_output=True, text=True, timeout=30)
+        data = json.loads(out.stdout)
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return NOT_YET, "GitHub could not be read; sign in, then run check --github"
+    if data.get("delete_branch_on_merge") is True:
+        return PASS, "delete merged branches is on"
+    return GAP, "delete merged branches is off; turn it on only after your click"
+
+
+def _infisical(p):
+    if p.exists(".infisical.yaml") or p.exists(".infisical.json"):
+        return PASS, "Infisical project named"
+    if p.profile().get("uses_secrets") or p.exists(".env.example"):
+        return GAP, "the project uses secrets but names no Infisical project"
+    return NOT_YET, "no secrets yet"
+
+
+def _tests_lint(p):
+    if not p.code_files():
+        return NOT_YET, "no code yet"
+    commands = p.gate_commands()
+    # The baseline's own size and scan steps share the lint command; only the project's own lint counts.
+    own_lint = [seg for seg in commands.get("lint", "").split("&&")
+                if seg.strip() and not re.search(r"baseline (size|scan)", seg)]
+    missing = [k for k, ok in (("test", commands.get("test")), ("lint", own_lint)) if not ok]
+    if missing:
+        return GAP, "the gate has no %s command" % " or ".join(missing)
+    return PASS, "the gate runs test and lint"
+
+
+def _vision(p):
+    if p.exists("VISION.md"):
+        return PASS, "VISION.md present"
+    return NOT_YET, "no VISION.md; vision works after about 30 merges"
+
+
+def _backpass(p):
+    if p.exists(".backpassrc.json"):
+        return PASS, "backpass settings present"
+    return NOT_YET, "no backpass settings; add them after 2 agent sessions"
+
+
+CHECKS = {
+    "one-rule-file": _rule_file, "rule-file-small": _rule_file_small, "gate-settings": _gate_settings,
+    "push-hook": _push_hook, "agent-no-push": _agent_no_push, "no-secrets": _no_secrets,
+    "size-limit": _size_limit, "issue-first": _issue_first, "infisical": _infisical,
+    "tests-lint": _tests_lint, "vision": _vision, "backpass": _backpass,
+}
+
+
+def run(project, github=False):
+    """Return one (number, id, status, detail) per rule in the rule list."""
+    results = []
+    for number, rule in enumerate(project.rules["rules"], 1):
+        rule_id = rule["id"]
+        if rule_id == "github-settings":
+            status, detail = _github(project, github)
+        else:
+            status, detail = CHECKS[rule_id](project)
+        results.append((number, rule_id, status, detail))
+    return results

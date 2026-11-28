@@ -1,0 +1,8 @@
+#!/bin/sh
+# What the gate runs: the unit tests, then this project's own check.
+set -eu
+cd "$(dirname "$0")/.."
+python3 -B -m unittest discover -s tests -t . "$@"
+# The hook folder is local git config, so a fresh clone needs it before its own check can pass.
+git config --local core.hooksPath .githooks
+python3 -B bin/baseline check .

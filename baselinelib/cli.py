@@ -1,0 +1,110 @@
+"""Command line: check, apply, doctor, scan, size, readme. It never asks a question and never reads stdin."""
+import sys
+from pathlib import Path
+
+from . import apply, checks, doctor, readme, scan, size
+from .project import HOME, Project, UsageError
+
+README_LINK = "https://github.com/rojcarranza/baseline#how-the-rule-file-is-set-up"
+USAGE = """baseline - one standard setup for personal projects
+
+usage: baseline <command> [project]
+
+commands:
+  check [--github] [project]  one line per rule: pass, gap, warning or not yet; exit 1 when a gap exists; changes nothing
+  apply [project]             write the missing pieces on branch chore/baseline-setup; never pushes; a second run changes nothing
+  doctor                      list the ten tools and the per-computer pieces as present or missing; installs nothing
+  scan [project]              the secret scanner; exit 1 when it finds a suspected secret; never prints the value
+  size [project]              the size check; exit 1 for a new or grown file over the limit
+  readme [--write]            check the README's six rules against rules/rules.json, or rewrite them
+
+project defaults to the current folder. With no command, baseline shows the project's state.
+exit codes: 0 ok, 1 a gap or finding, 2 a usage error
+"""
+SUMMARY = (
+    "rule file: one AGENTS.md per project, with a one-line CLAUDE.md (@AGENTS.md) and a marked block of six working rules that baseline keeps current",
+    "rule file: rules true everywhere stay in your personal rule file; project-only rules and the upkeep note stay in AGENTS.md",
+)
+LABELS = {checks.PASS: "PASS", checks.GAP: "GAP", checks.WARNING: "WARNING", checks.NOT_YET: "NOT YET"}
+
+
+def _split(args):
+    flags = [a for a in args if a.startswith("--")]
+    rest = [a for a in args if not a.startswith("--")]
+    return flags, rest
+
+
+def _check(project, github, out):
+    results = checks.run(project, github)
+    for number, rule_id, status, detail in results:
+        out("%-8s %2d %-16s %s" % (LABELS[status], number, rule_id, detail))
+    return results
+
+
+def _tally(results):
+    counts = {s: sum(1 for r in results if r[2] == s) for s in LABELS}
+    return "%d pass, %d gap, %d warning, %d not yet" % (
+        counts[checks.PASS], counts[checks.GAP], counts[checks.WARNING], counts[checks.NOT_YET])
+
+
+def main(argv, out=print):
+    command, rest = (argv[0], argv[1:]) if argv else ("", [])
+    flags, positional = _split(rest)
+    if command in ("-h", "--help", "help"):
+        out(USAGE.rstrip())
+        return 0
+    try:
+        if command == "doctor":
+            return doctor.run(out)
+        if command == "readme":
+            target = Path(positional[0]) if positional else HOME / "README.md"
+            return readme.run(target, "--write" in flags, out)
+        if command in ("", "check", "apply", "scan", "size"):
+            path = positional[0] if positional else "."
+            project = Project(path)
+            if command == "":
+                results = checks.run(project)
+                out("baseline state of %s: %s" % (project.root.name, _tally(results)))
+                for line in SUMMARY:
+                    out(line)
+                out("readme: " + README_LINK)
+                out("next: run baseline check . for the full report")
+                return 0
+            if command == "check":
+                results = _check(project, "--github" in flags, out)
+                gaps = [r for r in results if r[2] == checks.GAP]
+                out("summary: " + _tally(results))
+                out("next: %s" % ("run baseline apply . to write the missing pieces" if gaps else "nothing to fix"))
+                return 1 if gaps else 0
+            if command == "apply":
+                return apply.run(project, out)
+            if command == "scan":
+                findings = scan.scan(project)
+                for rel, number, name in findings:
+                    out("%s:%d %s" % (rel, number, name))
+                out("scan: %d suspected secrets" % len(findings))
+                if findings:
+                    out("next: remove the secret, rotate it, keep it in Infisical")
+                return 1 if findings else 0
+            over, problems, notes = size.measure(project)
+            for line in problems:
+                out("fail: " + line)
+            for line in notes:
+                out("note: " + line)
+            out("size: %d files over %d lines, %d problems" % (len(over), project.rules["size_limit"], len(problems)))
+            if problems:
+                out("next: split the file, or list a file you wrote earlier with baseline apply")
+            return 1 if problems else 0
+        out("error: unknown command '%s'" % command)
+        out(USAGE.rstrip())
+        return 2
+    except UsageError as error:
+        out("error: %s" % error)
+        out("next: run baseline --help")
+        return 2
+    except (BrokenPipeError, KeyboardInterrupt):
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
