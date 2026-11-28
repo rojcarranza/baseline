@@ -514,15 +514,18 @@ class Doctor(Sandbox):
             (bin_dir / tool).chmod(0o755)
         return bin_dir
 
+    def doctor(self, home, stubs):
+        return subprocess.run(
+            [sys.executable, "-I", "-B", str(BASELINE), "doctor"], capture_output=True, text=True,
+            stdin=subprocess.DEVNULL,
+            env={"HOME": str(home), "PATH": str(stubs), "BASELINE_HOME": str(home / ".baseline")})
+
     def test_lists_ten_tools_and_pieces_and_installs_nothing(self):
         home = self.tmp / "home"
         home.mkdir()
         stubs = self.stub_path(["no-mistakes", "gh-axi", "git", "python3"])
         before = sorted(p.name for p in self.tmp.rglob("*"))
-        result = subprocess.run(
-            [sys.executable, "-I", "-B", str(BASELINE), "doctor"], capture_output=True, text=True,
-            stdin=subprocess.DEVNULL,
-            env={"HOME": str(home), "PATH": str(stubs), "BASELINE_HOME": str(home / ".baseline")})
+        result = self.doctor(home, stubs)
         lines = result.stdout.splitlines()
         tools = [l.split()[:2] for l in lines[:10]]
         self.assertEqual(tools, [
@@ -535,6 +538,66 @@ class Doctor(Sandbox):
         self.assertEqual(lines[-1], "next: add the 14 missing items through your dotfiles project")
         self.assertEqual(result.returncode, 1)
         self.assertEqual(sorted(p.name for p in self.tmp.rglob("*")), before)
+
+    def test_kun_and_vision_count_only_as_an_installed_skill(self):
+        # Intent: kun and vision are skills with no command, so doctor finds them in ~/.claude/skills;
+        # a skill folder without SKILL.md, or a command of the same name on the PATH, is not the tool.
+        home = self.tmp / "home"
+        (home / ".claude" / "skills" / "kun").mkdir(parents=True)
+        (home / ".claude" / "skills" / "kun" / "SKILL.md").write_text("---\nname: kun\n---\n")
+        (home / ".claude" / "skills" / "vision").mkdir()
+        stubs = self.stub_path(["vision", "git"])
+        lines = self.doctor(home, stubs).stdout.splitlines()
+        self.assertEqual(lines[2], "present  kun                  %s/.claude/skills/kun" % home)
+        self.assertEqual(lines[7], "missing  vision               a skill in ~/.claude/skills, installed by your dotfiles project, not by baseline")
+        self.assertEqual(lines[-1], "next: add the 15 missing items through your dotfiles project")
+
+
+class Gated(Sandbox):
+    """Intent: the push guards in both dotfiles projects read the gated projects and their checks from here.
+
+    The list was seeded from the guards' own lists: the four on the Mac and ai-account-switcher, which
+    only the Linux guard had. agent-skills no longer has test_idea_to_project, so its check names two files.
+    """
+
+    def test_names_the_gated_projects_one_per_line(self):
+        result = baseline(self.tmp, "gated")
+        self.assertEqual((result.returncode, result.stdout),
+                         (0, "agent-skills\nai-account-switcher\nbam\ncali\nworship-lineup\n"))
+
+    def test_a_gated_repo_prints_each_check_as_one_json_list_of_words(self):
+        result = baseline(self.tmp, "gated", "agent-skills")
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual([json.loads(line) for line in result.stdout.splitlines()], [
+            ["python3", "-m", "unittest", "test_install", "test_skills"],
+            ["python3", "tools/sync_shared.py", "--check"]])
+
+    def test_a_shell_check_stays_one_word(self):
+        lines = baseline(self.tmp, "gated", "bam").stdout.splitlines()
+        self.assertEqual(json.loads(lines[2]), ["sh", "-c", "go run ./tools/gendocs && git diff --exit-code docs/cli"])
+
+    def test_a_repo_that_is_not_gated_exits_1_and_names_the_gated_ones(self):
+        result = baseline(self.tmp, "gated", "praiselineup")
+        self.assertEqual((result.returncode, result.stdout), (1, (
+            "praiselineup is not a gated project; gated: agent-skills, ai-account-switcher, bam, cali, worship-lineup\n"
+            "next: a project gets push checks from an entry under gated_projects in rules/rules.json\n")))
+
+    def test_two_repo_names_are_a_usage_error(self):
+        result = baseline(self.tmp, "gated", "bam", "cali")
+        self.assertEqual((result.returncode, result.stdout.splitlines()[0]), (2, "error: gated takes at most one repo name"))
+
+    def test_a_check_written_as_one_string_is_refused_for_every_repo(self):
+        copy = self.tmp / "copy"
+        shutil.copytree(ROOT, copy, ignore=shutil.ignore_patterns(".git", "__pycache__"))
+        rules = json.loads((copy / "rules" / "rules.json").read_text())
+        rules["gated_projects"]["bam"]["checks"][0] = "go vet ./..."
+        (copy / "rules" / "rules.json").write_text(json.dumps(rules))
+        for args in (("gated",), ("gated", "cali")):
+            with self.subTest(args=args):
+                result = run(self.tmp, "python3", "-I", "-B", str(copy / "bin" / "baseline"), *args)
+                self.assertEqual((result.returncode, result.stdout), (2, (
+                    "error: rules/rules.json: gated project 'bam' needs checks: a list of commands, each a list of words\n"
+                    "next: fix gated_projects in rules/rules.json; no push guard can read it until then\n")))
 
 
 class NoCommand(Sandbox):

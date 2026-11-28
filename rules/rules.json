@@ -37,6 +37,27 @@
      "text": "backpass settings, so the rule file is tuned from real sessions"}
   ],
   "tools": ["no-mistakes", "backpass", "kun", "lavish-axi", "quota-axi", "chrome-devtools-axi", "gh-axi", "vision", "treehouse", "tasks-axi"],
+  "skill_tools": ["kun", "vision"],
+  "gated_projects": {
+    "agent-skills": {"checks": [
+      ["python3", "-m", "unittest", "test_install", "test_skills"],
+      ["python3", "tools/sync_shared.py", "--check"]]},
+    "ai-account-switcher": {"checks": [
+      ["make", "lint", "test", "build"]]},
+    "bam": {"checks": [
+      ["go", "vet", "./..."],
+      ["go", "test", "-race", "./..."],
+      ["sh", "-c", "go run ./tools/gendocs && git diff --exit-code docs/cli"],
+      ["go", "test", "./internal/provider/bamboo", "-run", "TestFixtureGuard"],
+      ["golangci-lint", "run"]]},
+    "cali": {"checks": [
+      ["go", "vet", "./..."],
+      ["golangci-lint", "run"],
+      ["go", "test", "./..."]]},
+    "worship-lineup": {"note": "No lint: main had 27 eslint errors on 2026-10-20; add it back once they are fixed.", "checks": [
+      ["npm", "run", "typecheck"],
+      ["npm", "run", "test:run"]]}
+  },
   "size_limit": 1000,
   "rule_file_max_lines": 200,
   "rule_file_max_bytes": 20000

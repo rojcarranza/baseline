@@ -9,6 +9,8 @@ from .project import HOME, load_rules
 
 
 REVIEW_GATE = Path.home() / ".no-mistakes" / "review-gate" / "review-gate.py"
+# Claude Code loads personal skills from this folder; a tool that is only a skill has no command to find.
+SKILLS = Path.home() / ".claude" / "skills"
 
 
 def baseline_home():
@@ -35,15 +37,28 @@ def pieces():
     ]
 
 
+def tools():
+    """Each tool as (name, found detail or None, where a skill is looked for). A skill tool counts only as an installed skill."""
+    rules = load_rules()
+    rows = []
+    for tool in rules["tools"]:
+        if tool in rules["skill_tools"]:
+            skill = SKILLS / tool
+            rows.append((tool, str(skill) if (skill / "SKILL.md").is_file() else None, "a skill in ~/.claude/skills"))
+        else:
+            rows.append((tool, shutil.which(tool), None))
+    return rows
+
+
 def run(out):
-    rows = [(tool, shutil.which(tool)) for tool in load_rules()["tools"]] + pieces()
+    rows = tools() + [(name, found, None) for name, found in pieces()]
     missing = 0
-    for name, found in rows:
+    for name, found, sought in rows:
         if found:
             out("present  %-20s %s" % (name, found))
         else:
             missing += 1
-            out("missing  %-20s installed by your dotfiles project, not by baseline" % name)
+            out("missing  %-20s %sinstalled by your dotfiles project, not by baseline" % (name, sought + ", " if sought else ""))
     if missing:
         out("next: add the %d missing items through your dotfiles project" % missing)
     else:
