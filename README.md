@@ -40,6 +40,7 @@ With no command the program prints the project's state, a two-line summary of th
 - Python 3.9 or newer. The program adds no packages.
 - The `baseline` command on your PATH and a copy of this project in `~/.baseline`, or the folder named by `BASELINE_HOME`. Your dotfiles project installs both.
 - `baseline doctor` lists the ten tools and the per-computer pieces, including the review gate folder `~/.no-mistakes/review-gate`, as present or missing. It installs nothing.
+  kun and vision are skills with no command, so doctor counts each one as present when `~/.claude/skills/<name>/SKILL.md` exists; the other eight are commands on your PATH.
 
 The ten tools are no-mistakes, backpass, kun, lavish-axi, quota-axi, chrome-devtools-axi, gh-axi, vision, treehouse and tasks-axi.
 Seven of them only need to be on the computer.
@@ -117,6 +118,26 @@ The gate fails when this list and that file differ.
 4. **It adds.** On a new branch, never pushed: `AGENTS.md` with the baseline block, a one-line `CLAUDE.md`, `.no-mistakes.yaml` with the review gate your projects already use, `.githooks/pre-push`, a deny rule for direct pushes by the agent, `.env` in `.gitignore`, and the list of code files already over 1,000 lines. A project's own `CLAUDE.md` moves into `AGENTS.md` with its history kept.
 5. **It asks you** only for what is yours: a command it cannot find, two rule files that both hold text, a hook the project wrote, a suspected secret.
 
+## Gated projects
+
+`rules/rules.json` also lists the gated projects: the projects whose checks the push guard in your dotfiles projects runs before a push from Claude Code.
+Each project's checks mirror its own CI workflow, or its test command where it has none.
+Both dotfiles projects ask the program for the list, so neither keeps a copy by hand.
+
+```
+ rules/rules.json         baseline gated [repo]             push guard
+┌──────────────────┐     ┌───────────────────────────┐     ┌────────────────┐
+│ gated_projects   │     │ no repo: the names,       │     │ dotfiles and   │
+│   name ▶ checks  │────▶│ one per line              │────▶│ dotfiles-linux │
+│                  │     │ a repo: its checks, one   │     │ run the checks │
+│                  │     │ JSON list of words a line │     │ before a push  │
+└──────────────────┘     └───────────────────────────┘     └────────────────┘
+```
+
+A repo that is not gated exits with 1.
+A list a guard could not run, such as a check written as one string, exits with 2 for every repo, so a guard never runs half of it.
+To gate a project, add it under `gated_projects` with the commands its CI runs, each written as a list of words.
+
 ## Usage
 
 | Command | What it does |
@@ -125,6 +146,7 @@ The gate fails when this list and that file differ.
 | `baseline check [project]` | One line per rule. Exit 1 when a gap exists. Changes nothing |
 | `baseline apply [project]` | Writes missing pieces on `chore/baseline-setup`. Never pushes |
 | `baseline doctor` | Tools and per-computer pieces, present or missing |
+| `baseline gated [repo]` | The gated projects, or one project's push-guard checks as JSON lines. Exit 1 when it is not gated |
 | `baseline scan [project]` | The secret scanner. Never prints a value. A line that is not a secret takes the marker `baseline:allow-secret`; only you decide that |
 | `baseline size [project]` | The size check |
 | `baseline readme` | Checks this page's six rules against `rules/rules.json` |
@@ -154,8 +176,8 @@ The 13 rules, in `rules/rules.json`, each with an owner, an enforcer and when it
 ```
 skills/baseline/SKILL.md   the agent's contract
 bin/baseline               the program's entry point
-baselinelib/               checks, apply, doctor, scanner, size check
-rules/rules.json           the rule list, the six working rules, the tool list
+baselinelib/               checks, apply, doctor, gated, scanner, size check
+rules/rules.json           the rule list, the six working rules, the tool list, the gated projects
 hooks/pre-push             the shared hook the project shims point to
 templates/                 the starter AGENTS.md and the hook shim
 tests/                     sample projects and the report each one must print

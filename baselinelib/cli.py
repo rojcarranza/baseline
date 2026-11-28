@@ -1,8 +1,8 @@
-"""Command line: check, apply, doctor, scan, size, readme. It never asks a question and never reads stdin."""
+"""Command line: check, apply, doctor, gated, scan, size, readme. It never asks a question and never reads stdin."""
 import sys
 from pathlib import Path
 
-from . import apply, checks, doctor, readme, scan, size
+from . import apply, checks, doctor, gated, readme, scan, size
 from .project import HOME, Project, UsageError
 
 README_LINK = "https://github.com/rojcarranza/baseline#how-the-rule-file-is-set-up"
@@ -14,6 +14,7 @@ commands:
   check [--github] [project]  one line per rule: pass, gap, warning or not yet; exit 1 when a gap exists; changes nothing
   apply [project]             write the missing pieces on branch chore/baseline-setup; never pushes; a second run changes nothing
   doctor                      list the ten tools and the per-computer pieces as present or missing; installs nothing
+  gated [repo]                the gated projects, one per line; with a repo name, its push-guard checks, one JSON list of words per line; exit 1 when it is not gated
   scan [project]              the secret scanner; exit 1 when it finds a suspected secret; never prints the value
   size [project]              the size check; exit 1 for a new or grown file over the limit
   readme [--write]            check the README's six rules against rules/rules.json, or rewrite them
@@ -67,6 +68,10 @@ def main(argv, out=print):
     try:
         if command == "doctor":
             return doctor.run(out)
+        if command == "gated":
+            if len(positional) > 1:
+                raise UsageError("gated takes at most one repo name")
+            return gated.run(positional[0] if positional else None, out)
         if command == "readme":
             target = Path(positional[0]) if positional else HOME / "README.md"
             return readme.run(target, "--write" in flags, out)
