@@ -152,7 +152,7 @@ def _lint_value(raw, notes):
 def _extend_lint(lines, notes, profile_lint=None):
     """Add the size and scan steps, and the profile's lint command when the gate has none of its own."""
     start = next(i for i, l in enumerate(lines) if l.startswith("commands:"))
-    end = next((i for i in range(start + 1, len(lines)) if lines[i][:1] not in (" ", "\t", "")), len(lines))
+    end = next((i for i in range(start + 1, len(lines)) if lines[i][:1] not in (" ", "\t", "", "#")), len(lines))
     for i in range(start + 1, end):
         stripped = lines[i].strip()
         if stripped.startswith("lint:"):

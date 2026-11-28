@@ -332,6 +332,15 @@ class Apply(Sandbox):
             "no_ci: true\ncommands:\n    lint: \"baseline size . && baseline scan .\"\n    test: make test\n"
             "gates:\n  - name: pr-agent-review\n    after: review\n    command: x\n"))
 
+    def test_a_comment_at_the_left_margin_does_not_end_the_commands_section(self):
+        work = make(self.tmp, "docs")
+        self.commit_gate(work, "no_ci: true\ncommands:\n#  test: make test\n  lint: make lint\n"
+                               "gates:\n  - name: pr-agent-review\n    after: review\n    command: x\n")
+        baseline(work, "apply")
+        self.assertEqual((work / ".no-mistakes.yaml").read_text(), (
+            "no_ci: true\ncommands:\n#  test: make test\n  lint: \"make lint && baseline size . && baseline scan .\"\n"
+            "gates:\n  - name: pr-agent-review\n    after: review\n    command: x\n"))
+
     def test_an_inline_commands_value_is_left_for_the_owner(self):
         work = make(self.tmp, "swift")
         (work / ".baseline").mkdir()
