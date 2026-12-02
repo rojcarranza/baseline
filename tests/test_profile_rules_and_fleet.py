@@ -1,7 +1,4 @@
-"""Part 13 checks: the 900-line warning line, the quick-check, test-picker and nightly-suite rules, and the fleet command.
-
-Split from test_baseline.py, which sits at the project's own 900-line warning line.
-"""
+"""Tests for the 900-line warning line, the quick-check, test-picker and nightly-suite rules, and the fleet command."""
 import json
 import os
 import shutil
@@ -13,7 +10,7 @@ from tests.fixtures import ROOT, baseline, make, run
 
 
 class SizeWarningLine(base.Sandbox):
-    """Intent: the approved part 13 adds a 900-line warning line; a file listed at setup may not grow past it."""
+    """Intent: a 900-line warning line; a file listed at setup may not grow past it."""
 
     def test_a_file_between_900_and_1000_lines_warns_and_passes(self):
         work = make(self.tmp, "go")
@@ -42,7 +39,7 @@ class SizeWarningLine(base.Sandbox):
 
 
 class QuickCheckNightlyAndFleet(base.Sandbox):
-    """Intent: the approved part 13 adds quick-check, test-picker and nightly-suite rules and a fleet command."""
+    """Intent: rules for the quick check, test picker and nightly suite, and a fleet command over the owner's projects."""
 
     def profile(self, work, **values):
         (work / ".baseline").mkdir(exist_ok=True)
