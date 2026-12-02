@@ -48,21 +48,13 @@ no-mistakes, backpass and vision also leave a file in a project, once the projec
 
 ## How it works
 
-```
- you
-  │  /baseline
-  ▼
-┌──────────────┐   ┌──────────────┐   ┌──────────────┐   ┌──────────────┐
-│ read the     │   │ check        │   │ tailor the   │   │ one pull     │
-│ project      │──▶│ 20 rules     │──▶│ fix          │──▶│ request      │
-│              │   │              │   │              │   │              │
-│ languages    │   │ pass, gap,   │   │ gate         │   │ through the  │
-│ tests, lint  │   │ warning or   │   │ commands,    │   │ gate; you    │
-│ rule files   │   │ not yet      │   │ project      │   │ approve it   │
-│ hooks        │   │              │   │ facts, long  │   │              │
-│ long files   │   │              │   │ file list    │   │              │
-└──────────────┘   └──────────────┘   └──────────────┘   └──────────────┘
-   the skill          the program        skill + program     you
+```mermaid
+flowchart LR
+    read["Read the project<br/>languages, tests, lint,<br/>rule files, hooks, long files<br/>(the skill)"]
+    check["Check 20 rules<br/>pass, gap, warning or not yet<br/>(the program)"]
+    fix["Tailor the fix<br/>gate commands, project facts,<br/>long file list<br/>(skill + program)"]
+    pr["One pull request<br/>through the gate<br/>(you approve it)"]
+    read --> check --> fix --> pr
 ```
 
 The skill writes what it read into `.baseline/profile.json`, and the program reads it.
@@ -75,15 +67,15 @@ Each output names the next step.
 Each project keeps one rule file, `AGENTS.md`, and a one-line `CLAUDE.md` that points to it.
 Claude Code reads only `CLAUDE.md` when both files exist, so the pointer is what lets one file serve every coding agent.
 
-```
- personal rule file         AGENTS.md in the project            CLAUDE.md
- one per computer         ┌───────────────────────────────┐   ┌────────────┐
- rules true everywhere  + │ project facts                 │ ◀─│ @AGENTS.md │
- never repeated below     │ baseline block, 7 rules       │   └────────────┘
-                          │   kept current by the check   │
-                          │ project rules                 │   project skills
-                          │ upkeep note                   │   rules for some
-                          └───────────────────────────────┘   tasks only
+```mermaid
+flowchart LR
+    personal["Personal rule file<br/>one per computer<br/>rules true everywhere"]
+    agents["AGENTS.md in the project<br/>project facts<br/>baseline block, 7 rules<br/>project rules, upkeep note"]
+    claude["CLAUDE.md<br/>@AGENTS.md"]
+    skills["Project skills<br/>rules for some tasks only"]
+    personal -.->|never repeated in| agents
+    claude -->|points to| agents
+    agents -.->|task-only rules move to| skills
 ```
 
 Who reads which file:
@@ -147,14 +139,13 @@ The gate's lint is one command, `baseline lint .`, so every step runs and every 
 The project's own lint commands live in the profile as named `lint_steps`, one command each.
 A step that fails is a finding when its output names a file and line, as compilers and linters do.
 
-```
- .baseline/profile.json       baseline lint .                        .baseline-lint-known
-┌──────────────────────┐     ┌────────────────────────────────┐     ┌─────────────────────┐
-│ lint_steps           │     │ every step, never stopping     │     │ check, path, count  │
-│   swift-format       │────▶│ six searches of docs and tests │◀───▶│ written by apply    │
-│   golangci-lint      │     │ size check and secret scanner  │     │ may shrink, never   │
-│   generator check    │     │ fails on a new finding         │     │ grow                │
-└──────────────────────┘     └────────────────────────────────┘     └─────────────────────┘
+```mermaid
+flowchart LR
+    prof[".baseline/profile.json<br/>lint_steps: swift-format,<br/>golangci-lint, generator check"]
+    run["baseline lint .<br/>every step, never stopping<br/>six searches, size check,<br/>secret scanner<br/>fails on a new finding"]
+    known[".baseline-lint-known<br/>check, path, count<br/>written by apply<br/>may shrink, never grow"]
+    prof --> run
+    run <--> known
 ```
 
 Today's findings are listed by `baseline apply`, so a new linter starts strict without a mass fix first.
@@ -200,14 +191,12 @@ A project with a nightly label must name its nightly suite.
 Each project's checks mirror its own CI workflow, or its test command where it has none.
 Both dotfiles projects ask the program for the list, so neither keeps a copy by hand.
 
-```
- rules/rules.json         baseline gated [repo]             push guard
-┌──────────────────┐     ┌───────────────────────────┐     ┌────────────────┐
-│ gated_projects   │     │ no repo: the names,       │     │ dotfiles and   │
-│   name ▶ checks  │────▶│ one per line              │────▶│ dotfiles-linux │
-│                  │     │ a repo: its checks, one   │     │ run the checks │
-│                  │     │ JSON list of words a line │     │ before a push  │
-└──────────────────┘     └───────────────────────────┘     └────────────────┘
+```mermaid
+flowchart LR
+    rules["rules/rules.json<br/>gated_projects: name to checks"]
+    cmd["baseline gated [repo]<br/>no repo: the names<br/>a repo: its checks as JSON lines"]
+    guard["Push guard in dotfiles<br/>and dotfiles-linux<br/>runs the checks before a push"]
+    rules --> cmd --> guard
 ```
 
 A repo that is not gated exits with 1.
@@ -295,6 +284,8 @@ The gate runs `baseline tests` from the computer's `PATH`.
 
 ## Project layout
 
+[ARCHITECTURE.md](ARCHITECTURE.md) shows how the parts fit together, one small diagram per question.
+
 ```
 skills/baseline/SKILL.md   the agent's contract
 bin/baseline               the program's entry point
@@ -305,4 +296,5 @@ hooks/pre-push             the shared hook the project shims point to
 templates/                 the starter AGENTS.md and the hook shim
 tests/                     sample projects and the report each one must print
 scripts/gate               what the gate runs: tests and the project's own check
+ARCHITECTURE.md            how the parts fit together, drawn in Mermaid
 ```
