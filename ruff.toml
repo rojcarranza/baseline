@@ -1,0 +1,2 @@
+# The program formats its messages with %, one style throughout.
+lint.ignore = ["UP031"]

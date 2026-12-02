@@ -40,7 +40,11 @@
     {"id": "vision", "owner": "project", "enforcer": "reminder from the check", "when": "about 30 merges",
      "text": "A vision file that you approved"},
     {"id": "backpass", "owner": "project", "enforcer": "reminder from the check", "when": "after 2 sessions",
-     "text": "backpass settings, so the rule file is tuned from real sessions"}
+     "text": "backpass settings, so the rule file is tuned from real sessions"},
+    {"id": "lint-steps", "owner": "baseline", "enforcer": "gate", "when": "first code",
+     "text": "The gate's lint is baseline lint: every step runs, a linter for each language, today's findings listed and new ones refused"},
+    {"id": "install-scripts", "owner": "project", "enforcer": "check program", "when": "first npm package",
+     "text": "Only listed npm packages may run install scripts"}
   ],
   "tools": ["no-mistakes", "backpass", "kun", "lavish-axi", "quota-axi", "chrome-devtools-axi", "gh-axi", "vision", "treehouse", "tasks-axi"],
   "skill_tools": ["kun", "vision"],

@@ -1,8 +1,8 @@
-"""Command line: check, apply, doctor, fleet, gated, scan, size, readme. It never asks a question and never reads stdin."""
+"""Command line: check, apply, lint, doctor, fleet, gated, scan, size, readme. It never asks a question and never reads stdin."""
 import sys
 from pathlib import Path
 
-from . import apply, checks, doctor, fleet, gated, readme, scan, size
+from . import apply, checks, doctor, fleet, gated, lint, readme, scan, size
 from .project import HOME, Project, UsageError
 
 README_LINK = "https://github.com/rojcarranza/baseline#how-the-rule-file-is-set-up"
@@ -13,6 +13,7 @@ usage: baseline <command> [project]
 commands:
   check [--github] [project]  one line per rule: pass, gap, warning or not yet; exit 1 when a gap exists; changes nothing
   apply [project]             write the missing pieces on branch chore/baseline-setup; never pushes; a second run changes nothing
+  lint [--fix] [project]      run every lint step in the profile and the baseline's searches, size and scan included; list every failure; exit 1 when a finding is new or a list grew; --fix splits doc lines with more than one sentence
   fleet                       check every project on the fleet list; one line each; exit 1 when one is out of step or not found
   doctor                      list the ten tools and the per-computer pieces as present or missing; installs nothing
   gated [repo]                the gated projects, one per line; with a repo name, its push-guard checks, one JSON list of words per line; exit 1 when it is not gated
@@ -30,7 +31,7 @@ SUMMARY = (
 LABELS = {checks.PASS: "PASS", checks.GAP: "GAP", checks.WARNING: "WARNING", checks.NOT_YET: "NOT YET"}
 
 
-ALLOWED_FLAGS = {"check": {"--github"}, "readme": {"--write"}}
+ALLOWED_FLAGS = {"check": {"--github"}, "readme": {"--write"}, "lint": {"--fix"}}
 
 
 def _split(args):
@@ -80,7 +81,7 @@ def main(argv, out=print):
         if command == "readme":
             target = Path(positional[0]) if positional else HOME / "README.md"
             return readme.run(target, "--write" in flags, out)
-        if command in ("", "check", "apply", "scan", "size"):
+        if command in ("", "check", "apply", "lint", "scan", "size"):
             path = positional[0] if positional else "."
             project = Project(path)
             if command == "":
@@ -99,6 +100,8 @@ def main(argv, out=print):
                 return 1 if gaps else 0
             if command == "apply":
                 return apply.run(project, out)
+            if command == "lint":
+                return lint.run(project, out, "--fix" in flags)
             if command == "scan":
                 findings = scan.scan(project)
                 for rel, number, name in findings:

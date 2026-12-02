@@ -3,9 +3,10 @@ import json
 import os
 import re
 import subprocess
+from pathlib import Path
 
-from . import block, scan, size
-from .project import git
+from . import block, lint, scan, size
+from .project import SKIPPED_PARTS, UsageError, git
 
 PASS, GAP, WARNING, NOT_YET = "pass", "gap", "warning", "not yet"
 GITHUB_COMMAND = "BASELINE_GITHUB_COMMAND"
@@ -122,7 +123,7 @@ def env_ignored(p):
 def _no_secrets(p):
     if not env_ignored(p):
         return GAP, ".env is not ignored in .gitignore"
-    if "baseline scan" not in p.gate_text():
+    if not re.search(r"baseline (scan|lint)", p.gate_text()):
         return GAP, "the gate does not run baseline scan"
     findings = scan.scan(p)
     if findings:
@@ -131,7 +132,7 @@ def _no_secrets(p):
 
 
 def _size_limit(p):
-    if "baseline size" not in p.gate_text():
+    if not re.search(r"baseline (size|lint)", p.gate_text()):
         return GAP, "the gate does not run baseline size"
     long, problems, notes = size.measure(p)
     if problems:
@@ -198,15 +199,66 @@ def _tests_lint(p):
     if not p.code_files():
         return NOT_YET, "no code yet"
     commands = p.gate_commands()
-    # The baseline's own size and scan steps share the lint command; only the project's own lint counts.
-    own_lint = [seg for seg in commands.get("lint", "").split("&&")
-                if seg.strip() and not re.search(r"baseline (size|scan)", seg)]
+    # The baseline's own steps share the lint command; only the project's own lint counts, in the gate or the profile.
+    own_lint = own_lint_segments(commands.get("lint", ""))
+    if "baseline lint" in commands.get("lint", "") and isinstance(p.profile().get("lint_steps"), dict):
+        own_lint = own_lint or list(p.profile()["lint_steps"])
     # A gates entry that runs after the test step is a test suite, as in projects that keep their suite there.
     suite = commands.get("test") or any(g.get("after") == "test" for g in p.gates())
     missing = [k for k, ok in (("test", suite), ("lint", own_lint)) if not ok]
     if missing:
         return GAP, "the gate has no %s command" % " or ".join(missing)
     return PASS, "the gate runs test and lint"
+
+
+def own_lint_segments(value):
+    return [seg.strip() for seg in value.split("&&") if seg.strip() and not re.search(r"baseline (size|scan|lint)", seg)]
+
+
+def _lint_steps(p):
+    if not p.code_files():
+        return NOT_YET, "no code yet"
+    gate = p.gate_commands().get("lint", "")
+    if "baseline lint" not in gate:
+        return GAP, "the gate's lint does not run baseline lint ."
+    chained = own_lint_segments(gate)
+    if chained:
+        return GAP, "the gate's lint chains %s, so its first failure hides the rest: name each as a lint step in .baseline/profile.json" % ", ".join(chained)
+    try:
+        missing = lint.missing_linters(p)
+    except UsageError as error:
+        return GAP, str(error)
+    if missing:
+        return GAP, "no lint step runs a linter for %s" % ", ".join(
+            "%s (%s)" % (name, " or ".join(lint.LINTERS[name][1])) for name in missing)
+    named, _ = lint.read_list(p)
+    unlisted = [c for c in lint.checks_run(p) if c not in named]
+    if unlisted:
+        return GAP, "%s not on %s yet: run baseline apply . to list today's findings" % (", ".join(unlisted), lint.LIST_FILE)
+    return PASS, "the gate runs baseline lint: %d steps and %d searches, today's findings listed" % (
+        len(lint.lint_steps(p)), len(lint.SEARCHES))
+
+
+def npm_folders(p):
+    return sorted({str(Path(f).parent) for f in p.files() if Path(f).name == "package.json"
+                   and not SKIPPED_PARTS.intersection(Path(f).parts)})
+
+
+def _install_scripts(p):
+    folders = npm_folders(p)
+    if not folders:
+        return NOT_YET, "no npm packages"
+    unguarded = []
+    for folder in folders:
+        base = "" if folder == "." else folder + "/"
+        npmrc = (p.read(base + ".npmrc") or "") + (p.read(".npmrc") or "")
+        allowlist = "onlyBuiltDependencies" in (p.read(base + "package.json") or "") + (p.read(base + "pnpm-workspace.yaml") or "")
+        bun = p.exists(base + "bun.lock") or p.exists(base + "bun.lockb")
+        if not (re.search(r"(?m)^\s*ignore-scripts\s*=\s*true", npmrc) or allowlist or bun):
+            unguarded.append(base + "package.json")
+    if unguarded:
+        return GAP, "%s lets every package run install scripts: set ignore-scripts=true in .npmrc, or list the allowed packages in pnpm's onlyBuiltDependencies" % ", ".join(unguarded)
+    return PASS, "install scripts run only for listed packages"
 
 
 def _profile_name(p, key, label, needs_tests):
@@ -267,6 +319,7 @@ CHECKS = {
     "size-limit": _size_limit, "issue-first": _issue_first, "infisical": _infisical,
     "tests-lint": _tests_lint, "quick-check": _quick_check, "test-picker": _test_picker,
     "nightly-suite": _nightly_suite, "vision": _vision, "backpass": _backpass,
+    "lint-steps": _lint_steps, "install-scripts": _install_scripts,
 }
 
 

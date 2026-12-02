@@ -56,8 +56,8 @@ class CheckReports(Sandbox):
     def test_one_line_per_rule_plus_summary(self):
         work = make(self.tmp, "empty")
         lines = baseline(work, "check").stdout.splitlines()
-        self.assertEqual(len([l for l in lines if re.match(r"(PASS|GAP|WARNING|NOT YET)\s+\d+ ", l)]), 16)
-        self.assertEqual(lines[16], "summary: 0 pass, 7 gap, 0 warning, 9 not yet")
+        self.assertEqual(len([l for l in lines if re.match(r"(PASS|GAP|WARNING|NOT YET)\s+\d+ ", l)]), 18)
+        self.assertEqual(lines[18], "summary: 0 pass, 7 gap, 0 warning, 11 not yet")
 
     def test_check_ends_with_success_when_no_gap(self):
         work = make(self.tmp, "docs")
@@ -206,11 +206,11 @@ class Apply(Sandbox):
     def test_commands_with_quotes_and_backslashes_stay_valid_yaml(self):
         work = make(self.tmp, "go")
         (work / ".baseline").mkdir()
-        lint = "grep -E '\\.go$' main.go && echo \"ok\""
-        (work / ".baseline" / "profile.json").write_text(json.dumps({"lint_command": lint, "test_command": "go test ./..."}))
+        test = "grep -E '\\.go$' main.go && echo \"ok\""
+        (work / ".baseline" / "profile.json").write_text(json.dumps({"test_command": test}))
         baseline(work, "apply")
-        line = [l for l in (work / ".no-mistakes.yaml").read_text().splitlines() if l.startswith("  lint:")][0]
-        self.assertEqual(json.loads(line[len("  lint: "):]), lint + " && baseline size . && baseline scan .")
+        line = [l for l in (work / ".no-mistakes.yaml").read_text().splitlines() if l.startswith("  test:")][0]
+        self.assertEqual(json.loads(line[len("  test: "):]), test)
 
     def test_extending_an_existing_lint_command_with_a_backslash_keeps_it_intact(self):
         work = make(self.tmp, "docs")
@@ -221,7 +221,7 @@ class Apply(Sandbox):
         run(work, "git", "commit", "-qm", "chore: gate")
         baseline(work, "apply")
         line = [l for l in (work / ".no-mistakes.yaml").read_text().splitlines() if l.startswith("  lint:")][0]
-        self.assertEqual(json.loads(line[len("  lint: "):]), "grep -E '\\.md$' README.md && baseline size . && baseline scan .")
+        self.assertEqual(json.loads(line[len("  lint: "):]), "grep -E '\\.md$' README.md && baseline lint .")
 
     def test_a_lint_line_with_a_trailing_comment_keeps_the_steps_outside_the_comment(self):
         work = make(self.tmp, "docs")
@@ -231,32 +231,31 @@ class Apply(Sandbox):
         run(work, "git", "commit", "-qm", "chore: gate")
         baseline(work, "apply")
         line = [l for l in (work / ".no-mistakes.yaml").read_text().splitlines() if l.startswith("  lint:")][0]
-        self.assertEqual(json.loads(line[len("  lint: "):]), "swiftlint && baseline size . && baseline scan .")
+        self.assertEqual(json.loads(line[len("  lint: "):]), "swiftlint && baseline lint .")
 
     def test_profile_commands_reach_an_existing_gate_that_has_none_of_its_own(self):
         work = make(self.tmp, "swift")
         (work / ".no-mistakes.yaml").write_text("no_ci: true\ngates:\n  - name: docs-check\n    after: lint\n    command: x\n")
         (work / ".baseline").mkdir()
-        (work / ".baseline" / "profile.json").write_text(json.dumps({"test_command": "swift test", "lint_command": "swiftlint"}))
+        (work / ".baseline" / "profile.json").write_text(json.dumps({"test_command": "swift test", "lint_steps": {"swiftlint": "swiftlint"}}))
         run(work, "git", "add", "-A")
         run(work, "git", "commit", "-qm", "chore: gate")
         baseline(work, "apply")
         self.assertEqual(self.check_line(work, "tests-lint"), "PASS     11 tests-lint       the gate runs test and lint")
         gate = (work / ".no-mistakes.yaml").read_text()
-        self.assertIn('  lint: "swiftlint && baseline size . && baseline scan ."', gate)
+        self.assertIn('  lint: "baseline lint ."', gate)
         self.assertIn('  test: "swift test"', gate)
         self.assertEqual(baseline(work, "apply").stdout.splitlines()[0], "nothing to do: every piece apply writes is already in place")
 
-    def test_profile_lint_goes_in_front_when_the_gate_lint_holds_only_the_baseline_steps(self):
+    def test_the_old_size_and_scan_steps_become_baseline_lint(self):
+        """Intent: part 15, the gate's lint is baseline lint, which runs size and scan itself."""
         work = make(self.tmp, "swift")
         (work / ".no-mistakes.yaml").write_text('no_ci: true\ncommands:\n  lint: "baseline size . && baseline scan ."\n'
                                                 "gates:\n  - name: docs-check\n    after: lint\n    command: x\n")
-        (work / ".baseline").mkdir()
-        (work / ".baseline" / "profile.json").write_text(json.dumps({"lint_command": "swiftlint"}))
         run(work, "git", "add", "-A")
         run(work, "git", "commit", "-qm", "chore: gate")
         baseline(work, "apply")
-        self.assertIn('  lint: "swiftlint && baseline size . && baseline scan ."', (work / ".no-mistakes.yaml").read_text())
+        self.assertIn('  lint: "baseline lint ."', (work / ".no-mistakes.yaml").read_text())
 
     def test_projects_own_pre_push_hook_is_never_replaced(self):
         work = make(self.tmp, "purity-armor")
@@ -268,11 +267,11 @@ class Apply(Sandbox):
     def test_profile_commands_reach_the_gate_and_clear_the_gap(self):
         work = make(self.tmp, "swift")
         (work / ".baseline").mkdir()
-        (work / ".baseline" / "profile.json").write_text(json.dumps({"test_command": "swift test", "lint_command": "swiftlint"}))
+        (work / ".baseline" / "profile.json").write_text(json.dumps({"test_command": "swift test", "lint_steps": {"swiftlint": "swiftlint"}}))
         baseline(work, "apply")
         self.assertEqual(self.check_line(work, "tests-lint"), "PASS     11 tests-lint       the gate runs test and lint")
         gate = (work / ".no-mistakes.yaml").read_text()
-        self.assertIn('lint: "swiftlint && baseline size . && baseline scan ."', gate)
+        self.assertIn('lint: "baseline lint ."', gate)
         self.assertIn('test: "swift test"', gate)
         self.assertEqual(run(work, "git", "show", "--stat", "--format=", "HEAD").stdout.count(".baseline/profile.json"), 1)
 
@@ -283,7 +282,7 @@ class Apply(Sandbox):
         entry = ("gates:\n  - name: pr-agent-review\n    after: review\n"
                  "    command: python3 \"$HOME/.no-mistakes/review-gate/review-gate.py\"\n")
         want = original.replace("  lint: python3 scripts/check_links.py --secrets\n",
-                                '  lint: "python3 scripts/check_links.py --secrets && baseline size . && baseline scan ."\n')
+                                '  lint: "python3 scripts/check_links.py --secrets && baseline lint ."\n')
         want = want.replace(entry, "")
         self.assertNotEqual(want, original)
         self.assertIn(entry, original)
@@ -294,7 +293,7 @@ class Apply(Sandbox):
         baseline(work, "apply")
         self.assertEqual((work / ".no-mistakes.yaml").read_text(), (
             "# Gate settings, read from the default branch. Project commands stay off.\n"
-            "no_ci: true\nallow_repo_commands: false\ncommands:\n  lint: \"baseline size . && baseline scan .\"\n"))
+            "no_ci: true\nallow_repo_commands: false\ncommands:\n  lint: \"baseline lint .\"\n"))
 
     PR_AGENT = ("  - name: pr-agent-review\n    after: review\n"
                 "    command: python3 \"$HOME/.no-mistakes/review-gate/review-gate.py\"\n")
@@ -308,7 +307,7 @@ class Apply(Sandbox):
         self.assertIn("remove the PR-Agent review gate entry", [l for l in baseline(work, "check").stdout.splitlines() if " gate-settings " in l][0])
         baseline(work, "apply")
         self.assertEqual((work / ".no-mistakes.yaml").read_text(), (
-            "no_ci: true\ncommands:\n  lint: \"make lint && baseline size . && baseline scan .\"\n"
+            "no_ci: true\ncommands:\n  lint: \"make lint && baseline lint .\"\n"
             "gates:\n  - name: full-suite\n    after: test\n    command: make test\n"))
 
     def test_a_comment_naming_the_review_gate_does_not_take_the_entry_above_it(self):
@@ -319,7 +318,7 @@ class Apply(Sandbox):
         run(work, "git", "commit", "-qm", "chore: gate")
         baseline(work, "apply")
         self.assertEqual((work / ".no-mistakes.yaml").read_text(), (
-            "no_ci: true\ncommands:\n  lint: \"make lint && baseline size . && baseline scan .\"\n"
+            "no_ci: true\ncommands:\n  lint: \"make lint && baseline lint .\"\n"
             "gates:\n  - name: full-suite\n    after: test\n    command: make test\n  # the review-gate script needs dotfiles\n"))
 
     def test_a_gates_list_written_at_column_0_loses_only_its_pr_agent_entry(self):
@@ -330,7 +329,7 @@ class Apply(Sandbox):
         run(work, "git", "commit", "-qm", "chore: gate")
         baseline(work, "apply")
         self.assertEqual((work / ".no-mistakes.yaml").read_text(), (
-            "no_ci: true\ncommands:\n  lint: \"make lint && baseline size . && baseline scan .\"\n"
+            "no_ci: true\ncommands:\n  lint: \"make lint && baseline lint .\"\n"
             "gates:\n- name: unit\n  after: test\n  command: make test\n"))
 
     @staticmethod
@@ -350,7 +349,7 @@ class Apply(Sandbox):
                                "gates:\n  - name: docs-check\n    after: lint\n    command: x\n")
         baseline(work, "apply")
         self.assertEqual((work / ".no-mistakes.yaml").read_text(), (
-            "no_ci: true\ncommands:\n    test: \"swift test\"\n    lint: \"make lint && baseline size . && baseline scan .\"\n"
+            "no_ci: true\ncommands:\n    test: \"swift test\"\n    lint: \"make lint && baseline lint .\"\n"
             "gates:\n  - name: docs-check\n    after: lint\n    command: x\n"))
 
     def test_a_missing_lint_line_is_added_at_the_indent_of_the_other_commands(self):
@@ -359,7 +358,7 @@ class Apply(Sandbox):
                                "gates:\n  - name: docs-check\n    after: lint\n    command: x\n")
         baseline(work, "apply")
         self.assertEqual((work / ".no-mistakes.yaml").read_text(), (
-            "no_ci: true\ncommands:\n    lint: \"baseline size . && baseline scan .\"\n    test: make test\n"
+            "no_ci: true\ncommands:\n    lint: \"baseline lint .\"\n    test: make test\n"
             "gates:\n  - name: docs-check\n    after: lint\n    command: x\n"))
 
     def test_a_comment_at_the_left_margin_does_not_end_the_commands_section(self):
@@ -368,7 +367,7 @@ class Apply(Sandbox):
                                "gates:\n  - name: docs-check\n    after: lint\n    command: x\n")
         baseline(work, "apply")
         self.assertEqual((work / ".no-mistakes.yaml").read_text(), (
-            "no_ci: true\ncommands:\n#  test: make test\n  lint: \"make lint && baseline size . && baseline scan .\"\n"
+            "no_ci: true\ncommands:\n#  test: make test\n  lint: \"make lint && baseline lint .\"\n"
             "gates:\n  - name: docs-check\n    after: lint\n    command: x\n"))
 
     def test_an_inline_commands_value_is_left_for_the_owner(self):
