@@ -121,6 +121,9 @@ The program has written the fixed pieces. You now write the pieces that depend o
 1. **Project facts in AGENTS.md.** Replace each placeholder in the starter file with what you read: what the project is, its layout, how to run it, how to test it, and the quick check written exactly as the profile names it. Keep it short. A fact the code already shows does not belong.
 2. **Project rules.** Move rules that are true only in this project under "Project rules". Drop a rule the personal rule file already holds. Move a rule needed only for some tasks into a project skill and name it in one line.
 3. **Existing rule text.** Keep the owner's words. Move, prune a duplicate, never rewrite meaning.
+   The path check reads every backticked word with a slash as a path.
+   For a word that is not a path, such as a branch name or a package path, offer the owner the same words without the backticks.
+   Never change it without their yes.
 4. **The block.** Leave the baseline block as the program wrote it.
 
 The starter rule file is the output template:
