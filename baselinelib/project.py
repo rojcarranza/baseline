@@ -108,6 +108,11 @@ class Project:
                 current[key] = value.strip().strip("'\"")
         return entries
 
+    def has_pr_agent_gate(self):
+        """True when a non-comment line of .no-mistakes.yaml names PR-Agent or calls the review-gate script, in any list style."""
+        return any(("pr-agent" in l or "review-gate" in l) and not l.lstrip().startswith("#")
+                   for l in self.gate_text().splitlines())
+
     def gate_text(self):
         return self.read(".no-mistakes.yaml") or ""
 

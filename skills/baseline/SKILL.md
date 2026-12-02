@@ -2,8 +2,9 @@
 name: baseline
 description: >
   Set up a project, new or existing, to the owner's standard baseline: one
-  rule file, a gate, a push hook, a secret scanner, a code file size limit and
-  the settings that keep them current. Reads the project first, runs the
+  rule file, a gate with no AI step, a quick check, a test picker, a nightly
+  suite, a push hook, a secret scanner, a code file size limit and the
+  settings that keep them current. Reads the project first, runs the
   baseline program to check it, tailors what depends on the project, and
   hands over one pull request. Use on /baseline, when starting a new personal
   project, or when asked to bring an existing project up to the standard.
@@ -17,7 +18,7 @@ metadata:
 You are running the **baseline** skill.
 Bring one project up to the owner's standard setup, and leave it as one pull request the owner can approve.
 
-The **baseline program** does everything that is fixed: it checks 13 rules, writes the missing pieces and lists what is missing on the computer.
+The **baseline program** does everything that is fixed: it checks 16 rules, writes the missing pieces and lists what is missing on the computer.
 You do what needs judgment: read the project, write its profile, fill in what depends on the project, and stop when you cannot tell.
 
 This file is the complete agent contract.
@@ -46,7 +47,7 @@ Run `baseline help` for the current commands and options.
 5. **Never reach outside the working copy.** No push, no merge, no installing or updating tools, no GitHub settings, no new GitHub project or issue, no secret values. These are the owner's clicks.
 6. **One project per run, one pull request.** The pull request answers an issue. Ask the owner for the issue before the branch is pushed. Never open one yourself.
 7. **The profile holds facts, not wishes.** Every profile value comes from a file you read in the project. Leave a value out rather than invent it.
-8. **Keep the rule file small.** The program warns above 200 lines or about 20 KB. Prefer pruning to adding. Rules true everywhere live in the owner's personal rule file, not in the project.
+8. **Keep the rule file small.** The program warns above 1,200 words, refuses more than 1,500, and refuses a path the file names that does not exist. Prefer pruning to adding. Rules true everywhere live in the owner's personal rule file, not in the project.
 9. **Formatting.** One sentence per line. Plain hyphens, never em dashes.
 10. **Stop and tell.** Use the list at the end of this file. Say what you found, what you tried and what the owner decides.
 
@@ -76,13 +77,15 @@ Read before you change anything.
 
 1. **Languages.** Read the file extensions and the build files: Package.swift, go.mod, pyproject.toml, package.json, shell scripts.
 2. **Tests and lint.** Read the build files, the scripts folder, the README and any CI workflow. Find the command that runs the tests and the command that runs lint. Prefer the command the project's own CI runs.
-3. **Gate.** Read .no-mistakes.yaml if it exists. Note its commands, its gates entries (a review gate that runs after the review step, and any test suites) and whether the project has CI workflows.
-4. **Rule files.** Read AGENTS.md and CLAUDE.md if they exist. Note what each holds. Do not change them yet.
-5. **Hooks and agent settings.** Read .githooks, .claude/settings.json and any existing secret check script.
-6. **Secrets.** Note whether the project uses secrets: an .env.example, a secrets manager config or code that reads secret environment variables.
-7. **Files over the limit.** The program lists them. Do not split any. Splitting is a separate task the owner asks for.
-8. Write the profile (see "The profile").
-9. Say in two or three sentences what you found, so the owner can correct a wrong reading before you go on.
+3. **Gate.** Read .no-mistakes.yaml if it exists. Note its commands, its gates entries (test suites stay; a PR-Agent review entry goes, because the gate runs no AI step) and whether the project has CI workflows.
+4. **Quick check, test picker and nightly suite.** Read the scripts folder, the build files and any scheduler or workflow for three commands: the one quick check a crewmate runs before pushing (lint on changed files and a build, in seconds), the one that runs only the tests a change reaches, and the one that runs the full suite nightly on the main branch. Where a project has none, write `none: <reason>` for the picker or the nightly suite, never an invented command. The quick check has no `none`: stop and tell the owner.
+5. **Lint errors.** If the project's lint already fails, list those errors for the owner. Never turn lint off, and never fix them in this pull request.
+6. **Rule files.** Read AGENTS.md and CLAUDE.md if they exist. Note what each holds. Do not change them yet.
+7. **Hooks and agent settings.** Read .githooks, .claude/settings.json and any existing secret check script.
+8. **Secrets.** Note whether the project uses secrets: an .env.example, a secrets manager config or code that reads secret environment variables.
+9. **Files over the limit.** The program lists files over 900 lines. Do not split any. Splitting is a separate task the owner asks for.
+10. Write the profile (see "The profile").
+11. Say in two or three sentences what you found, so the owner can correct a wrong reading before you go on.
 
 ### 5. Check
 
@@ -115,7 +118,7 @@ Then:
 
 The program has written the fixed pieces. You now write the pieces that depend on the project, on the same branch, and commit them.
 
-1. **Project facts in AGENTS.md.** Replace each placeholder in the starter file with what you read: what the project is, its layout, how to run it, how to test it. Keep it short. A fact the code already shows does not belong.
+1. **Project facts in AGENTS.md.** Replace each placeholder in the starter file with what you read: what the project is, its layout, how to run it, how to test it, and the quick check written exactly as the profile names it. Keep it short. A fact the code already shows does not belong.
 2. **Project rules.** Move rules that are true only in this project under "Project rules". Drop a rule the personal rule file already holds. Move a rule needed only for some tasks into a project skill and name it in one line.
 3. **Existing rule text.** Keep the owner's words. Move, prune a duplicate, never rewrite meaning.
 4. **The block.** Leave the baseline block as the program wrote it.
@@ -130,7 +133,8 @@ The starter rule file is the output template:
 ## Run and test
 - <how to run it>
 - <how to test it>
-<!-- baseline:start v1 - kept current by baseline -->
+- <how to run the quick check>
+<!-- baseline:start v2 - kept current by baseline -->
 ## Working rules
 (six rules, written by the program)
 <!-- baseline:end -->
@@ -166,6 +170,9 @@ Write `.baseline/profile.json`. The program reads it. Leave out any key you cann
   "languages": ["swift"],
   "test_command": "swift test",
   "lint_command": "swiftlint",
+  "quick_check": "make quick",
+  "test_picker": "scripts/pick-tests",
+  "nightly_suite": "none: no scheduler yet",
   "gate_command": "no-mistakes",
   "uses_secrets": false,
   "rule_files": ["CLAUDE.md"],
@@ -175,6 +182,8 @@ Write `.baseline/profile.json`. The program reads it. Leave out any key you cann
 
 - `languages`: the languages of the project's own code.
 - `test_command` and `lint_command`: the commands the project's own CI or scripts run, written exactly.
+- `quick_check`: the one command run before the push. Written exactly, and the rule file names the same words.
+- `test_picker` and `nightly_suite`: the command that runs only the tests a change reaches, and the nightly full suite. `none: <reason>` is allowed for both.
 - `gate_command`: the command that pushes through the gate. Leave it out to use the default.
 - `uses_secrets`: true only when you saw a file that shows it.
 - `rule_files` and `hooks`: what you found, for the owner's reading. The program does not use them.
@@ -186,8 +195,11 @@ Write `.baseline/profile.json`. The program reads it. Leave out any key you cann
 - CLAUDE.md and AGENTS.md both hold text.
 - The project has its own pre-push hook. Read it and tell the owner what it does before the shim replaces it.
 - The check reports a suspected secret. Never print or repeat the value. A line that is not a secret takes the marker `baseline:allow-secret`, which only the owner may allow.
-- The check reports a code file that grew past its listed size.
+- The check reports a code file that grew past its listed size, or a rule file path that does not exist.
+- The project has no quick check you can name from a file.
+- The gate holds a PR-Agent entry the program cannot remove, such as a flow-style gates list.
 - A command printed a failure you do not understand.
 - The apply command's second run changes anything.
+- The owner asks to check every project at once: the fleet command lists each project that is out of step; run this skill once per project it lists, never several in one run.
 - The project is a work project. The baseline is for personal projects only.
 - A step needs a GitHub setting, a new project, an install or a push.
