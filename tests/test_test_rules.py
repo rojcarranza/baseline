@@ -7,7 +7,8 @@ import json
 import re
 
 from tests import test_baseline as base
-from tests.fixtures import ROOT, make
+from tests.fixtures import ROOT, baseline, make
+from tests.test_lint import set_up
 
 
 class TestRulesPage(base.Sandbox):
@@ -60,3 +61,35 @@ class TestSplit(base.Sandbox):
     def test_a_project_with_no_tests_is_not_yet_asked(self):
         work = make(self.tmp, "go")
         self.assertEqual(base.Apply.check_line(work, "test-split"), "NOT YET  19 test-split       no tests yet")
+
+
+RETRY_FILES = {
+    "tests/test_api.py": "import pytest\n\n@pytest.mark.flaky(reruns=2)\ndef test_fetch():\n"  # baseline:allow-test-retry: sample text
+                         "    retries = 3\n    assert retries == 3\n",
+    "playwright.config.ts": "export default {\n  retries: process.env.CI ? 2 : 0,\n};\n",
+    "vitest.config.ts": "export default { test: { retry: 0 } };\n",
+}
+
+
+class NoRetries(base.Sandbox):
+    """Intent: part 18 - lint refuses test retry settings; unlike other findings, none is listed at setup."""
+
+    def test_a_retry_setting_present_at_setup_still_fails_and_is_never_listed(self):
+        work = set_up(self, RETRY_FILES)
+        listed = (work / ".baseline-lint-known").read_text().splitlines()
+        self.assertEqual([l for l in listed if l.startswith("test-retry")], ["test-retry"])
+        result = baseline(work, "lint")
+        self.assertEqual(result.stdout.splitlines(), [
+            "fail: test-retry playwright.config.ts:2 retries: process.env.CI ? 2 : 0,",
+            "fail: test-retry tests/test_api.py:3 @pytest.mark.flaky(reruns=2)",  # baseline:allow-test-retry: sample text
+            "fail: test-retry playwright.config.ts has 1 test retry settings; fix the test where the fault is, never retry it",
+            "fail: test-retry tests/test_api.py has 1 test retry settings; fix the test where the fault is, never retry it",
+            "lint: 0 steps and 6 searches run, size and scan included, 2 failures",
+            ("next: fix each failure; baseline lint --fix splits doc lines with more than one sentence; "
+             "a line that must stay takes the marker baseline:allow-<check>")])
+        self.assertEqual(result.returncode, 1)
+
+    def test_a_line_the_owner_marks_passes(self):
+        work = set_up(self, {"tests/test_api.py": "import pytest\n\n@pytest.mark.flaky  # baseline:allow-test-retry\n"
+                                                  "def test_fetch():\n    assert True\n"})
+        self.assertEqual(baseline(work, "lint").returncode, 0)

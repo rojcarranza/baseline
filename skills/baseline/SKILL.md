@@ -83,7 +83,11 @@ Read before you change anything.
    Where the code has layers, a step checks their imports: depguard in golangci-lint for Go, package targets for Swift.
 3. **Gate.** Read .no-mistakes.yaml if it exists. Note its commands, its gates entries (test suites stay; a PR-Agent review entry goes, because the gate runs no AI step) and whether the project has CI workflows.
 4. **Quick check, test picker and nightly suite.** Read the scripts folder, the build files and any scheduler or workflow for three commands: the one quick check a crewmate runs before pushing (lint on changed files and a build, in seconds), the one that runs only the tests a change reaches, and the one that runs the full suite nightly on the main branch. Where a project has none, write `none: <reason>` for the picker or the nightly suite, never an invented command. The quick check has no `none`: stop and tell the owner.
-5. **Unit and nightly tests.** Read the test setup for three facts: the command that runs only unit tests, the time limit it sets for a test, and the label that marks tests needing a network, a simulator or a real service so they run nightly. A unit test stays in memory; a test that starts programs is an integration test. Where the project has no such split or label, write `none: <reason>`, never an invented command. Splitting the tests is a separate task the owner asks for.
+5. **Unit and nightly tests.**
+   Read the test setup for three facts: the command that runs only unit tests, the time limit it sets for a test, and the label that marks tests needing a network, a simulator or a real service so they run nightly.
+   A unit test stays in memory; a test that starts programs is an integration test.
+   Where the project has no such split or label, write `none: <reason>`, never an invented command.
+   Splitting the tests is a separate task the owner asks for.
 6. **Lint errors.** If the project's lint already fails, list those errors for the owner. Never turn lint off, and never fix them in this pull request: the apply command lists today's findings, and only new ones fail.
 7. **Rule files.** Read AGENTS.md and CLAUDE.md if they exist. Note what each holds. Do not change them yet.
 8. **Hooks and agent settings.** Read .githooks, .claude/settings.json and any existing secret check script.
@@ -210,6 +214,9 @@ Write `.baseline/profile.json`. The program reads it. Leave out any key you cann
 - CLAUDE.md and AGENTS.md both hold text.
 - The project has its own pre-push hook. Read it and tell the owner what it does before the shim replaces it.
 - The check reports a suspected secret. Never print or repeat the value. A line that is not a secret takes the marker `baseline:allow-secret`, which only the owner may allow.
+- Lint reports a test retry setting.
+  Never keep or add a retry; the owner fixes the test where the fault is.
+  A line that is not a test retry takes the marker `baseline:allow-test-retry`, which only the owner may allow.
 - The check reports a code file that grew past its listed size, or a rule file path that does not exist.
 - A lint step fails without naming a file and line, so its findings cannot be listed.
 - The project has npm packages and no allowlist for install scripts: ask which packages may run them.

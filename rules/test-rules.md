@@ -8,18 +8,31 @@ A project's own rule on tests wins over this page.
 
 Every test answers to six words: intent, fixture, failure, layer, owner and gate.
 
-- **Intent.** Test only a stated intent: the owner's ask, a standing rule or a bug you fix. Name that source in the test. No other test is written.
-- **Fixture.** Use realistic data and real readings, never made-up ones.
-- **Failure.** The test fails on a bug you can describe, and it makes an assertion.
-- **Layer.** Use the cheapest layer that sees the intent: a unit test before an integration test, an integration test before an end-to-end one.
-- **Owner.** One test owns each fact and states it. Pin a value only where another consumer depends on it, and read the pin from its source instead of typing it.
-- **Gate.** Unit tests run on every change. Tests that can fail with no code change, because they lean on a network, a simulator or a real service, run when their subject changes and nightly. The whole suite runs nightly on the main branch and before a release.
+- **Intent.**
+  Test only a stated intent: the owner's ask, a standing rule or a bug you fix.
+  Name that source in the test.
+  No other test is written.
+- **Fixture.**
+  Use realistic data and real readings, never made-up ones.
+- **Failure.**
+  The test fails on a bug you can describe, and it makes an assertion.
+- **Layer.**
+  Use the cheapest layer that sees the intent: a unit test before an integration test, an integration test before an end-to-end one.
+- **Owner.**
+  One test owns each fact and states it.
+  Pin a value only where another consumer depends on it, and read the pin from its source instead of typing it.
+- **Gate.**
+  Unit tests run on every change.
+  Tests that can fail with no code change, because they lean on a network, a simulator or a real service, run when their subject changes and nightly.
+  The whole suite runs nightly on the main branch and before a release.
 
 ## T2. A test that can fail
 
-- Its expected value is typed, worked out from the input, or read from a constant another test owns. It never comes from the code under test.
+- Its expected value is typed, worked out from the input, or read from a constant another test owns.
+  It never comes from the code under test.
 - It asserts what the code did, never what a stand-in was set to return.
-- A failing test is a bug report first. Find the cause before you touch its expectation.
+- A failing test is a bug report first.
+  Find the cause before you touch its expectation.
 - A test that fails only because the product changed on purpose is rewritten when it still serves a stated intent, and deleted otherwise.
 - Weakening, skipping or deleting a test that was there before your change waits for the owner's yes.
 
@@ -31,4 +44,11 @@ Every test answers to six words: intent, fixture, failure, layer, owner and gate
 
 ## What the program checks
 
-- **Unit apart from integration.** The profile names the command that runs only unit tests, the time limit it sets, and the label that sends a test to the nightly suite. A unit test stays in memory: no network, no started programs, no real clock. A test that needs more is labeled integration, or labeled for the nightly suite when it can fail with no code change. Never raise a unit test's time limit to make room; fake the slow part or move the test.
+- **No retries, no new sleeps.** `baseline lint` refuses every test retry setting, and a sleep in a test beyond the ones listed at setup.
+  Fix a flaky test where the fault is: in the code, the test or the runner.
+  Wait for a state, never a time.
+- **Unit apart from integration.**
+  The profile names the command that runs only unit tests, the time limit it sets, and the label that sends a test to the nightly suite.
+  A unit test stays in memory: no network, no started programs, no real clock.
+  A test that needs more is labeled integration, or labeled for the nightly suite when it can fail with no code change.
+  Never raise a unit test's time limit to make room; fake the slow part or move the test.

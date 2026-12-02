@@ -129,7 +129,7 @@ A step that fails is a finding when its output names a file and line, as compile
  .baseline/profile.json       baseline lint .                        .baseline-lint-known
 ┌──────────────────────┐     ┌────────────────────────────────┐     ┌─────────────────────┐
 │ lint_steps           │     │ every step, never stopping     │     │ check, path, count  │
-│   swift-format       │────▶│ five searches of docs and tests│◀───▶│ written by apply    │
+│   swift-format       │────▶│ six searches of docs and tests │◀───▶│ written by apply    │
 │   golangci-lint      │     │ size check and secret scanner  │     │ may shrink, never   │
 │   generator check    │     │ fails on a new finding         │     │ grow                │
 └──────────────────────┘     └────────────────────────────────┘     └─────────────────────┘
@@ -143,7 +143,7 @@ Each language needs a step that runs its linter: swift-format or swiftlint for S
 A file generator gets a step that runs it and fails when its output differs from the committed files.
 Where the code has layers, a step checks their imports: golangci-lint's depguard for Go, package targets for Swift.
 
-The five searches:
+The six searches:
 
 | Search | Finds | In |
 | --- | --- | --- |
@@ -152,6 +152,7 @@ The five searches:
 | `test-sleep` | A fixed sleep; a test waits for state instead | All tests |
 | `test-process` | A test that starts a program | Unit tests; UI, end-to-end and integration folders may |
 | `ui-structure` | A control found by its place on screen, not its name or role | UI and end-to-end tests |
+| `test-retry` | A test retry setting, such as pytest reruns, a Jest or Vitest retry count or Xcode's retry on failure; never listed, so each one fails | Tests and test runner settings |
 
 A line that must stay takes the marker `baseline:allow-<search>`, such as `baseline:allow-test-sleep`.
 `baseline lint --fix` puts each sentence on its own line, indented under its list item.
