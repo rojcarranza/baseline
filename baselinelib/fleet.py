@@ -7,7 +7,7 @@ from .project import Project, UsageError, load_rules
 
 
 def projects_home():
-    return Path(os.environ.get("BASELINE_PROJECTS", str(Path.home() / "Development")))
+    return Path(os.environ.get("BASELINE_PROJECTS", str(Path.home() / "Dev" / "github.com" / "rojcarranza")))
 
 
 def run(out):

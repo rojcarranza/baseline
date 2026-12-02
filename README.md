@@ -146,7 +146,7 @@ To gate a project, add it under `gated_projects` with the commands its CI runs, 
 | `baseline check [project]` | One line per rule. Exit 1 when a gap exists. Changes nothing |
 | `baseline apply [project]` | Writes missing pieces on `chore/baseline-setup`. Never pushes |
 | `baseline doctor` | Tools and per-computer pieces, present or missing |
-| `baseline fleet` | Checks every project on the fleet list in `rules/rules.json`, one line each, for the weekly audit. Projects are read from the folder in `BASELINE_PROJECTS`, `~/Development` by default. Exit 1 when one is out of step or not found |
+| `baseline fleet` | Checks every project on the fleet list in `rules/rules.json`, one line each, for the weekly audit. Projects are read from the folder in `BASELINE_PROJECTS`, `~/Dev/github.com/rojcarranza` by default. Exit 1 when one is out of step or not found |
 | `baseline gated [repo]` | The gated projects, or one project's push-guard checks as JSON lines. Exit 1 when it is not gated |
 | `baseline scan [project]` | The secret scanner. Never prints a value. A line that is not a secret takes the marker `baseline:allow-secret`; only you decide that |
 | `baseline size [project]` | The size check: a warning from 900 lines, a failure for a file over 1,000 lines that is new, or any listed file that grew |
