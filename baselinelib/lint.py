@@ -16,7 +16,9 @@ HEADER = ("# Lint findings when each check was first listed: check, tab, path, t
 STEP = "step:"
 # A list counts findings per file, so which one is new is unknown; a file's first few are shown, never thousands.
 SHOWN = 10
-SEARCHES = ("one-sentence", "test-asserts", "test-sleep", "test-process", "ui-structure")
+SEARCHES = ("one-sentence", "test-asserts", "test-sleep", "test-process", "ui-structure", "test-retry")
+# A retried test hides its fault, so these findings are never listed: each one fails until it is fixed.
+REFUSED = ("test-retry",)
 # A step's own output names a finding as path:line, the form compilers and linters share.
 LOCATION = re.compile(r"^(?:\./)?([^\s:][^:]*?):(\d+)[:\s]")
 LINTERS = {
@@ -103,6 +105,33 @@ def _line_search(check, table, rel, lines):
     for number, line in enumerate(lines, 1):
         if "baseline:allow-" + check not in line and re.search(pattern, line):
             found.append((check, rel, number, line.strip()[:80]))
+    return found
+
+
+# ---- no test retries
+
+# Files that hold a test runner's settings, where a retry count is a test retry and not the product's own.
+TEST_CONFIG = re.compile(r"^((vitest|jest|playwright|cypress|karma)\.config\.\w+|\.mocharc.*|package\.json|pytest\.ini"
+                         r"|pyproject\.toml|setup\.cfg|tox\.ini|.*\.xctestplan|\.no-mistakes\.yaml)$")
+# Switches that mean nothing but a retry: pytest-rerunfailures, flaky, Jest, Mocha, gotestsum and Xcode.
+RETRY_SWITCH = re.compile(r"--reruns\b|pytest-rerunfailures|pytest\.mark\.flaky|^\s*@flaky\b|\bjest\.retryTimes\("
+                          r"|\bthis\.retries\(|--rerun-fails\b|retry-tests-on-failure|retryOnFailure")
+# A nonzero retry count, read only in runner settings and JavaScript tests, as Vitest, Jest, Playwright and Cypress write it.
+RETRY_COUNT = re.compile(r"\bretr(y|ies)\s*[:=]\s*(?!0\b|false\b)[^\s,}]|--retr(y|ies)[= ]+[1-9]")
+
+
+def is_test_config(rel):
+    return not SKIPPED_PARTS.intersection(Path(rel).parts) and bool(TEST_CONFIG.match(Path(rel).name))
+
+
+def _retries(rel, lines):
+    counts = is_test_config(rel) or _kind(rel) == "js"
+    found = []
+    for number, line in enumerate(lines, 1):
+        if "baseline:allow-test-retry" in line:
+            continue
+        if RETRY_SWITCH.search(line) or (counts and RETRY_COUNT.search(line)):
+            found.append(("test-retry", rel, number, line.strip()[:80]))
     return found
 
 
@@ -253,7 +282,8 @@ def search(project, planned=None):
     for rel in sorted(set(project.files()) | set(planned)):
         # A changelog is written by release tooling, never by hand.
         is_doc = rel.endswith(".md") and Path(rel).name != "CHANGELOG.md" and not SKIPPED_PARTS.intersection(Path(rel).parts)
-        if not (is_doc or (is_test(rel) and project.is_code(rel))):
+        config = is_test_config(rel)
+        if not (is_doc or config or (is_test(rel) and project.is_code(rel))):
             continue
         text = planned.get(rel)
         if text is None:
@@ -264,6 +294,9 @@ def search(project, planned=None):
         lines = text.splitlines()
         if is_doc:
             found += _sentences(rel, lines)
+            continue
+        found += _retries(rel, lines)
+        if config and not is_test(rel):
             continue
         found += _no_assert(rel, lines)
         found += _line_search("test-sleep", SLEEP, rel, lines)
@@ -322,13 +355,17 @@ def compare(found, named, listed, run):
     counts = tally(found)
     problems, notes, failing = [], [], []
     for check in run:
-        if check not in named:
+        if check not in named and check not in REFUSED:
             mine = [k for k in counts if k[0] == check]
             if mine:
                 problems.append("%s is not on the list yet and has %d findings; fix them, or run baseline apply . to list today's"
                                 % (check, sum(counts[k] for k in mine)))
                 failing += [f for f in found if f[0] == check]
     for key, count in sorted(counts.items()):
+        if key[0] in REFUSED:
+            problems.append("%s %s has %d test retry settings; fix the test where the fault is, never retry it" % (key[0], key[1], count))
+            failing += [f for f in found if (f[0], f[1]) == key]
+            continue
         if key[0] not in named:
             continue
         was = listed.get(key, 0)
@@ -353,8 +390,8 @@ def updated_list(project, found):
     """The list after apply: a check not yet named is added with today's findings; a named one may only fall."""
     named, listed = read_list(project)
     today = tally(found)
-    counts = {key: n for key, n in today.items() if key[0] not in named}
-    counts.update({key: min(was, today.get(key, 0)) for key, was in listed.items()})
+    counts = {key: n for key, n in today.items() if key[0] not in named and key[0] not in REFUSED}
+    counts.update({key: min(was, today.get(key, 0)) for key, was in listed.items() if key[0] not in REFUSED})
     return render_list(set(checks_run(project)) | named, counts)
 
 

@@ -48,7 +48,7 @@ class EveryStepRuns(base.Sandbox):
             "  first broke\n"
             "fail: step third exited 4 without naming a file and line\n"
             "  third broke\n"
-            "lint: 3 steps and 5 searches run, size and scan included, 2 failures\n"
+            "lint: 3 steps and 6 searches run, size and scan included, 2 failures\n"
             "next: fix each failure; baseline lint --fix splits doc lines with more than one sentence; "
             "a line that must stay takes the marker baseline:allow-<check>\n"))
         self.assertEqual(result.returncode, 1)
@@ -73,7 +73,7 @@ class ListedFindings(base.Sandbox):
         work = set_up(self, {"run.sh": self.SCRIPT}, dict(self.STEPS), "docs")
         self.assertEqual((work / ".baseline-lint-known").read_text(),
                          HEADER + "one-sentence\nstep:shellcheck\nstep:shellcheck\trun.sh\t1\n"
-                         + "test-asserts\ntest-process\ntest-sleep\nui-structure\n")
+                         + "test-asserts\ntest-process\ntest-retry\ntest-sleep\nui-structure\n")
         self.assertEqual(baseline(work, "lint").returncode, 0)
 
     def test_a_new_finding_in_a_listed_file_fails_with_every_finding_of_that_file(self):
@@ -143,7 +143,7 @@ class Searches(base.Sandbox):
             "fail: test-process tests/test_app.py has 1 findings, 0 listed",
             "fail: test-sleep app_test.go has 1 findings, 0 listed",
             "fail: ui-structure AppUITests/LoginTests.swift has 1 findings, 0 listed",
-            "lint: 0 steps and 5 searches run, size and scan included, 5 failures",
+            "lint: 0 steps and 6 searches run, size and scan included, 5 failures",
             ("next: fix each failure; baseline lint --fix splits doc lines with more than one sentence; "
              "a line that must stay takes the marker baseline:allow-<check>")])
 
@@ -192,7 +192,7 @@ class Rules(base.Sandbox):
         run(work, "git", "branch", "-qD", "chore/baseline-setup")
         base.baseline(work, "apply")
         self.assertEqual(base.Apply.check_line(work, "lint-steps"),
-                         "PASS     17 lint-steps       the gate runs baseline lint: 1 steps and 5 searches, today's findings listed")
+                         "PASS     17 lint-steps       the gate runs baseline lint: 1 steps and 6 searches, today's findings listed")
 
     def install_line(self, files):
         parent = self.tmp / str(len(list(self.tmp.iterdir())))

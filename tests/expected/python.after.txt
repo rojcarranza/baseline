@@ -1,5 +1,5 @@
 PASS      1 one-rule-file    AGENTS.md, one-line CLAUDE.md and current block v2
-PASS      2 rule-file-small  AGENTS.md has 91 words and every path it names exists
+PASS      2 rule-file-small  AGENTS.md has 102 words and every path it names exists
 PASS      3 gate-settings    .no-mistakes.yaml has commands and no PR-Agent gate entry, no_ci matches
 PASS      4 push-hook        .githooks/pre-push set in this working copy
 PASS      5 agent-no-push    agent deny rule for git push
@@ -16,5 +16,6 @@ NOT YET  15 vision           no VISION.md; vision works after about 30 merges
 NOT YET  16 backpass         no backpass settings; add them after 2 agent sessions
 GAP      17 lint-steps       no lint step runs a linter for python (ruff)
 NOT YET  18 install-scripts  no npm packages
-summary: 8 pass, 3 gap, 0 warning, 7 not yet
+NOT YET  19 test-split       no tests yet
+summary: 8 pass, 3 gap, 0 warning, 8 not yet
 next: run baseline apply . to write the missing pieces

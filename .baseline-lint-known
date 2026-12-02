@@ -23,5 +23,6 @@ test-process
 test-process	tests/fixtures.py	2
 test-process	tests/test_baseline.py	7
 test-process	tests/test_profile_rules_and_fleet.py	2
+test-retry
 test-sleep
 ui-structure

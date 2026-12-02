@@ -18,7 +18,7 @@ metadata:
 You are running the **baseline** skill.
 Bring one project up to the owner's standard setup, and leave it as one pull request the owner can approve.
 
-The **baseline program** does everything that is fixed: it checks 18 rules, writes the missing pieces and lists what is missing on the computer.
+The **baseline program** does everything that is fixed: it checks 19 rules, writes the missing pieces and lists what is missing on the computer.
 You do what needs judgment: read the project, write its profile, fill in what depends on the project, and stop when you cannot tell.
 
 This file is the complete agent contract.
@@ -83,13 +83,18 @@ Read before you change anything.
    Where the code has layers, a step checks their imports: depguard in golangci-lint for Go, package targets for Swift.
 3. **Gate.** Read .no-mistakes.yaml if it exists. Note its commands, its gates entries (test suites stay; a PR-Agent review entry goes, because the gate runs no AI step) and whether the project has CI workflows.
 4. **Quick check, test picker and nightly suite.** Read the scripts folder, the build files and any scheduler or workflow for three commands: the one quick check a crewmate runs before pushing (lint on changed files and a build, in seconds), the one that runs only the tests a change reaches, and the one that runs the full suite nightly on the main branch. Where a project has none, write `none: <reason>` for the picker or the nightly suite, never an invented command. The quick check has no `none`: stop and tell the owner.
-5. **Lint errors.** If the project's lint already fails, list those errors for the owner. Never turn lint off, and never fix them in this pull request: the apply command lists today's findings, and only new ones fail.
-6. **Rule files.** Read AGENTS.md and CLAUDE.md if they exist. Note what each holds. Do not change them yet.
-7. **Hooks and agent settings.** Read .githooks, .claude/settings.json and any existing secret check script.
-8. **Secrets.** Note whether the project uses secrets: an .env.example, a secrets manager config or code that reads secret environment variables.
-9. **Files over the limit.** The program lists files over 900 lines. Do not split any. Splitting is a separate task the owner asks for.
-10. Write the profile (see "The profile").
-11. Say in two or three sentences what you found, so the owner can correct a wrong reading before you go on.
+5. **Unit and nightly tests.**
+   Read the test setup for three facts: the command that runs only unit tests, the time limit it sets for a test, and the label that marks tests needing a network, a simulator or a real service so they run nightly.
+   A unit test stays in memory; a test that starts programs is an integration test.
+   Where the project has no such split or label, write `none: <reason>`, never an invented command.
+   Splitting the tests is a separate task the owner asks for.
+6. **Lint errors.** If the project's lint already fails, list those errors for the owner. Never turn lint off, and never fix them in this pull request: the apply command lists today's findings, and only new ones fail.
+7. **Rule files.** Read AGENTS.md and CLAUDE.md if they exist. Note what each holds. Do not change them yet.
+8. **Hooks and agent settings.** Read .githooks, .claude/settings.json and any existing secret check script.
+9. **Secrets.** Note whether the project uses secrets: an .env.example, a secrets manager config or code that reads secret environment variables.
+10. **Files over the limit.** The program lists files over 900 lines. Do not split any. Splitting is a separate task the owner asks for.
+11. Write the profile (see "The profile").
+12. Say in two or three sentences what you found, so the owner can correct a wrong reading before you go on.
 
 ### 5. Check
 
@@ -143,7 +148,7 @@ The starter rule file is the output template:
 - <how to run the quick check>
 <!-- baseline:start v2 - kept current by baseline -->
 ## Working rules
-(six rules, written by the program)
+(seven rules, written by the program)
 <!-- baseline:end -->
 ## Project rules
 <Rules that are true only in this project.>
@@ -181,6 +186,9 @@ Write `.baseline/profile.json`. The program reads it. Leave out any key you cann
   "quick_check": "make quick",
   "test_picker": "scripts/pick-tests",
   "nightly_suite": "none: no scheduler yet",
+  "unit_tests": "make unit",
+  "unit_time_limit": 60,
+  "nightly_label": "test plan Nightly",
   "gate_command": "no-mistakes",
   "uses_secrets": false,
   "rule_files": ["CLAUDE.md"],
@@ -194,6 +202,7 @@ Write `.baseline/profile.json`. The program reads it. Leave out any key you cann
   The baseline lint command runs every one and lists every failure.
 - `quick_check`: the one command run before the push. Written exactly, and the rule file names the same words.
 - `test_picker` and `nightly_suite`: the command that runs only the tests a change reaches, and the nightly full suite. `none: <reason>` is allowed for both.
+- `unit_tests`, `unit_time_limit` and `nightly_label`: the command that runs only unit tests, the seconds it allows one test (at most 60; 5 where the runner can limit a single test), and the label that sends a test to the nightly suite. `none: <reason>` is allowed for `unit_tests` and `nightly_label`.
 - `gate_command`: the command that pushes through the gate. Leave it out to use the default.
 - `uses_secrets`: true only when you saw a file that shows it.
 - `rule_files` and `hooks`: what you found, for the owner's reading. The program does not use them.
@@ -205,6 +214,9 @@ Write `.baseline/profile.json`. The program reads it. Leave out any key you cann
 - CLAUDE.md and AGENTS.md both hold text.
 - The project has its own pre-push hook. Read it and tell the owner what it does before the shim replaces it.
 - The check reports a suspected secret. Never print or repeat the value. A line that is not a secret takes the marker `baseline:allow-secret`, which only the owner may allow.
+- Lint reports a test retry setting.
+  Never keep or add a retry; the owner fixes the test where the fault is.
+  A line that is not a test retry takes the marker `baseline:allow-test-retry`, which only the owner may allow.
 - The check reports a code file that grew past its listed size, or a rule file path that does not exist.
 - A lint step fails without naming a file and line, so its findings cannot be listed.
 - The project has npm packages and no allowlist for install scripts: ask which packages may run them.

@@ -6,7 +6,8 @@
     "Secrets live in Infisical. Never commit one or put one on a command line.",
     "No code file over 1,000 lines.",
     "Keep the README and documents current in the same pull request.",
-    "Read VISION.md before judging what is worth building, once it exists."
+    "Read VISION.md before judging what is worth building, once it exists.",
+    "Write and fix tests by the test rules in `~/.baseline/rules/test-rules.md`."
   ],
   "rules": [
     {"id": "one-rule-file", "owner": "project", "enforcer": "check program", "when": "day 0",
@@ -44,7 +45,9 @@
     {"id": "lint-steps", "owner": "baseline", "enforcer": "gate", "when": "first code",
      "text": "The gate's lint is baseline lint: every step runs, a linter for each language, today's findings listed and new ones refused"},
     {"id": "install-scripts", "owner": "project", "enforcer": "check program", "when": "first npm package",
-     "text": "Only listed npm packages may run install scripts"}
+     "text": "Only listed npm packages may run install scripts"},
+    {"id": "test-split", "owner": "project", "enforcer": "check program", "when": "first tests",
+     "text": "Unit tests apart from integration tests: a unit command with a short time limit, and a label that sends tests needing a network, a simulator or a real service to the nightly suite"}
   ],
   "tools": ["no-mistakes", "backpass", "kun", "lavish-axi", "quota-axi", "chrome-devtools-axi", "gh-axi", "vision", "treehouse", "tasks-axi"],
   "skill_tools": ["kun", "vision"],
@@ -72,6 +75,7 @@
   "size_warn_line": 900,
   "rule_file_max_words": 1500,
   "rule_file_warn_words": 1200,
+  "unit_time_limit_max": 60,
   "fleet_projects": ["agent-skills", "ai-account-switcher", "bam", "baseline", "cali", "dotfiles", "dotfiles-linux",
     "forge-lab", "headless-runner", "loont", "loont-backend", "praiselineup", "praiselineup-backend",
     "purity-armor", "purity-armor-backend"]

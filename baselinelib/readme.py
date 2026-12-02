@@ -1,4 +1,4 @@
-"""README.md carries the six working rules between two markers, produced from rules/rules.json."""
+"""README.md carries the seven working rules between two markers, produced from rules/rules.json."""
 import re
 
 from .project import HOME, load_rules
