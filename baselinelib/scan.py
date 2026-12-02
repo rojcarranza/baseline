@@ -8,8 +8,10 @@ PATTERNS = [
     ("Slack token", re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}\b")),
     ("Anthropic or OpenAI key", re.compile(r"\bsk-(?:ant-)?[A-Za-z0-9_-]{32,}\b")),
     ("credential in URL", re.compile(r"://[^/\s:@]+:[^/\s:@]{6,}@[A-Za-z0-9.-]+")),
+    # The pattern starts at the keyword, with no word characters before it: a search finds the same lines,
+    # and a leading [a-z0-9_]* retried a long run of letters and digits, such as base64 in an SVG, from every start.
     ("hard-coded secret", re.compile(
-        r"""(?i)[a-z0-9_]*(?:api[_-]?key|secret|token|password|passwd)[a-z0-9_]*['"]?\s*[:=]\s*"""
+        r"""(?i)(?:api[_-]?key|secret|token|password|passwd)[a-z0-9_]*['"]?\s*[:=]\s*"""
         r"""(?:['"][A-Za-z0-9/+_=.-]{16,}['"]|"""
         # An unquoted value must mix letters and digits, so a variable name is not mistaken for a secret.
         r"""(?=[A-Za-z0-9/+_=.-]*\d)(?=[A-Za-z0-9/+_=.-]*[A-Za-z])[A-Za-z0-9/+_=.-]{16,}\s*(?:#.*)?$)""")),

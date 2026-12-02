@@ -3,6 +3,7 @@
 Intent source: the approved part 1 spec (check, apply, doctor, scan, size, no-command state, README sync).
 Expected reports live in tests/expected and were reviewed by hand against the rule list, never produced by the test.
 """
+import base64
 import hashlib
 import json
 import os
@@ -11,10 +12,11 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
-from baselinelib import block
+from baselinelib import block, scan
 from baselinelib.project import load_rules
 from tests import fixtures
 from tests.fixtures import BASELINE, ROOT, SAMPLES, baseline, make, run
@@ -533,6 +535,22 @@ class SizeAndScan(Sandbox):
         run(work, "git", "commit", "-qm", "feat: add")
         line = [l for l in baseline(work, "check").stdout.splitlines() if " no-secrets " in l][0]
         self.assertEqual(line, "GAP       6 no-secrets       1 suspected secrets; run baseline scan")
+
+    def test_an_icon_carrying_content_credentials_scans_in_well_under_a_second(self):
+        """Intent: a bug fix, the scanner took 47 seconds on a large app project, about half a second per icon.
+
+        Design tools write a content-credentials manifest into an SVG as one base64 line of zero-padded JUMBF boxes:
+        a long run of letters and digits with no + or /. This icon took about 6 seconds before the fix and about a
+        millisecond after, so the one-second bound tells them apart on a slow or a fast computer.
+        """
+        box = b"\x00\x00\x16\x82jumb\x00\x00\x00\x1ejumdc2pa\x00\x11\x00\x10\x80\x00\x00\xaa" + bytes(96)
+        icon = ('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">\n'
+                '  <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3"></path>\n'
+                '<metadata><c2pa:manifest>%s</c2pa:manifest></metadata></svg>\n' % base64.b64encode(box * 100).decode())
+        started = time.perf_counter()
+        findings = list(scan.scan_text(icon))
+        self.assertLess(time.perf_counter() - started, 1.0)
+        self.assertEqual(findings, [])
 
 
 class Doctor(Sandbox):
