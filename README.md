@@ -127,7 +127,7 @@ The gate has no switch for crew pushes alone, so the zeros apply to your own pus
 
 The zeros do not stop two first-pass edits:
 
-- The docs pass. Its first run may still edit documents; a crew push skips that pass (part 5).
+- The docs pass, whose first run may still edit documents, though a crew push skips that pass (part 5).
 - The lint step's own safe fixes in a project with no lint command of its own.
 
 The setting is per project and is not set in the dotfiles global gate settings, which stay as they are.
