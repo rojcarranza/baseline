@@ -70,5 +70,5 @@
   "rule_file_warn_words": 1200,
   "fleet_projects": ["agent-skills", "ai-account-switcher", "bam", "baseline", "cali", "dotfiles", "dotfiles-linux",
     "forge-lab", "headless-runner", "loont", "loont-backend", "praiselineup", "praiselineup-backend",
-    "purity-armor", "purity-armor-backend", "second-brain"]
+    "purity-armor", "purity-armor-backend"]
 }
