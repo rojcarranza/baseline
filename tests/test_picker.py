@@ -5,10 +5,13 @@ changed file within a per-project time budget, everything on an empty, unreadabl
 and by target and class for iPhone projects - and part 18's runs of edited test files three times and alone once.
 """
 import json
+import os
+import signal
+import subprocess
 import time
 
 from tests import test_baseline as base
-from tests.fixtures import baseline, run
+from tests.fixtures import BASELINE, baseline, run
 
 PYTHON_PICKER = {
     "test_files": ["tests/test_*.py"],
@@ -207,6 +210,39 @@ class Budget(Picker):
         self.assertEqual(result.returncode, 1)
 
 
+class Stopped(Picker):
+    def test_stopping_the_picker_stops_the_test_runner(self):
+        # Writes the runner's process id, then waits, as a long suite does when the gate run is cancelled.
+        slow = ("import os\nimport time\nimport unittest\nfrom app import calc\n\n\nclass Slow(unittest.TestCase):\n"
+                "    def test_slow(self):\n        open('runner.pid', 'w').write(str(os.getpid()))\n        time.sleep(60)\n")
+        work = self.project({**PYTHON, "tests/test_slow.py": slow}, PYTHON_PICKER)
+        self.change(work, {"app/calc.py": "def add(a, b):\n    return b + a\n"})
+        for number in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+            with self.subTest(signal=number.name):
+                (work / "runner.pid").unlink(missing_ok=True)
+                picker = subprocess.Popen(["python3", "-I", "-B", str(BASELINE), "tests"], cwd=work,
+                                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                deadline = time.monotonic() + 20
+                while not (work / "runner.pid").exists() or not (work / "runner.pid").read_text():
+                    self.assertLess(time.monotonic(), deadline)
+                    time.sleep(0.05)
+                runner = int((work / "runner.pid").read_text())
+                picker.send_signal(number)
+                self.assertNotEqual(picker.wait(timeout=10), 0)
+                deadline = time.monotonic() + 5
+                while time.monotonic() < deadline and _alive(runner):
+                    time.sleep(0.05)
+                self.assertFalse(_alive(runner))
+
+
+def _alive(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
 class IPhone(Picker):
     def test_iphone_tests_are_picked_by_target_and_class(self):
         work = self.project(IPHONE, IPHONE_PICKER)
@@ -225,6 +261,14 @@ class IPhone(Picker):
         self.assertEqual(baseline(work, "tests", "--list").stdout.splitlines()[-1],
                          "would run alone, LineupUITests/LaunchTests.swift: xcodebuild test -scheme Lineup"
                          " -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:LineupUITests/LaunchTests")
+
+    def test_a_file_of_top_level_test_functions_runs_its_whole_target(self):
+        work = self.project({**IPHONE, "LineupTests/ThemeTests.swift": "import Testing\n\n@Test func themeLoads() {}\n"},
+                            IPHONE_PICKER)
+        self.change(work, {"LineupTests/ThemeTests.swift": "import Testing\n\n@Test func themeLoads() {}\n@Test func themeSwaps() {}\n"})
+        self.assertEqual(baseline(work, "tests", "--list").stdout.splitlines()[-1],
+                         "would run alone, LineupTests/ThemeTests.swift: xcodebuild test -scheme Lineup"
+                         " -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:LineupTests")
 
     def test_a_change_to_the_xcode_project_runs_everything(self):
         work = self.project({**IPHONE, "Lineup.xcodeproj/project.pbxproj": "{}\n"}, IPHONE_PICKER)
@@ -254,4 +298,4 @@ class Settings(Picker):
     def test_setup_writes_the_picker_as_the_gate_test_entry(self):
         work = self.project(PYTHON, PYTHON_PICKER, test_command="python3 -m unittest discover -s tests -t .")
         baseline(work, "apply")
-        self.assertIn('  test: "baseline tests"\n', (work / ".no-mistakes.yaml").read_text())
+        self.assertIn('  - name: tests\n    after: test\n    command: "baseline tests"\n', (work / ".no-mistakes.yaml").read_text())

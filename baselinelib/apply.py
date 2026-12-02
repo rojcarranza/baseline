@@ -78,7 +78,7 @@ def _gate(p, notes):
         lines += ["allow_repo_commands: false", "commands:"]
         lines.append("  lint: " + json.dumps(GATE_LINT))
         if test:
-            lines.append("  test: " + json.dumps(test))
+            lines = _add_test_gate(lines, test, notes)
         return {".no-mistakes.yaml": "\n".join(lines) + "\n"}
     lines = text.splitlines()
     if not p.has_top_key(text, "commands"):
@@ -87,16 +87,30 @@ def _gate(p, notes):
         notes.append("commands is written inline; write it as a block with one key per line, then run apply again")
     else:
         lines = _extend_lint(p, lines, notes)
-    if test and not p.gate_commands().get("test") and not _commands_flow(lines) \
-            and not any(g.get("after") == "test" for g in p.gates()):
-        start = next(i for i, l in enumerate(lines) if l.startswith("commands:"))
-        lines.insert(start + 1, _commands_indent(lines, start) + "test: " + json.dumps(test))
+    if test and not p.gate_commands().get("test") and not any(g.get("after") == "test" for g in p.gates()):
+        lines = _add_test_gate(lines, test, notes)
     if p.has_pr_agent_gate():
         lines = _drop_pr_agent(lines, notes)
     if not checks.has_workflows(p) and not any(l.strip() == "no_ci: true" for l in lines):
         lines.append("no_ci: true")
     new = "\n".join(lines) + "\n"
     return {} if new == text else {".no-mistakes.yaml": new}
+
+
+def _add_test_gate(lines, test, notes):
+    """The tests run as a gates entry after the test step, never as commands.test: crew pushes skip the
+    test step, which is the AI test agent, and commands.test is skipped with it."""
+    start = next((i for i, l in enumerate(lines) if l.startswith("gates:")), None)
+    if start is None:
+        return lines + ["gates:", "  - name: tests", "    after: test", "    command: " + json.dumps(test)]
+    if lines[start].split("#")[0].strip() != "gates:":
+        notes.append("gates is written inline; write it as a block list, then run apply again")
+        return lines
+    end = next((i for i in range(start + 1, len(lines)) if lines[i][:1] not in (" ", "\t", "", "#", "-")), len(lines))
+    first = next((l for l in lines[start + 1:end] if l.lstrip().startswith("- ")), "  - ")
+    dash = first[:len(first) - len(first.lstrip())]
+    entry = [dash + "- name: tests", dash + "  after: test", dash + "  command: " + json.dumps(test)]
+    return lines[:start + 1] + entry + lines[start + 1:]
 
 
 def _commands_flow(lines):

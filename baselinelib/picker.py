@@ -129,8 +129,8 @@ def select(project, settings, changed):
     return None, edited, picked, len(tests)
 
 
-def _swift_classes(text, rel):
-    """Test classes and suites declared at the top level of a Swift file; the file name when none is found."""
+def _swift_classes(text):
+    """Test classes and suites declared at the top level of a Swift file; empty when it declares none."""
     found, previous = [], ""
     for line in text.splitlines():
         match = re.match(r"(?:(?:@\w+(?:\([^)]*\))?|public|internal|final|open)\s+)*(?:class|struct)\s+(\w+)([^{]*)", line)
@@ -139,7 +139,7 @@ def _swift_classes(text, rel):
             found.append(match.group(1))
         if line.strip():
             previous = line.strip()
-    return found or [PurePosixPath(rel).name.split(".")[0]]
+    return found
 
 
 def _target(rel):
@@ -157,8 +157,10 @@ def fill(root, template, files):
                 text = (root / rel).read_text(errors="replace")
             except OSError:
                 text = ""
-            args += ["-only-testing:%s/%s" % (_target(rel), c) for c in _swift_classes(text, rel)]
-        return args
+            # A file with no test type, such as one of top-level @Test functions, runs its whole target.
+            classes = _swift_classes(text)
+            args += ["-only-testing:%s/%s" % (_target(rel), c) for c in classes] or ["-only-testing:" + _target(rel)]
+        return list(dict.fromkeys(args))
 
     values = {
         "{files}": lambda: list(files),
@@ -205,27 +207,46 @@ def plan(project, settings, base):
 def execute(root, runs, budget, out):
     """Run in order; stop at the first failure or at the budget. Nothing is retried."""
     start = time.monotonic()
-    for label, command in runs:
-        out("run %s: %s" % (label, command))
-        left = budget - (time.monotonic() - start)
-        if left <= 0:
-            out("fail: the %g-second budget ran out before %s" % (budget, label))
-            return 1
-        sys.stdout.flush()
-        # Its own session, so a stop at the budget ends the runner's children too.
-        process = subprocess.Popen(["/bin/sh", "-c", command], cwd=str(root), stdin=subprocess.DEVNULL, start_new_session=True)
-        try:
-            code = process.wait(timeout=left)
-        except subprocess.TimeoutExpired:
-            os.killpg(process.pid, signal.SIGKILL)
-            process.wait()
-            out("fail: stopped %s at the %g-second budget" % (label, budget))
-            return 1
-        if code != 0:
-            out("fail: %s exited %d; later runs are skipped and nothing is retried" % (label, code))
-            return 1
+    # A cancelled gate run stops this program with SIGTERM or SIGHUP; exiting through Python runs the
+    # finally below, so the runner does not outlive the working copy the gate then removes.
+    handlers = {s: signal.signal(s, _exit_on) for s in (signal.SIGTERM, signal.SIGHUP)}
+    try:
+        for label, command in runs:
+            out("run %s: %s" % (label, command))
+            left = budget - (time.monotonic() - start)
+            if left <= 0:
+                out("fail: the %g-second budget ran out before %s" % (budget, label))
+                return 1
+            sys.stdout.flush()
+            # Its own session, so one kill ends the runner's children too, and Ctrl-C reaches only this program.
+            process = subprocess.Popen(["/bin/sh", "-c", command], cwd=str(root), stdin=subprocess.DEVNULL, start_new_session=True)
+            try:
+                code = process.wait(timeout=left)
+            except subprocess.TimeoutExpired:
+                out("fail: stopped %s at the %g-second budget" % (label, budget))
+                return 1
+            finally:
+                _kill_group(process)
+            if code != 0:
+                out("fail: %s exited %d; later runs are skipped and nothing is retried" % (label, code))
+                return 1
+    finally:
+        for number, handler in handlers.items():
+            signal.signal(number, handler)
     out("tests: %s passed in %.0f of %g seconds" % (_count(len(runs), "run"), time.monotonic() - start, budget))
     return 0
+
+
+def _exit_on(number, frame):
+    raise SystemExit(128 + number)
+
+
+def _kill_group(process):
+    try:
+        os.killpg(process.pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):
+        pass
+    process.wait()
 
 
 def _count(number, noun):

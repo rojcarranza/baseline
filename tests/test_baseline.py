@@ -209,8 +209,8 @@ class Apply(Sandbox):
         test = "grep -E '\\.go$' main.go && echo \"ok\""
         (work / ".baseline" / "profile.json").write_text(json.dumps({"test_command": test}))
         baseline(work, "apply")
-        line = [l for l in (work / ".no-mistakes.yaml").read_text().splitlines() if l.startswith("  test:")][0]
-        self.assertEqual(json.loads(line[len("  test: "):]), test)
+        line = [l for l in (work / ".no-mistakes.yaml").read_text().splitlines() if l.startswith("    command:")][0]
+        self.assertEqual(json.loads(line[len("    command: "):]), test)
 
     def test_extending_an_existing_lint_command_with_a_backslash_keeps_it_intact(self):
         work = make(self.tmp, "docs")
@@ -244,7 +244,9 @@ class Apply(Sandbox):
         self.assertEqual(self.check_line(work, "tests-lint"), "PASS     11 tests-lint       the gate runs test and lint")
         gate = (work / ".no-mistakes.yaml").read_text()
         self.assertIn('  lint: "baseline lint ."', gate)
-        self.assertIn('  test: "swift test"', gate)
+        # Crew pushes skip the gate's test step, and commands.test with it, so the tests run as a gates entry.
+        self.assertIn('gates:\n  - name: tests\n    after: test\n    command: "swift test"\n  - name: docs-check\n', gate)
+        self.assertNotIn("  test:", gate)
         self.assertEqual(baseline(work, "apply").stdout.splitlines()[0], "nothing to do: every piece apply writes is already in place")
 
     def test_the_old_size_and_scan_steps_become_baseline_lint(self):
@@ -272,7 +274,7 @@ class Apply(Sandbox):
         self.assertEqual(self.check_line(work, "tests-lint"), "PASS     11 tests-lint       the gate runs test and lint")
         gate = (work / ".no-mistakes.yaml").read_text()
         self.assertIn('lint: "baseline lint ."', gate)
-        self.assertIn('test: "swift test"', gate)
+        self.assertTrue(gate.endswith('gates:\n  - name: tests\n    after: test\n    command: "swift test"\n'), gate)
         self.assertEqual(run(work, "git", "show", "--stat", "--format=", "HEAD").stdout.count(".baseline/profile.json"), 1)
 
     def test_existing_gate_keeps_everything_but_the_pr_agent_entry_and_extends_the_lint_line(self):
@@ -341,7 +343,7 @@ class Apply(Sandbox):
         run(work, "git", "add", "-A")
         run(work, "git", "commit", "-qm", "chore: gate")
 
-    def test_commands_keys_at_four_spaces_keep_their_indent_for_lint_and_test(self):
+    def test_commands_keys_at_four_spaces_keep_their_indent_for_lint(self):
         work = make(self.tmp, "swift")
         (work / ".baseline").mkdir()
         (work / ".baseline" / "profile.json").write_text(json.dumps({"test_command": "swift test"}))
@@ -349,8 +351,9 @@ class Apply(Sandbox):
                                "gates:\n  - name: docs-check\n    after: lint\n    command: x\n")
         baseline(work, "apply")
         self.assertEqual((work / ".no-mistakes.yaml").read_text(), (
-            "no_ci: true\ncommands:\n    test: \"swift test\"\n    lint: \"make lint && baseline lint .\"\n"
-            "gates:\n  - name: docs-check\n    after: lint\n    command: x\n"))
+            "no_ci: true\ncommands:\n    lint: \"make lint && baseline lint .\"\n"
+            "gates:\n  - name: tests\n    after: test\n    command: \"swift test\"\n"
+            "  - name: docs-check\n    after: lint\n    command: x\n"))
 
     def test_a_missing_lint_line_is_added_at_the_indent_of_the_other_commands(self):
         work = make(self.tmp, "docs")
@@ -378,6 +381,17 @@ class Apply(Sandbox):
         self.commit_gate(work, gate)
         result = baseline(work, "apply")
         self.assertIn("needs you: commands is written inline; write it as a block", result.stdout)
+        self.assertEqual((work / ".no-mistakes.yaml").read_text(), gate.replace(
+            "gates:\n", 'gates:\n  - name: tests\n    after: test\n    command: "swift test"\n'))
+
+    def test_a_flow_style_gates_list_gets_no_tests_entry_and_is_left_for_the_owner(self):
+        work = make(self.tmp, "swift")
+        (work / ".baseline").mkdir()
+        (work / ".baseline" / "profile.json").write_text(json.dumps({"test_command": "swift test"}))
+        gate = "no_ci: true\ncommands:\n  lint: \"make lint && baseline lint .\"\ngates: []\n"
+        self.commit_gate(work, gate)
+        result = baseline(work, "apply")
+        self.assertIn("needs you: gates is written inline; write it as a block list, then run apply again", result.stdout)
         self.assertEqual((work / ".no-mistakes.yaml").read_text(), gate)
 
     def test_a_flow_style_gates_list_with_pr_agent_is_left_for_the_owner(self):

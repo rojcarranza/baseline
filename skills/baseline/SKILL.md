@@ -82,7 +82,7 @@ Read before you change anything.
    A file generator gets a step that runs it and fails when its output differs from the committed files.
    Where the code has layers, a step checks their imports: depguard in golangci-lint for Go, package targets for Swift.
 3. **Gate.** Read .no-mistakes.yaml if it exists. Note its commands, its gates entries (test suites stay; a PR-Agent review entry goes, because the gate runs no AI step) and whether the project has CI workflows.
-4. **Quick check, test picker and nightly suite.** Read the scripts folder, the build files and any scheduler or workflow for three commands: the one quick check a crewmate runs before pushing (lint on changed files and a build, in seconds), the one that runs only the tests a change reaches, and the one that runs the full suite nightly on the main branch. The baseline's own picker is `baseline tests`: when the project has tests and no picker of its own, use it, write its `picker` block (see "The profile") and make the gate's test entry `baseline tests`. Where a project has no nightly suite, write `none: <reason>`, never an invented command; `none: <reason>` for the picker is only for a project whose whole suite takes seconds. The quick check has no `none`: stop and tell the owner.
+4. **Quick check, test picker and nightly suite.** Read the scripts folder, the build files and any scheduler or workflow for three commands: the one quick check a crewmate runs before pushing (lint on changed files and a build, in seconds), the one that runs only the tests a change reaches, and the one that runs the full suite nightly on the main branch. The baseline's own picker is `baseline tests`: when the project has tests and no picker of its own, use it, write its `picker` block (see "The profile") and make the gate's test entry `baseline tests`. The tests run as a `gates` entry with `after: test`, never as `commands.test`: crew pushes skip the gate's test step, and `commands.test` with it. An existing `commands.test` moves into such an entry. Where a project has no nightly suite, write `none: <reason>`, never an invented command; `none: <reason>` for the picker is only for a project whose whole suite takes seconds. The quick check has no `none`: stop and tell the owner.
 5. **Unit and nightly tests.**
    Read the test setup for three facts: the command that runs only unit tests, the time limit it sets for a test, and the label that marks tests needing a network, a simulator or a real service so they run nightly.
    A unit test stays in memory; a test that starts programs is an integration test.
@@ -118,7 +118,7 @@ Checklist before any change:
 
 Then:
 
-1. Run the apply command. It writes the fixed pieces on a new branch, including the test command from the profile, the baseline lint command as the gate's lint, and the list of today's lint findings. It never pushes.
+1. Run the apply command. It writes the fixed pieces on a new branch, including the baseline lint command as the gate's lint, the list of today's lint findings, and the tests as a `gates` entry after the test step. It never pushes.
 2. Read what it printed. Every line that starts with "needs you" is a stop point: tell the owner.
 3. Run the check command again. Remaining gaps are yours to explain, not to hide.
 4. Run the apply command a second time. It must report that there is nothing to do. If it changes anything, stop and tell the owner.
