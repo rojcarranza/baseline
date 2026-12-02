@@ -67,6 +67,10 @@ def _agent_settings(p, notes):
 def _gate(p, notes):
     text = p.read(".no-mistakes.yaml")
     test = p.profile().get("test_command")
+    picker = p.profile().get("test_picker")
+    # With the picker, the gate's test entry runs only what the change reaches; the nightly suite runs the rest.
+    if test and isinstance(picker, str) and picker.startswith("baseline tests"):
+        test = picker
     if text is None:
         lines = ["# Gate settings, read from the default branch. Project commands stay off."]
         if not checks.has_workflows(p):

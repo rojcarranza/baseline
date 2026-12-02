@@ -1,0 +1,257 @@
+"""Tests for baseline tests, the test picker.
+
+Intent: the accepted plan's part 10 - a gate test entry that runs only edited tests and tests reading a
+changed file within a per-project time budget, everything on an empty, unreadable or shared-setup change,
+and by target and class for iPhone projects - and part 18's runs of edited test files three times and alone once.
+"""
+import json
+import time
+
+from tests import test_baseline as base
+from tests.fixtures import baseline, run
+
+PYTHON_PICKER = {
+    "test_files": ["tests/test_*.py"],
+    "run": "python3 -m unittest {modules}",
+    "run_all": "python3 -m unittest discover -s tests -t .",
+    "budget_seconds": 60,
+}
+PYTHON = {
+    "app/__init__.py": "",
+    "app/calc.py": "def add(a, b):\n    return a + b\n",
+    "app/words.py": "def greet():\n    return 'hi'\n",
+    "tests/__init__.py": "",
+    "tests/helpers.py": "ONE = 1\n",
+    "tests/test_calc.py": ("import unittest\nfrom app import calc\n\n\nclass Calc(unittest.TestCase):\n"
+                           "    def test_add(self):\n        self.assertEqual(calc.add(1, 2), 3)\n"),
+    "tests/test_words.py": ("import unittest\nfrom app import words\n\n\nclass Words(unittest.TestCase):\n"
+                            "    def test_greet(self):\n        self.assertEqual(words.greet(), 'hi')\n"),
+    "tests/test_readme.py": ("import unittest\nfrom pathlib import Path\n\n\nclass Readme(unittest.TestCase):\n"
+                             "    def test_title(self):\n        self.assertIn('App', Path('README.md').read_text())\n"),
+    "README.md": "# App\n",
+}
+# An iPhone app laid out as Xcode makes it: the app, a unit test target and a UI test target.
+IPHONE = {
+    "Lineup/LineupApp.swift": "import SwiftUI\n@main struct LineupApp: App {}\n",
+    "Lineup/SongStore.swift": "final class SongStore {}\n",
+    "Lineup/Theme.swift": "enum Theme {}\n",
+    "LineupTests/SongStoreTests.swift": ("import XCTest\n@testable import Lineup\n\n"
+                                         "final class SongStoreTests: XCTestCase {\n    func testEmpty() { _ = SongStore() }\n}\n"),
+    "LineupTests/OrderTests.swift": ("import Testing\n@testable import Lineup\n\n@Suite struct OrderingSuite {\n"
+                                     "    @Test func keepsOrder() { _ = SongStore() }\n}\n"),
+    "LineupUITests/LaunchTests.swift": "import XCTest\n\nfinal class LaunchTests: XCTestCase {\n    func testLaunch() {}\n}\n",
+}
+IPHONE_PICKER = {
+    "test_files": ["*Tests/*Tests.swift"],
+    "run": "xcodebuild test -scheme Lineup -destination 'platform=iOS Simulator,name=iPhone 16' {only}",
+    "run_all": "xcodebuild test -scheme Lineup -destination 'platform=iOS Simulator,name=iPhone 16'",
+    "budget_seconds": 900,
+}
+
+
+class Picker(base.Sandbox):
+    def project(self, files, picker, **profile):
+        """A git project whose main branch holds `files`, checked out on a new feature branch."""
+        work = self.tmp / "app"
+        work.mkdir()
+        files = dict(files)
+        files[".baseline/profile.json"] = json.dumps({"test_picker": "baseline tests", "picker": picker, **profile})
+        for rel, text in files.items():
+            (work / rel).parent.mkdir(parents=True, exist_ok=True)
+            (work / rel).write_text(text)
+        run(work, "git", "init", "-q", "-b", "main")
+        run(work, "git", "add", "-A")
+        run(work, "git", "commit", "-qm", "chore: initial")
+        run(work, "git", "checkout", "-qb", "feat/change")
+        return work
+
+    def change(self, work, files):
+        for rel, text in files.items():
+            (work / rel).write_text(text)
+        run(work, "git", "add", "-A")
+        run(work, "git", "commit", "-qm", "feat: change")
+
+
+class PicksWhatTheChangeReaches(Picker):
+    def test_a_code_change_runs_only_the_tests_that_name_the_changed_file(self):
+        work = self.project(PYTHON, PYTHON_PICKER)
+        self.change(work, {"app/calc.py": "def add(a, b):\n    return b + a\n"})
+        result = baseline(work, "tests", "--list")
+        self.assertEqual(result.stdout, (
+            "tests: change against main: 1 file\n"
+            "tests: picked 1 of 3 test files\n"
+            "  tests/test_calc.py: reads app/calc.py\n"
+            "would run once: python3 -m unittest tests.test_calc\n"))
+        self.assertEqual(result.returncode, 0)
+
+    def test_the_picked_run_really_runs_and_its_result_is_the_exit_code(self):
+        work = self.project(PYTHON, PYTHON_PICKER)
+        self.change(work, {"app/calc.py": "def add(a, b):\n    return a - b\n"})
+        result = baseline(work, "tests")
+        self.assertIn("run once: python3 -m unittest tests.test_calc\n", result.stdout)
+        self.assertIn("fail: once exited 1; later runs are skipped and nothing is retried\n", result.stdout)
+        self.assertIn("FAILED (failures=1)", result.stderr)
+        self.assertNotIn("test_greet", result.stderr)
+        self.assertEqual(result.returncode, 1)
+
+    def test_a_file_named_by_its_path_is_read_even_without_an_import(self):
+        work = self.project(PYTHON, PYTHON_PICKER)
+        self.change(work, {"README.md": "# App\nMore.\n"})
+        self.assertEqual(baseline(work, "tests", "--list").stdout.splitlines()[1:], [
+            "tests: picked 1 of 3 test files",
+            "  tests/test_readme.py: reads README.md",
+            "would run once: python3 -m unittest tests.test_readme"])
+
+    def test_a_change_no_test_reads_runs_nothing(self):
+        work = self.project({**PYTHON, "docs/notes.txt": "a\n"}, PYTHON_PICKER)
+        self.change(work, {"docs/notes.txt": "b\n"})
+        result = baseline(work, "tests")
+        self.assertEqual(result.stdout, "tests: change against main: 1 file\ntests: no test reads this change; nothing to run\n")
+        self.assertEqual(result.returncode, 0)
+
+    def test_go_tests_reach_their_own_package_and_its_importers(self):
+        files = {
+            "go.mod": "module example.invalid/app\n\ngo 1.22\n",
+            "internal/store/count.go": "package store\n\nfunc Count() int { return 1 }\n",
+            "internal/store/store_test.go": "package store\n\nimport \"testing\"\n\nfunc TestCount(t *testing.T) {}\n",
+            "cmd/app/main_test.go": "package main\n\nimport (\n\t\"testing\"\n\t\"example.invalid/app/internal/store\"\n)\n\nfunc TestMain(t *testing.T) { store.Count() }\n",
+            "internal/other/other_test.go": "package other\n\nimport \"testing\"\n\nfunc TestOther(t *testing.T) {}\n",
+        }
+        picker = {"test_files": ["*_test.go"], "run": "go test {dirs}", "run_all": "go test ./...", "budget_seconds": 300}
+        work = self.project(files, picker)
+        self.change(work, {"internal/store/count.go": "package store\n\nfunc Count() int { return 2 }\n"})
+        self.assertEqual(baseline(work, "tests", "--list").stdout.splitlines()[1:], [
+            "tests: picked 2 of 3 test files",
+            "  cmd/app/main_test.go: reads internal/store/count.go",
+            "  internal/store/store_test.go: reads internal/store/count.go",
+            "would run once: go test ./cmd/app ./internal/store"])
+
+
+class RunsEverything(Picker):
+    def test_an_empty_change_runs_the_full_suite(self):
+        work = self.project(PYTHON, PYTHON_PICKER)
+        result = baseline(work, "tests")
+        self.assertEqual(result.stdout.splitlines()[:3], [
+            "tests: change against main: 0 files",
+            "tests: runs everything: the change is empty",
+            "run the full suite: python3 -m unittest discover -s tests -t ."])
+        self.assertIn("Ran 3 tests", result.stderr)
+        self.assertEqual(result.returncode, 0)
+
+    def test_a_base_that_does_not_resolve_runs_the_full_suite(self):
+        work = self.project(PYTHON, PYTHON_PICKER)
+        self.assertEqual(baseline(work, "tests", "--list", "--base=origin/nowhere").stdout, (
+            "tests: runs everything: the change could not be read: no base branch resolves (tried origin/nowhere)\n"
+            "would run the full suite: python3 -m unittest discover -s tests -t .\n"))
+
+    def test_a_shared_test_helper_runs_the_full_suite_then_the_edited_rounds(self):
+        work = self.project(PYTHON, PYTHON_PICKER)
+        self.change(work, {"tests/helpers.py": "ONE = 1.0\n", "tests/test_words.py": PYTHON["tests/test_words.py"] + "\n"})
+        self.assertEqual(baseline(work, "tests", "--list").stdout, (
+            "tests: change against main: 2 files\n"
+            "tests: runs everything: tests/helpers.py is shared setup\n"
+            "would run the full suite: python3 -m unittest discover -s tests -t .\n"
+            "would run round 2 of 3, edited tests: python3 -m unittest tests.test_words\n"
+            "would run round 3 of 3, edited tests: python3 -m unittest tests.test_words\n"
+            "would run alone, tests/test_words.py: python3 -m unittest tests.test_words\n"))
+
+    def test_a_shared_setup_pattern_from_the_profile_runs_the_full_suite(self):
+        work = self.project({**PYTHON, "app/settings.toml": "a = 1\n"}, {**PYTHON_PICKER, "shared": ["app/*.toml"]})
+        self.change(work, {"app/settings.toml": "a = 2\n"})
+        self.assertEqual(baseline(work, "tests", "--list").stdout.splitlines()[1],
+                         "tests: runs everything: app/settings.toml is shared setup")
+
+
+class EditedTestRounds(Picker):
+    def test_edited_tests_run_three_times_then_each_alone_once(self):
+        work = self.project(PYTHON, PYTHON_PICKER)
+        self.change(work, {"tests/test_calc.py": PYTHON["tests/test_calc.py"] + "\n",
+                           "tests/test_words.py": PYTHON["tests/test_words.py"] + "\n",
+                           "app/words.py": "def greet():\n    return 'hi'  # same\n"})
+        result = baseline(work, "tests")
+        runs = [l for l in result.stdout.splitlines() if l.startswith("run ")]
+        self.assertEqual(runs, [
+            "run round 1 of 3, edited and reading tests: python3 -m unittest tests.test_calc tests.test_words",
+            "run round 2 of 3, edited tests: python3 -m unittest tests.test_calc tests.test_words",
+            "run round 3 of 3, edited tests: python3 -m unittest tests.test_calc tests.test_words",
+            "run alone, tests/test_calc.py: python3 -m unittest tests.test_calc",
+            "run alone, tests/test_words.py: python3 -m unittest tests.test_words"])
+        self.assertIn("tests: 5 runs passed in ", result.stdout)
+        self.assertEqual(result.returncode, 0)
+
+    def test_a_failed_round_stops_the_rest_with_no_retry(self):
+        work = self.project(PYTHON, PYTHON_PICKER)
+        # Passes on its first run and fails on every later one, as a test that leaks state into the next run does.
+        flaky = ("import unittest\nfrom pathlib import Path\n\n\nclass Leaky(unittest.TestCase):\n"
+                 "    def test_first_run_only(self):\n        marker = Path('runs.txt')\n"
+                 "        marker.write_text(marker.read_text() + 'x' if marker.exists() else 'x')\n"
+                 "        self.assertEqual(marker.read_text(), 'x')\n")
+        self.change(work, {"tests/test_leaky.py": flaky})
+        result = baseline(work, "tests")
+        self.assertIn("fail: round 2 of 3, edited tests exited 1; later runs are skipped and nothing is retried\n", result.stdout)
+        self.assertNotIn("run round 3", result.stdout)
+        self.assertEqual((work / "runs.txt").read_text(), "xx")
+        self.assertEqual(result.returncode, 1)
+
+
+class Budget(Picker):
+    def test_the_run_stops_at_the_project_budget(self):
+        slow = ("import time\nimport unittest\nfrom app import calc\n\n\nclass Slow(unittest.TestCase):\n"
+                "    def test_slow(self):\n        time.sleep(30)\n")
+        work = self.project({**PYTHON, "tests/test_slow.py": slow}, {**PYTHON_PICKER, "budget_seconds": 2})
+        self.change(work, {"app/calc.py": "def add(a, b):\n    return b + a\n"})
+        started = time.monotonic()
+        result = baseline(work, "tests")
+        self.assertLess(time.monotonic() - started, 15)
+        self.assertEqual(result.stdout.splitlines()[-1], "fail: stopped once at the 2-second budget")
+        self.assertEqual(result.returncode, 1)
+
+
+class IPhone(Picker):
+    def test_iphone_tests_are_picked_by_target_and_class(self):
+        work = self.project(IPHONE, IPHONE_PICKER)
+        self.change(work, {"Lineup/SongStore.swift": "final class SongStore { var count = 0 }\n"})
+        self.assertEqual(baseline(work, "tests", "--list").stdout, (
+            "tests: change against main: 1 file\n"
+            "tests: picked 2 of 3 test files\n"
+            "  LineupTests/OrderTests.swift: reads Lineup/SongStore.swift\n"
+            "  LineupTests/SongStoreTests.swift: reads Lineup/SongStore.swift\n"
+            "would run once: xcodebuild test -scheme Lineup -destination 'platform=iOS Simulator,name=iPhone 16'"
+            " -only-testing:LineupTests/OrderingSuite -only-testing:LineupTests/SongStoreTests\n"))
+
+    def test_an_edited_ui_test_runs_alone_by_its_own_target(self):
+        work = self.project(IPHONE, IPHONE_PICKER)
+        self.change(work, {"LineupUITests/LaunchTests.swift": IPHONE["LineupUITests/LaunchTests.swift"] + "\n"})
+        self.assertEqual(baseline(work, "tests", "--list").stdout.splitlines()[-1],
+                         "would run alone, LineupUITests/LaunchTests.swift: xcodebuild test -scheme Lineup"
+                         " -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:LineupUITests/LaunchTests")
+
+    def test_a_change_to_the_xcode_project_runs_everything(self):
+        work = self.project({**IPHONE, "Lineup.xcodeproj/project.pbxproj": "{}\n"}, IPHONE_PICKER)
+        self.change(work, {"Lineup.xcodeproj/project.pbxproj": "{ }\n"})
+        self.assertEqual(baseline(work, "tests", "--list").stdout.splitlines()[1],
+                         "tests: runs everything: Lineup.xcodeproj/project.pbxproj is shared setup")
+
+
+class Settings(Picker):
+    def test_without_a_picker_block_the_command_is_a_usage_error(self):
+        work = self.project(PYTHON, PYTHON_PICKER)
+        (work / ".baseline" / "profile.json").write_text(json.dumps({"test_picker": "baseline tests"}))
+        result = baseline(work, "tests")
+        self.assertEqual(result.stdout, "error: the profile has no picker block: add picker to .baseline/profile.json\n"
+                                        "next: run baseline --help\n")
+        self.assertEqual(result.returncode, 2)
+
+    def test_the_check_names_a_broken_picker_block_and_passes_a_whole_one(self):
+        work = self.project(PYTHON, {**PYTHON_PICKER, "run": "python3 -m unittest", "budget_seconds": 0},
+                            test_command="python3 -m unittest")
+        self.assertEqual(base.Apply.check_line(work, "test-picker"),
+                         "GAP      13 test-picker      picker.run must name the tests with one of {files}, {dirs}, {modules}, {only}")
+        (work / ".baseline" / "profile.json").write_text(json.dumps(
+            {"test_command": "python3 -m unittest", "test_picker": "baseline tests", "picker": PYTHON_PICKER}))
+        self.assertEqual(base.Apply.check_line(work, "test-picker"), "PASS     13 test-picker      test picker: baseline tests")
+
+    def test_setup_writes_the_picker_as_the_gate_test_entry(self):
+        work = self.project(PYTHON, PYTHON_PICKER, test_command="python3 -m unittest discover -s tests -t .")
+        baseline(work, "apply")
+        self.assertIn('  test: "baseline tests"\n', (work / ".no-mistakes.yaml").read_text())

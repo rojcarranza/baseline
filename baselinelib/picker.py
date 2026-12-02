@@ -1,0 +1,247 @@
+"""The test picker: run only the tests a change reaches, inside the project's time budget.
+
+A test reaches a changed file when its text names that file: its path, its file name, or its
+name without the extension as a whole word. Go tests also reach every file of their own package.
+Imports are never followed further; the nightly full suite catches what this misses.
+"""
+import fnmatch
+import os
+import re
+import shlex
+import signal
+import subprocess
+import sys
+import time
+from pathlib import PurePosixPath
+
+from .project import UsageError, git
+
+BASES = ("origin/HEAD", "origin/main", "origin/master", "main", "master")
+# A change to any of these can move every test, so it runs the full suite.
+SHARED = (
+    "package.json", "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "bun.lockb", "tsconfig*.json",
+    "vitest.config.*", "vite.config.*", "jest.config.*", "playwright.config.*", "go.mod", "go.sum",
+    "Package.swift", "Package.resolved", "*.xcodeproj/*", "*.xcworkspace/*", "*.xctestplan",
+    "pyproject.toml", "setup.cfg", "setup.py", "requirements*.txt", "conftest.py", "Makefile",
+    "Cargo.toml", "Cargo.lock", ".baseline/profile.json", ".no-mistakes.yaml",
+)
+# A file in one of these folders that is not itself a test is a helper or fixture other tests share.
+TEST_FOLDERS = {"tests", "test", "__tests__", "spec", "specs", "testdata", "fixtures", "__fixtures__", "__mocks__", "e2e"}
+PLACEHOLDERS = ("{files}", "{dirs}", "{modules}", "{only}")
+EDITED_ROUNDS = 3
+
+
+def problems(profile):
+    """What is wrong with the profile's picker block, as sentences; empty when it can run."""
+    block = profile.get("picker")
+    if not isinstance(block, dict):
+        return ["the profile has no picker block: add picker to .baseline/profile.json"]
+    found = []
+    for key in ("test_files", "shared"):
+        value = block.get(key, [] if key == "shared" else None)
+        if not isinstance(value, list) or not all(isinstance(v, str) and v for v in value) or (key == "test_files" and not value):
+            found.append("picker.%s must be a list of file patterns" % key)
+    for key in ("run", "run_all"):
+        if not isinstance(block.get(key), str) or not block[key].strip():
+            found.append("picker.%s must be a command" % key)
+    if isinstance(block.get("run"), str) and not any(p in block["run"] for p in PLACEHOLDERS):
+        found.append("picker.run must name the tests with one of %s" % ", ".join(PLACEHOLDERS))
+    budget = block.get("budget_seconds")
+    if isinstance(budget, bool) or not isinstance(budget, (int, float)) or budget <= 0:
+        found.append("picker.budget_seconds must be a number of seconds above 0")
+    return found
+
+
+def _matches(rel, patterns):
+    """fnmatch's * also crosses /; a pattern with no / matches the file name in any folder."""
+    name = PurePosixPath(rel).name
+    return any(fnmatch.fnmatchcase(rel if "/" in p else name, p) for p in patterns)
+
+
+def read_change(root, base):
+    """Return (base used, changed paths) or (None, reason) when the change cannot be read."""
+    tried = [base] if base else list(BASES)
+    ref = next((r for r in tried if git(root, "rev-parse", "--verify", "--quiet", r + "^{commit}", check=False).returncode == 0), None)
+    if ref is None:
+        return None, "no base branch resolves (tried %s)" % ", ".join(tried)
+    fork = git(root, "merge-base", "HEAD", ref, check=False)
+    if fork.returncode != 0:
+        return None, "this branch shares no history with %s" % ref
+    lists = (
+        ("diff", "--name-only", "--no-renames", "-z", fork.stdout.strip(), "HEAD"),
+        ("diff", "--name-only", "--no-renames", "-z", "HEAD"),
+        ("ls-files", "--others", "--exclude-standard", "-z"),
+    )
+    paths = set()
+    for args in lists:
+        result = git(root, *args, check=False)
+        if result.returncode != 0:
+            return None, "git %s failed: %s" % (args[0], result.stderr.strip())
+        paths.update(n for n in result.stdout.split("\0") if n)
+    return ref, sorted(paths)
+
+
+def _names(rel):
+    """How a test can name a changed file: (substrings, whole words)."""
+    path = PurePosixPath(rel)
+    words = {path.name.split(".")[0]} - {""}
+    if path.name.split(".")[0] in ("index", "__init__", "mod") and path.parent.name:
+        words.add(path.parent.name)
+    return (rel, path.name), words
+
+
+def _reads(test, text, changed):
+    """The first changed file this test names, or None."""
+    for rel in changed:
+        if rel.endswith(".go") and test.endswith("_test.go"):
+            folder = str(PurePosixPath(rel).parent)
+            if str(PurePosixPath(test).parent) == folder or (folder != "." and folder in text):
+                return rel
+        subs, words = _names(rel)
+        if any(s in text for s in subs) or any(re.search(r"(?<![\w$])%s(?![\w$])" % re.escape(w), text) for w in words):
+            return rel
+    return None
+
+
+def select(project, settings, changed):
+    """Return (shared file or None, edited tests, [(test, reason)] picked, count of all tests)."""
+    globs = settings["test_files"]
+    tests = [f for f in project.files() if _matches(f, globs)]
+    for rel in changed:
+        folders = PurePosixPath(rel).parts[:-1]
+        in_test_folder = any(p in TEST_FOLDERS or p.endswith("Tests") for p in folders)
+        if _matches(rel, SHARED + tuple(settings.get("shared", []))) or (in_test_folder and not _matches(rel, globs)):
+            return rel, [t for t in tests if t in changed], [], len(tests)
+    edited = [t for t in tests if t in changed]
+    picked = [(t, "edited") for t in edited]
+    others = [rel for rel in changed if rel not in edited]
+    for test in tests:
+        if test in edited:
+            continue
+        try:
+            text = (project.root / test).read_text(errors="replace")
+        except OSError:
+            picked.append((test, "could not be read, so it runs"))
+            continue
+        rel = _reads(test, text, others)
+        if rel:
+            picked.append((test, "reads " + rel))
+    return None, edited, picked, len(tests)
+
+
+def _swift_classes(text, rel):
+    """Test classes and suites declared at the top level of a Swift file; the file name when none is found."""
+    found, previous = [], ""
+    for line in text.splitlines():
+        match = re.match(r"(?:(?:@\w+(?:\([^)]*\))?|public|internal|final|open)\s+)*(?:class|struct)\s+(\w+)([^{]*)", line)
+        if match and (("XCTestCase" in match.group(2)) or match.group(1).endswith(("Tests", "Test"))
+                      or previous.startswith("@Suite") or line.startswith("@Suite")):
+            found.append(match.group(1))
+        if line.strip():
+            previous = line.strip()
+    return found or [PurePosixPath(rel).name.split(".")[0]]
+
+
+def _target(rel):
+    """The Xcode test target: the innermost folder named like one (AppTests, AppUITests), else the top folder."""
+    folders = PurePosixPath(rel).parts[:-1]
+    return next((p for p in reversed(folders) if p.endswith("Tests")), folders[0] if folders else "")
+
+
+def fill(root, template, files):
+    """Put the picked tests into a command: paths, Go packages, Python modules or Xcode -only-testing arguments."""
+    def only():
+        args = []
+        for rel in files:
+            try:
+                text = (root / rel).read_text(errors="replace")
+            except OSError:
+                text = ""
+            args += ["-only-testing:%s/%s" % (_target(rel), c) for c in _swift_classes(text, rel)]
+        return args
+
+    values = {
+        "{files}": lambda: list(files),
+        "{dirs}": lambda: sorted({"./" + str(PurePosixPath(f).parent) if "/" in f else "." for f in files}),
+        "{modules}": lambda: [str(PurePosixPath(f).with_suffix("")).replace("/", ".") for f in files],
+        "{only}": only,
+    }
+    for placeholder, value in values.items():
+        if placeholder in template:
+            template = template.replace(placeholder, " ".join(shlex.quote(v) for v in value()))
+    return template
+
+
+def plan(project, settings, base):
+    """Return (lines that say what was chosen and why, [(label, command)] in run order)."""
+    ref, change = read_change(project.root, base)
+    root, lines, runs = project.root, [], []
+    if ref is None:
+        lines.append("tests: runs everything: the change could not be read: %s" % change)
+        return lines, [("the full suite", settings["run_all"])]
+    lines.append("tests: change against %s: %s" % (ref, _count(len(change), "file")))
+    if not change:
+        lines.append("tests: runs everything: the change is empty")
+        return lines, [("the full suite", settings["run_all"])]
+    shared, edited, picked, total = select(project, settings, change)
+    if shared:
+        lines.append("tests: runs everything: %s is shared setup" % shared)
+        runs.append(("the full suite", settings["run_all"]))
+    elif not picked:
+        lines.append("tests: no test reads this change; nothing to run")
+        return lines, []
+    else:
+        lines.append("tests: picked %d of %d test files" % (len(picked), total))
+        lines += ["  %s: %s" % pair for pair in picked]
+        label = "round 1 of %d, edited and reading tests" % EDITED_ROUNDS if edited else "once"
+        runs.append((label, fill(root, settings["run"], [t for t, _ in picked])))
+    for number in range(2, EDITED_ROUNDS + 1) if edited else ():
+        runs.append(("round %d of %d, edited tests" % (number, EDITED_ROUNDS), fill(root, settings["run"], edited)))
+    for test in edited:
+        runs.append(("alone, " + test, fill(root, settings["run"], [test])))
+    return lines, runs
+
+
+def execute(root, runs, budget, out):
+    """Run in order; stop at the first failure or at the budget. Nothing is retried."""
+    start = time.monotonic()
+    for label, command in runs:
+        out("run %s: %s" % (label, command))
+        left = budget - (time.monotonic() - start)
+        if left <= 0:
+            out("fail: the %g-second budget ran out before %s" % (budget, label))
+            return 1
+        sys.stdout.flush()
+        # Its own session, so a stop at the budget ends the runner's children too.
+        process = subprocess.Popen(["/bin/sh", "-c", command], cwd=str(root), stdin=subprocess.DEVNULL, start_new_session=True)
+        try:
+            code = process.wait(timeout=left)
+        except subprocess.TimeoutExpired:
+            os.killpg(process.pid, signal.SIGKILL)
+            process.wait()
+            out("fail: stopped %s at the %g-second budget" % (label, budget))
+            return 1
+        if code != 0:
+            out("fail: %s exited %d; later runs are skipped and nothing is retried" % (label, code))
+            return 1
+    out("tests: %s passed in %.0f of %g seconds" % (_count(len(runs), "run"), time.monotonic() - start, budget))
+    return 0
+
+
+def _count(number, noun):
+    return "%d %s%s" % (number, noun, "" if number == 1 else "s")
+
+
+def run(project, base, listing, out):
+    found = problems(project.profile())
+    if found:
+        raise UsageError("; ".join(found))
+    settings = project.profile()["picker"]
+    lines, runs = plan(project, settings, base)
+    for line in lines:
+        out(line)
+    if listing or not runs:
+        for label, command in runs:
+            out("would run %s: %s" % (label, command))
+        return 0
+    return execute(project.root, runs, settings["budget_seconds"], out)

@@ -82,7 +82,7 @@ Read before you change anything.
    A file generator gets a step that runs it and fails when its output differs from the committed files.
    Where the code has layers, a step checks their imports: depguard in golangci-lint for Go, package targets for Swift.
 3. **Gate.** Read .no-mistakes.yaml if it exists. Note its commands, its gates entries (test suites stay; a PR-Agent review entry goes, because the gate runs no AI step) and whether the project has CI workflows.
-4. **Quick check, test picker and nightly suite.** Read the scripts folder, the build files and any scheduler or workflow for three commands: the one quick check a crewmate runs before pushing (lint on changed files and a build, in seconds), the one that runs only the tests a change reaches, and the one that runs the full suite nightly on the main branch. Where a project has none, write `none: <reason>` for the picker or the nightly suite, never an invented command. The quick check has no `none`: stop and tell the owner.
+4. **Quick check, test picker and nightly suite.** Read the scripts folder, the build files and any scheduler or workflow for three commands: the one quick check a crewmate runs before pushing (lint on changed files and a build, in seconds), the one that runs only the tests a change reaches, and the one that runs the full suite nightly on the main branch. The baseline's own picker is `baseline tests`: when the project has tests and no picker of its own, use it, write its `picker` block (see "The profile") and make the gate's test entry `baseline tests`. Where a project has no nightly suite, write `none: <reason>`, never an invented command; `none: <reason>` for the picker is only for a project whose whole suite takes seconds. The quick check has no `none`: stop and tell the owner.
 5. **Unit and nightly tests.**
    Read the test setup for three facts: the command that runs only unit tests, the time limit it sets for a test, and the label that marks tests needing a network, a simulator or a real service so they run nightly.
    A unit test stays in memory; a test that starts programs is an integration test.
@@ -184,8 +184,14 @@ Write `.baseline/profile.json`. The program reads it. Leave out any key you cann
   "test_command": "swift test",
   "lint_steps": {"swift-format": "xcrun swift-format lint -s -r Sources Tests"},
   "quick_check": "make quick",
-  "test_picker": "scripts/pick-tests",
-  "nightly_suite": "none: no scheduler yet",
+  "test_picker": "baseline tests",
+  "picker": {
+    "test_files": ["*Tests/*Tests.swift"],
+    "run": "xcodebuild test -scheme App -destination 'platform=iOS Simulator,name=iPhone 16' {only}",
+    "run_all": "xcodebuild test -scheme App -destination 'platform=iOS Simulator,name=iPhone 16'",
+    "budget_seconds": 900
+  },
+  "nightly_suite": "make nightly",
   "unit_tests": "make unit",
   "unit_time_limit": 60,
   "nightly_label": "test plan Nightly",
@@ -203,6 +209,7 @@ Write `.baseline/profile.json`. The program reads it. Leave out any key you cann
 - `quick_check`: the one command run before the push. Written exactly, and the rule file names the same words.
 - `test_picker` and `nightly_suite`: the command that runs only the tests a change reaches, and the nightly full suite. `none: <reason>` is allowed for both.
 - `unit_tests`, `unit_time_limit` and `nightly_label`: the command that runs only unit tests, the seconds it allows one test (at most 60; 5 where the runner can limit a single test), and the label that sends a test to the nightly suite. `none: <reason>` is allowed for `unit_tests` and `nightly_label`.
+- `picker`: what `baseline tests` needs. `test_files` are the test file patterns, where `*` also crosses folders. `run` runs the picked tests and names them with `{files}`, `{dirs}` (Go packages), `{modules}` (Python modules) or `{only}` (iPhone targets and classes). `run_all` is the full suite. `budget_seconds` is the most the gate's test entry may take: measure the full suite and leave room. `shared` is optional: patterns of files every test depends on, such as a fixture outside a test folder.
 - `gate_command`: the command that pushes through the gate. Leave it out to use the default.
 - `uses_secrets`: true only when you saw a file that shows it.
 - `rule_files` and `hooks`: what you found, for the owner's reading. The program does not use them.
