@@ -28,9 +28,9 @@ def commit(work, files, message="chore: change"):
     run(work, "git", "commit", "-qm", message)
 
 
-def set_up(test, files, steps=None, sample="go"):
+def set_up(test, files, steps=None, sample="go", parent=None):
     """A sample with files and lint steps, after apply on main, so its list holds today's findings."""
-    work = make(test.tmp, sample)
+    work = make(parent or test.tmp, sample)
     profile = {"test_command": "go test ./...", "lint_steps": steps or {}}
     commit(work, {**files, ".baseline/profile.json": json.dumps(profile)})
     base.baseline(work, "apply")
@@ -211,3 +211,71 @@ class Rules(base.Sandbox):
                       {"package.json": "{\"pnpm\": {\"onlyBuiltDependencies\": [\"esbuild\"]}}\n"}):
             with self.subTest(files=files):
                 self.assertEqual(self.install_line(files), "PASS     18 install-scripts  install scripts run only for listed packages")
+
+
+# A design tool's JavaScript export, as an iPhone app keeps it beside its Swift code: components, their bundle and notes.
+EXPORT = {
+    "docs/design-export/components/Button.jsx": ("import React from 'react';\n\n"
+                                                 "export function Button({ label, onPress }) {\n"
+                                                 "  return <button onClick={onPress}>{label}</button>;\n}\n"),
+    "docs/design-export/README.md": "# Design system\nExported from the design tool. Change the design there, then export again.\n",
+}
+BUNDLE = {"docs/design-export/_ds_bundle.js": "/* @ds-bundle: {\"format\":4} */\n(() => {\n" + "  __ds_ns.Button = Button;\n" * 1100 + "})();\n"}
+
+
+class GeneratedFolders(base.Sandbox):
+    """Intent: the owner chose to exempt a design tool's generated JavaScript rather than lint it, so a folder the
+    profile names in generated_folders is skipped by the size limit, the lint searches and the linter-per-language check."""
+
+    STEPS = (("swift-format", "xcrun swift-format lint -s -r Sources"),)
+
+    def exported(self, named, files, steps=None):
+        """A Swift app set up on main, then the export committed, its folder named as generated or not."""
+        parent = self.tmp / ("named" if named else "unnamed")
+        parent.mkdir()
+        work = set_up(self, {}, steps, "swift", parent)
+        profile = json.loads((work / ".baseline" / "profile.json").read_text())
+        if named:
+            profile["generated_folders"] = ["docs/design-export"]
+        commit(work, {**files, ".baseline/profile.json": json.dumps(profile)})
+        return work
+
+    def test_the_language_check_counts_no_javascript_in_a_generated_folder(self):
+        for named, want in ((False, "GAP      17 lint-steps       no lint step runs a linter for javascript (eslint or biome)"),
+                            (True, "PASS     17 lint-steps       the gate runs baseline lint: 1 steps and 6 searches, today's findings listed")):
+            with self.subTest(named=named):
+                work = self.exported(named, {**EXPORT, **BUNDLE}, dict(self.STEPS))
+                self.assertEqual(base.Apply.check_line(work, "lint-steps"), want)
+
+    def test_the_size_limit_skips_a_generated_bundle(self):
+        for named, want, code in (
+                (False, ("fail: docs/design-export/_ds_bundle.js has 1103 lines and is not on the list\n"
+                         "size: 1 files over 900 lines, 1 problems\n"
+                         "next: split the file; listed files may shrink but never grow\n"), 1),
+                (True, "size: 0 files over 900 lines, 0 problems\n", 0)):
+            with self.subTest(named=named):
+                result = baseline(self.exported(named, {**EXPORT, **BUNDLE}), "size")
+                self.assertEqual((result.stdout, result.returncode), (want, code))
+
+    def test_the_lint_searches_skip_a_generated_folder(self):
+        for named, want, code in (
+                (False, ("fail: one-sentence docs/design-export/README.md:2 2 sentences on one line\n"
+                         "fail: one-sentence docs/design-export/README.md has 1 findings, 0 listed\n"
+                         "lint: 0 steps and 6 searches run, size and scan included, 1 failures\n"
+                         "next: fix each failure; baseline lint --fix splits doc lines with more than one sentence; "
+                         "a line that must stay takes the marker baseline:allow-<check>\n"), 1),
+                (True, "lint: 0 steps and 6 searches run, size and scan included, 0 failures\n", 0)):
+            with self.subTest(named=named):
+                result = baseline(self.exported(named, EXPORT), "lint")
+                self.assertEqual((result.stdout, result.returncode), (want, code))
+
+    def test_a_value_that_is_not_folders_inside_the_project_is_refused(self):
+        """Naming the whole project or a folder outside it would turn the size limit and lint off for the project's own code."""
+        work = make(self.tmp, "swift")
+        for value in ("docs/design-export", ["."], ["../shared"], ["/docs"], [3]):
+            with self.subTest(value=value):
+                write(work, {".baseline/profile.json": json.dumps({"generated_folders": value})})
+                result = baseline(work, "check")
+                self.assertEqual((result.stdout, result.returncode), (
+                    ("error: generated_folders in .baseline/profile.json must list folder paths inside the project, "
+                     "such as [\"docs/design-export\"]\nnext: run baseline --help\n"), 2))

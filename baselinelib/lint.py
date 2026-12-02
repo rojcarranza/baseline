@@ -8,7 +8,7 @@ import subprocess
 from pathlib import Path
 
 from . import scan, size
-from .project import SKIPPED_PARTS, UsageError
+from .project import UsageError
 
 LIST_FILE = ".baseline-lint-known"
 HEADER = ("# Lint findings when each check was first listed: check, tab, path, tab, findings.\n"
@@ -121,7 +121,7 @@ RETRY_COUNT = re.compile(r"\bretr(y|ies)\s*[:=]\s*(?!0\b|false\b)[^\s,}]|--retr(
 
 
 def is_test_config(rel):
-    return not SKIPPED_PARTS.intersection(Path(rel).parts) and bool(TEST_CONFIG.match(Path(rel).name))
+    return bool(TEST_CONFIG.match(Path(rel).name))
 
 
 def _retries(rel, lines):
@@ -280,8 +280,10 @@ def search(project, planned=None):
     planned = planned or {}
     found = []
     for rel in sorted(set(project.files()) | set(planned)):
+        if project.is_skipped(rel):
+            continue
         # A changelog is written by release tooling, never by hand.
-        is_doc = rel.endswith(".md") and Path(rel).name != "CHANGELOG.md" and not SKIPPED_PARTS.intersection(Path(rel).parts)
+        is_doc = rel.endswith(".md") and Path(rel).name != "CHANGELOG.md"
         config = is_test_config(rel)
         if not (is_doc or config or (is_test(rel) and project.is_code(rel))):
             continue

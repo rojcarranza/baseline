@@ -2,7 +2,7 @@
 import json
 import os
 import subprocess
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 HOME = Path(__file__).resolve().parent.parent
 
@@ -54,11 +54,25 @@ class Project:
         names = sorted(set(n for n in out.split("\0") if n))
         return [n for n in names if (self.root / n).is_file()]
 
-    def is_code(self, rel):
-        parts = Path(rel).parts
+    def generated_folders(self):
+        """The profile's generated_folders as path parts: folders a tool writes, such as a design tool's export."""
+        value = self.profile().get("generated_folders", [])
+        folders = [PurePosixPath(v).parts for v in value if isinstance(v, str)] if isinstance(value, list) else None
+        # "." has no parts and would match every file, so it is refused with paths outside the project.
+        if folders is None or len(folders) != len(value) or any(not f or f[0] == "/" or ".." in f for f in folders):
+            raise UsageError("generated_folders in .baseline/profile.json must list folder paths inside the project, "
+                             "such as [\"docs/design-export\"]")
+        return folders
+
+    def is_skipped(self, rel):
+        """True for dependency, build and bundle output, and for files in a folder the profile names as generated."""
+        parts = PurePosixPath(rel).parts
         if any(p in SKIPPED_PARTS for p in parts) or rel.endswith(SKIPPED_SUFFIXES):
-            return False
-        return Path(rel).suffix in CODE_EXTENSIONS
+            return True
+        return any(parts[:len(f)] == f for f in self.generated_folders())
+
+    def is_code(self, rel):
+        return not self.is_skipped(rel) and Path(rel).suffix in CODE_EXTENSIONS
 
     def code_files(self):
         return [f for f in self.files() if self.is_code(f)]
