@@ -132,6 +132,15 @@ The zeros do not stop two first-pass edits:
 
 The setting is per project and is not set in the dotfiles global gate settings, which stay as they are.
 
+## Pushes to origin
+
+The shared hook lets a push reach the gate's remote, `no-mistakes`, as before.
+It also lets a crew push reach `origin` after a check-only gate run: skip intent, review and push, then push the same commit.
+`origin` takes a branch only when the gate's newest run for it finished at that exact commit, with its lint and gate steps run and passed.
+The test step may be skipped, because it is only the AI test agent and the test commands are gate steps.
+Any other push to `origin` is refused, as is any other remote.
+`baseline apply` moves each crew push line in `AGENTS.md` to the full skip list: `pr,document,ci,test,intent,review,push`.
+
 ## Lint
 
 The gate's lint is one command, `baseline lint .`, so every step runs and every failure is listed.

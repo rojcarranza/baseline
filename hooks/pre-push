@@ -1,11 +1,18 @@
 #!/bin/sh
 # Shared pre-push hook. Git passes the remote name as $1 and one line per ref on stdin.
-# The gate's remote is named no-mistakes; any other remote is a direct push.
-remote="$1"
-if [ "$remote" != "no-mistakes" ]; then
-  echo "baseline: direct push to '$remote' refused. Push through the gate: git push no-mistakes" >&2
-  exit 1
-fi
+# A push to the gate's remote, no-mistakes, is the gate's own and only has its branch name checked.
+# A push to origin is the crew flow: the gate runs as a check only, with intent, review and push
+# skipped, then the same commit goes to origin. origin takes a branch only when the gate's newest
+# run for it finished at that exact commit with its lint and gate steps run and passed. The test
+# step may be skipped: it is only the AI test agent, and the test commands are gate steps, which a
+# skip never skips.
+case "$1" in
+  no-mistakes | origin) remote="$1" ;;
+  *)
+    echo "baseline: push to '$1' refused. Push through the gate: git push no-mistakes" >&2
+    exit 1
+    ;;
+esac
 # inf/ is the prefix the Infinitary app gives task branches.
 pattern='^refs/heads/(feat|fix|chore|test|refactor|docs|perf|ci|build|inf)/[a-z0-9][a-z0-9._-]*$'
 zero=0000000000000000000000000000000000000000
@@ -14,6 +21,41 @@ while read -r _ local_sha remote_ref _; do
   [ "$local_sha" = "$zero" ] && continue
   if ! printf '%s\n' "$remote_ref" | grep -Eq "$pattern"; then
     echo "baseline: branch '$remote_ref' must be named <type>/<topic> (feat, fix, chore, test, refactor, docs, perf, ci, build or inf)" >&2
+    status=1
+    continue
+  fi
+  [ "$remote" = origin ] || continue
+  branch=${remote_ref#refs/heads/}
+  if ! run=$(no-mistakes axi status --branch "$branch" 2>&1); then
+    echo "baseline: push of '$branch' to origin refused: could not read the gate's runs for it." >&2
+    status=1
+    continue
+  fi
+  # The newest run comes first; its fields sit two spaces in and its step rows four,
+  # so the older runs' rows below are not read.
+  verdict=$(printf '%s\n' "$run" | awk -v sha="$local_sha" '
+    /^  status: /   { st = $2 }
+    /^  outcome: /  { oc = $2 }
+    /^  head_sha: / { hd = $2 }
+    /^    [0-9]+,/ {
+      split($1, f, ",")
+      if (f[2] == "test" && f[4] != "completed" && f[4] != "skipped") bad = bad " test=" f[4]
+      if (f[2] == "lint" || f[2] ~ /^gate\./) {
+        checks++
+        if (f[4] != "completed") bad = bad " " f[2] "=" f[4]
+      }
+    }
+    END {
+      if (st != "completed") { print "the newest gate run is " (st == "" ? "missing" : st); exit }
+      if (oc != "passed" && oc != "passed-with-skips") { print "the newest gate run ended " oc; exit }
+      if (hd != sha) { print "the newest gate run checked " hd ", not " sha; exit }
+      if (checks == 0) { print "the newest gate run lists no lint or gate step"; exit }
+      if (bad != "") { print "checks not run or not passed:" bad; exit }
+      print "ok"
+    }')
+  if [ "$verdict" != "ok" ]; then
+    echo "baseline: push of '$branch' to origin refused: $verdict." >&2
+    echo "baseline: run the gate first: git push -o no-mistakes.skip=pr,document,ci,test,intent,review,push no-mistakes $branch" >&2
     status=1
   fi
 done
