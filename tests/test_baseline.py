@@ -756,9 +756,10 @@ class NoCommand(Sandbox):
 
 
 class Hook(Sandbox):
-    def hook(self, remote, *refs):
+    def hook(self, remote, *refs, env=None):
         lines = "".join("%s %s %s %s\n" % (r[0], "1" * 40, r[1], "0" * 40) for r in refs)
-        return subprocess.run([str(ROOT / "hooks" / "pre-push"), remote, "url"], input=lines, capture_output=True, text=True)
+        return subprocess.run([str(ROOT / "hooks" / "pre-push"), remote, "url"], input=lines, capture_output=True, text=True,
+                              env={**os.environ, **(env or {})})
 
     def test_the_gate_remote_is_allowed(self):
         self.assertEqual(self.hook("no-mistakes", ("refs/heads/fix/a", "refs/heads/fix/a")).returncode, 0)
@@ -776,9 +777,7 @@ class Hook(Sandbox):
         return {"PATH": "%s:%s" % (bin_dir, os.environ["PATH"])}
 
     def to_origin(self, env, ref="refs/heads/inf/a-topic"):
-        lines = "%s %s %s %s\n" % (ref, "1" * 40, ref, "0" * 40)
-        return subprocess.run([str(ROOT / "hooks" / "pre-push"), "origin", "url"], input=lines,
-                              capture_output=True, text=True, env={**os.environ, **env})
+        return self.hook("origin", (ref, ref), env=env)
 
     def test_origin_takes_the_commit_a_passing_gate_run_checked_even_with_the_test_step_skipped(self):
         """Intent: part 4's crew flow, a gate run skipping intent, review and push, then a push of that commit to origin."""
@@ -826,7 +825,7 @@ class Hook(Sandbox):
         self.assertIn("must be named <type>/<topic>", tag.stderr)
 
     def test_another_remote_is_refused(self):
-        result = subprocess.run([str(ROOT / "hooks" / "pre-push"), "upstream", "url"], input="", capture_output=True, text=True)
+        result = self.hook("upstream")
         self.assertEqual(result.returncode, 1)
         self.assertIn("push to 'upstream' refused", result.stderr)
 
