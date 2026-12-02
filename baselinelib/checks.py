@@ -5,7 +5,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from . import block, lint, scan, size
+from . import block, lint, picker, scan, size
 from .project import SKIPPED_PARTS, UsageError, git
 
 PASS, GAP, WARNING, NOT_YET = "pass", "gap", "warning", "not yet"
@@ -290,7 +290,14 @@ def _quick_check(p):
 
 
 def _test_picker(p):
-    return _profile_name(p, "test_picker", "test picker", True)
+    status, detail = _profile_name(p, "test_picker", "test picker", True)
+    if status == PASS and p.profile()["test_picker"].startswith("baseline tests"):
+        found = picker.problems(p.profile())
+        if found:
+            return GAP, found[0]
+        if not any(g.get("after") == "test" and g.get("command", "").startswith("baseline tests") for g in p.gates()):
+            return GAP, "no gates entry after the test step runs baseline tests, so crew pushes never run it: run baseline apply"
+    return status, detail
 
 
 def _nightly_suite(p):

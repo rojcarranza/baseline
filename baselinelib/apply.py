@@ -67,6 +67,11 @@ def _agent_settings(p, notes):
 def _gate(p, notes):
     text = p.read(".no-mistakes.yaml")
     test = p.profile().get("test_command")
+    picker = p.profile().get("test_picker")
+    # With the picker, the gate's test entry runs only what the change reaches; the nightly suite runs the rest.
+    uses_picker = isinstance(picker, str) and picker.startswith("baseline tests")
+    if test and uses_picker:
+        test = picker
     if text is None:
         lines = ["# Gate settings, read from the default branch. Project commands stay off."]
         if not checks.has_workflows(p):
@@ -74,25 +79,72 @@ def _gate(p, notes):
         lines += ["allow_repo_commands: false", "commands:"]
         lines.append("  lint: " + json.dumps(GATE_LINT))
         if test:
-            lines.append("  test: " + json.dumps(test))
+            lines = _add_test_gate(lines, json.dumps(test), notes)
         return {".no-mistakes.yaml": "\n".join(lines) + "\n"}
     lines = text.splitlines()
+    test_gates = [g for g in p.gates() if g.get("after") == "test"]
+    value, comments = (json.dumps(test) if test else None), []
     if not p.has_top_key(text, "commands"):
         lines += ["commands:", "  lint: " + json.dumps(GATE_LINT)]
     elif _commands_flow(lines):
         notes.append("commands is written inline; write it as a block with one key per line, then run apply again")
     else:
         lines = _extend_lint(p, lines, notes)
-    if test and not p.gate_commands().get("test") and not _commands_flow(lines) \
-            and not any(g.get("after") == "test" for g in p.gates()):
-        start = next(i for i, l in enumerate(lines) if l.startswith("commands:"))
-        lines.insert(start + 1, _commands_indent(lines, start) + "test: " + json.dumps(test))
+        if not test_gates:
+            lines, own, comments = _take_commands_test(lines, notes)
+            if own is not None:
+                value = json.dumps(picker) if uses_picker else own
+    if value and not test_gates and _commands_test(lines) is None:
+        lines = _add_test_gate(lines, value, notes, comments)
+    if uses_picker and test_gates and not any(g.get("command", "").startswith("baseline tests") for g in test_gates):
+        notes.append("the profile names baseline tests, but the gate's after: test entry runs something else; point it at baseline tests")
     if p.has_pr_agent_gate():
         lines = _drop_pr_agent(lines, notes)
     if not checks.has_workflows(p) and not any(l.strip() == "no_ci: true" for l in lines):
         lines.append("no_ci: true")
     new = "\n".join(lines) + "\n"
     return {} if new == text else {".no-mistakes.yaml": new}
+
+
+def _commands_test(lines):
+    """The index of the test key under a block-style commands section, or None."""
+    start = next((i for i, l in enumerate(lines) if l.startswith("commands:")), None)
+    if start is None:
+        return None
+    end = next((i for i in range(start + 1, len(lines)) if lines[i][:1] not in (" ", "\t", "", "#")), len(lines))
+    return next((i for i in range(start + 1, end) if lines[i][:1] in (" ", "\t") and lines[i].strip().startswith("test:")), None)
+
+
+def _take_commands_test(lines, notes):
+    """Remove commands.test and the comment lines right above it; return its value as written and those comments.
+    Crew pushes skip commands.test along with the test step."""
+    index = _commands_test(lines)
+    if index is None:
+        return lines, None, []
+    own = lines[index].strip()[len("test:"):].strip()
+    if not own or own[0] in "|>":
+        notes.append("commands.test is a multi-line value; move it into a gates entry with after: test, then run apply again")
+        return lines, None, []
+    top = index
+    while top > 0 and lines[top - 1][:1] in (" ", "\t") and lines[top - 1].lstrip().startswith("#"):
+        top -= 1
+    return lines[:top] + lines[index + 1:], own, [l.strip() for l in lines[top:index]]
+
+
+def _add_test_gate(lines, value, notes, comments=()):
+    """The tests run as a gates entry after the test step, never as commands.test: crew pushes skip the
+    test step, which is the AI test agent, and commands.test is skipped with it. value is written as given."""
+    start = next((i for i, l in enumerate(lines) if l.startswith("gates:")), None)
+    if start is None:
+        return lines + ["gates:"] + ["  " + c for c in comments] + ["  - name: tests", "    after: test", "    command: " + value]
+    if lines[start].split("#")[0].strip() != "gates:":
+        notes.append("gates is written inline; write it as a block list, then run apply again")
+        return lines
+    end = next((i for i in range(start + 1, len(lines)) if lines[i][:1] not in (" ", "\t", "", "#", "-")), len(lines))
+    first = next((l for l in lines[start + 1:end] if l.lstrip().startswith("- ")), "  - ")
+    dash = first[:len(first) - len(first.lstrip())]
+    entry = [dash + c for c in comments] + [dash + "- name: tests", dash + "  after: test", dash + "  command: " + value]
+    return lines[:start + 1] + entry + lines[start + 1:]
 
 
 def _commands_flow(lines):
