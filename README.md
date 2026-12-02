@@ -7,7 +7,7 @@ Set up by hand, each project drifts from the last one, and nothing says which pi
 
 **baseline** is a skill and a check program.
 The skill reads a project, new or existing, and tailors the parts that depend on it.
-The program checks 19 rules, writes the fixed pieces on a branch, and tells you what is missing on the computer.
+The program checks 20 rules, writes the fixed pieces on a branch, and tells you what is missing on the computer.
 You approve one pull request.
 
 - **Checked, not remembered** - each rule names one owner and one program that enforces it.
@@ -54,7 +54,7 @@ no-mistakes, backpass and vision also leave a file in a project, once the projec
   ▼
 ┌──────────────┐   ┌──────────────┐   ┌──────────────┐   ┌──────────────┐
 │ read the     │   │ check        │   │ tailor the   │   │ one pull     │
-│ project      │──▶│ 19 rules     │──▶│ fix          │──▶│ request      │
+│ project      │──▶│ 20 rules     │──▶│ fix          │──▶│ request      │
 │              │   │              │   │              │   │              │
 │ languages    │   │ pass, gap,   │   │ gate         │   │ through the  │
 │ tests, lint  │   │ warning or   │   │ commands,    │   │ gate; you    │
@@ -116,8 +116,21 @@ The gate fails when this list and that file differ.
 1. **It reads.** The project's languages, how its tests and lint run, its rule files, hooks, secret handling and files over the size limit. It writes them to `.baseline/profile.json`.
 2. **It shows.** The two-line rule file summary and the link to this page, before anything else.
 3. **It checks.** One line per rule: pass, gap, warning or not yet. Not yet means the rule applies later, such as a vision file after about 30 merged pull requests.
-4. **It adds.** On a new branch, never pushed: `AGENTS.md` with the baseline block, a one-line `CLAUDE.md`, `.no-mistakes.yaml` with `baseline lint .` as its lint and no PR-Agent entry (an existing one is removed), `.githooks/pre-push`, a deny rule for direct pushes by the agent, `.env` in `.gitignore`, the list of code files already over 900 lines and the list of today's lint findings. A project's own `CLAUDE.md` moves into `AGENTS.md` with its history kept.
+4. **It adds.** On a new branch, never pushed: `AGENTS.md` with the baseline block, a one-line `CLAUDE.md`, `.no-mistakes.yaml` with `baseline lint .` as its lint, no PR-Agent entry (an existing one is removed) and `auto_fix` at 0 for every step, `.githooks/pre-push`, a deny rule for direct pushes by the agent, `.env` in `.gitignore`, the list of code files already over 900 lines and the list of today's lint findings. A project's own `CLAUDE.md` moves into `AGENTS.md` with its history kept.
 5. **It asks you** only for what is yours: a command it cannot find, two rule files that both hold text, a hook the project wrote, a suspected secret.
+
+## Automatic fixes stay off
+
+Each project's `.no-mistakes.yaml` sets `auto_fix` to 0 for `rebase`, `lint`, `test`, `document`, `ci` and `review`.
+A failing check then returns to whoever pushed, and the gate never commits a fix on its own.
+The gate has no switch for crew pushes alone, so the zeros apply to your own pushes in that project too; the gate screen still lets you select findings and press `f` to fix them.
+
+The zeros do not stop two first-pass edits:
+
+- The docs pass. Its first run may still edit documents; a crew push skips that pass (part 5).
+- The lint step's own safe fixes in a project with no lint command of its own.
+
+The setting is per project and is not set in the dotfiles global gate settings, which stay as they are.
 
 ## Lint
 
@@ -206,7 +219,7 @@ To gate a project, add it under `gated_projects` with the commands its CI runs, 
 
 Exit codes: 0 ok, 1 a gap or finding, 2 a usage error.
 
-The 19 rules, in `rules/rules.json`, each with an owner, an enforcer and when it applies:
+The 20 rules, in `rules/rules.json`, each with an owner, an enforcer and when it applies:
 
 | # | Rule | Owner | Enforced by | When |
 | --- | --- | --- | --- | --- |
@@ -229,6 +242,7 @@ The 19 rules, in `rules/rules.json`, each with an owner, an enforcer and when it
 | 17 | The gate's lint is `baseline lint`: every step runs, a linter for each language, today's findings listed | baseline | gate | first code |
 | 18 | Only listed npm packages run install scripts | project | check program | first npm package |
 | 19 | Unit tests apart from integration tests: a unit command with a time limit, and a nightly label | project | check program | first tests |
+| 20 | The gate never commits fixes: `auto_fix` is 0 for every step | project | check program | day 0 |
 
 ## The test picker
 

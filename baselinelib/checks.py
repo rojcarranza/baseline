@@ -347,6 +347,18 @@ def _backpass(p):
     return NOT_YET, "no backpass settings; add them after 2 agent sessions"
 
 
+def _auto_fix_off(p):
+    if p.read(".no-mistakes.yaml") is None:
+        return GAP, ".no-mistakes.yaml missing"
+    found = p.auto_fix()
+    if found is None:
+        return GAP, "auto_fix is written inline; write it as a block with one key per line"
+    wrong = [step for step in p.AUTO_FIX_STEPS if found.get(step) != "0"]
+    if wrong:
+        return GAP, "auto_fix must be 0 for %s: the gate never commits fixes" % ", ".join(wrong)
+    return PASS, "auto_fix is 0 for every step: a failing check returns to the pusher"
+
+
 CHECKS = {
     "one-rule-file": _rule_file, "rule-file-small": _rule_file_small, "gate-settings": _gate_settings,
     "push-hook": _push_hook, "agent-no-push": _agent_no_push, "no-secrets": _no_secrets,
@@ -354,6 +366,7 @@ CHECKS = {
     "tests-lint": _tests_lint, "quick-check": _quick_check, "test-picker": _test_picker,
     "nightly-suite": _nightly_suite, "vision": _vision, "backpass": _backpass,
     "lint-steps": _lint_steps, "install-scripts": _install_scripts, "test-split": _test_split,
+    "auto-fix-off": _auto_fix_off,
 }
 
 

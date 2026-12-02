@@ -87,6 +87,26 @@ class Project:
                 commands[key.strip()] = value.strip().strip("'\"")
         return commands
 
+    AUTO_FIX_STEPS = ("rebase", "lint", "test", "document", "ci", "review")
+
+    def auto_fix(self):
+        """The auto_fix block of .no-mistakes.yaml as a dict of step to text; None when it is not a plain block."""
+        lines = (self.read(".no-mistakes.yaml") or "").splitlines()
+        start = next((i for i, l in enumerate(lines) if l.startswith("auto_fix:")), None)
+        if start is None:
+            return {}
+        if lines[start].split("#")[0].strip() != "auto_fix:":
+            return None
+        found = {}
+        for line in lines[start + 1:]:
+            if line.strip() and not line.startswith((" ", "\t", "#")):
+                break
+            body = line.split("#")[0].strip()
+            if body:
+                key, _, value = body.partition(":")
+                found[key.strip()] = value.strip().strip("'\"")
+        return found
+
     def gates(self):
         """The gates: entries of .no-mistakes.yaml as dicts of name, after and command, read line by line."""
         entries, inside, current = [], False, None

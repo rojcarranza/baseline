@@ -43,6 +43,9 @@ class Sandbox(unittest.TestCase):
         self.tmp = Path(self._dir.name)
 
 
+AUTO_FIX = "auto_fix:\n" + "".join("  %s: 0\n" % step for step in ("rebase", "lint", "test", "document", "ci", "review"))
+
+
 class CheckReports(Sandbox):
     def test_each_sample_prints_its_exact_report(self):
         for name in SAMPLES:
@@ -58,8 +61,8 @@ class CheckReports(Sandbox):
     def test_one_line_per_rule_plus_summary(self):
         work = make(self.tmp, "empty")
         lines = baseline(work, "check").stdout.splitlines()
-        self.assertEqual(len([l for l in lines if re.match(r"(PASS|GAP|WARNING|NOT YET)\s+\d+ ", l)]), 19)
-        self.assertEqual(lines[19], "summary: 0 pass, 7 gap, 0 warning, 12 not yet")
+        self.assertEqual(len([l for l in lines if re.match(r"(PASS|GAP|WARNING|NOT YET)\s+\d+ ", l)]), 20)
+        self.assertEqual(lines[20], "summary: 0 pass, 8 gap, 0 warning, 12 not yet")
 
     def test_check_ends_with_success_when_no_gap(self):
         work = make(self.tmp, "docs")
@@ -248,7 +251,7 @@ class Apply(Sandbox):
         self.assertIn('  lint: "baseline lint ."', gate)
         # Crew pushes skip the gate's test step, and commands.test with it, so the tests run as a gates entry.
         self.assertIn('gates:\n  - name: tests\n    after: test\n    command: "swift test"\n  - name: docs-check\n', gate)
-        self.assertNotIn("  test:", gate)
+        self.assertNotIn("  test: ", gate.split("auto_fix:")[0])
         self.assertEqual(baseline(work, "apply").stdout.splitlines()[0], "nothing to do: every piece apply writes is already in place")
 
     def test_the_old_size_and_scan_steps_become_baseline_lint(self):
@@ -276,7 +279,7 @@ class Apply(Sandbox):
         self.assertEqual(self.check_line(work, "tests-lint"), "PASS     11 tests-lint       the gate runs test and lint")
         gate = (work / ".no-mistakes.yaml").read_text()
         self.assertIn('lint: "baseline lint ."', gate)
-        self.assertTrue(gate.endswith('gates:\n  - name: tests\n    after: test\n    command: "swift test"\n'), gate)
+        self.assertTrue(gate.endswith('gates:\n  - name: tests\n    after: test\n    command: "swift test"\n' + AUTO_FIX), gate)
         self.assertEqual(run(work, "git", "show", "--stat", "--format=", "HEAD").stdout.count(".baseline/profile.json"), 1)
 
     def test_existing_gate_keeps_everything_but_the_pr_agent_entry_and_extends_the_lint_line(self):
@@ -293,14 +296,14 @@ class Apply(Sandbox):
         want = want.replace(test, "").replace(entry, "gates:\n" + test.replace("  test: ", "  - name: tests\n    after: test\n    command: "))
         self.assertNotEqual(want, original)
         self.assertIn(entry, original)
-        self.assertEqual((work / ".no-mistakes.yaml").read_text(), want)
+        self.assertEqual((work / ".no-mistakes.yaml").read_text(), want + AUTO_FIX)
 
     def test_new_projects_get_no_review_gate(self):
         work = make(self.tmp, "docs")
         baseline(work, "apply")
         self.assertEqual((work / ".no-mistakes.yaml").read_text(), (
             "# Gate settings, read from the default branch. Project commands stay off.\n"
-            "no_ci: true\nallow_repo_commands: false\ncommands:\n  lint: \"baseline lint .\"\n"))
+            "no_ci: true\nallow_repo_commands: false\ncommands:\n  lint: \"baseline lint .\"\n" + AUTO_FIX))
 
     PR_AGENT = ("  - name: pr-agent-review\n    after: review\n"
                 "    command: python3 \"$HOME/.no-mistakes/review-gate/review-gate.py\"\n")
@@ -315,7 +318,7 @@ class Apply(Sandbox):
         baseline(work, "apply")
         self.assertEqual((work / ".no-mistakes.yaml").read_text(), (
             "no_ci: true\ncommands:\n  lint: \"make lint && baseline lint .\"\n"
-            "gates:\n  - name: full-suite\n    after: test\n    command: make test\n"))
+            "gates:\n  - name: full-suite\n    after: test\n    command: make test\n" + AUTO_FIX))
 
     def test_a_comment_naming_the_review_gate_does_not_take_the_entry_above_it(self):
         work = make(self.tmp, "docs")
@@ -326,7 +329,7 @@ class Apply(Sandbox):
         baseline(work, "apply")
         self.assertEqual((work / ".no-mistakes.yaml").read_text(), (
             "no_ci: true\ncommands:\n  lint: \"make lint && baseline lint .\"\n"
-            "gates:\n  - name: full-suite\n    after: test\n    command: make test\n  # the review-gate script needs dotfiles\n"))
+            "gates:\n  - name: full-suite\n    after: test\n    command: make test\n  # the review-gate script needs dotfiles\n" + AUTO_FIX))
 
     def test_a_gates_list_written_at_column_0_loses_only_its_pr_agent_entry(self):
         work = make(self.tmp, "docs")
@@ -337,7 +340,7 @@ class Apply(Sandbox):
         baseline(work, "apply")
         self.assertEqual((work / ".no-mistakes.yaml").read_text(), (
             "no_ci: true\ncommands:\n  lint: \"make lint && baseline lint .\"\n"
-            "gates:\n- name: unit\n  after: test\n  command: make test\n"))
+            "gates:\n- name: unit\n  after: test\n  command: make test\n" + AUTO_FIX))
 
     @staticmethod
     def check_line(work, rule_id):
@@ -358,7 +361,7 @@ class Apply(Sandbox):
         self.assertEqual((work / ".no-mistakes.yaml").read_text(), (
             "no_ci: true\ncommands:\n    lint: \"make lint && baseline lint .\"\n"
             "gates:\n  - name: tests\n    after: test\n    command: \"swift test\"\n"
-            "  - name: docs-check\n    after: lint\n    command: x\n"))
+            "  - name: docs-check\n    after: lint\n    command: x\n" + AUTO_FIX))
 
     def test_a_missing_lint_line_is_added_at_the_indent_of_the_other_commands(self):
         work = make(self.tmp, "docs")
@@ -367,7 +370,7 @@ class Apply(Sandbox):
         baseline(work, "apply")
         self.assertEqual((work / ".no-mistakes.yaml").read_text(), (
             "no_ci: true\ncommands:\n    lint: \"baseline lint .\"\n"
-            "gates:\n  - name: tests\n    after: test\n    command: make test\n  - name: docs-check\n    after: lint\n    command: x\n"))
+            "gates:\n  - name: tests\n    after: test\n    command: make test\n  - name: docs-check\n    after: lint\n    command: x\n" + AUTO_FIX))
 
     def test_a_comment_at_the_left_margin_does_not_end_the_commands_section(self):
         work = make(self.tmp, "docs")
@@ -376,7 +379,7 @@ class Apply(Sandbox):
         baseline(work, "apply")
         self.assertEqual((work / ".no-mistakes.yaml").read_text(), (
             "no_ci: true\ncommands:\n#  test: make test\n  lint: \"make lint && baseline lint .\"\n"
-            "gates:\n  - name: docs-check\n    after: lint\n    command: x\n"))
+            "gates:\n  - name: docs-check\n    after: lint\n    command: x\n" + AUTO_FIX))
 
     def test_an_inline_commands_value_is_left_for_the_owner(self):
         work = make(self.tmp, "swift")
@@ -387,7 +390,7 @@ class Apply(Sandbox):
         result = baseline(work, "apply")
         self.assertIn("needs you: commands is written inline; write it as a block", result.stdout)
         self.assertEqual((work / ".no-mistakes.yaml").read_text(), gate.replace(
-            "gates:\n", 'gates:\n  - name: tests\n    after: test\n    command: "swift test"\n'))
+            "gates:\n", 'gates:\n  - name: tests\n    after: test\n    command: "swift test"\n') + AUTO_FIX)
 
     def test_a_flow_style_gates_list_gets_no_tests_entry_and_is_left_for_the_owner(self):
         work = make(self.tmp, "swift")
@@ -397,7 +400,7 @@ class Apply(Sandbox):
         self.commit_gate(work, gate)
         result = baseline(work, "apply")
         self.assertIn("needs you: gates is written inline; write it as a block list, then run apply again", result.stdout)
-        self.assertEqual((work / ".no-mistakes.yaml").read_text(), gate)
+        self.assertEqual((work / ".no-mistakes.yaml").read_text(), gate + AUTO_FIX)
 
     def test_a_flow_style_gates_list_with_pr_agent_is_left_for_the_owner(self):
         work = make(self.tmp, "docs")
@@ -419,6 +422,30 @@ class Apply(Sandbox):
         run(work, "git", "commit", "-qm", "chore: gate")
         line = [l for l in baseline(work, "check").stdout.splitlines() if " tests-lint " in l][0]
         self.assertEqual(line, "PASS     11 tests-lint       the gate runs test and lint")
+
+    def test_nonzero_auto_fix_steps_become_zero_and_other_keys_stay(self):
+        """Intent: SCR-1072, the gate never commits fixes, in every project."""
+        work = make(self.tmp, "docs")
+        self.commit_gate(work, "no_ci: true\ncommands:\n  lint: x\nauto_fix:\n  lint: 3\n  # keep\n  review: 0 # off\n  gates: {}\n"
+                               "gates:\n  - name: docs-check\n    after: lint\n    command: x\n")
+        self.assertEqual(self.check_line(work, "auto-fix-off"),
+                         "GAP      20 auto-fix-off     auto_fix must be 0 for rebase, lint, test, document, ci: the gate never commits fixes")
+        baseline(work, "apply")
+        self.assertEqual((work / ".no-mistakes.yaml").read_text(), (
+            "no_ci: true\ncommands:\n  lint: \"x && baseline lint .\"\nauto_fix:\n"
+            "  rebase: 0\n  test: 0\n  document: 0\n  ci: 0\n  lint: 0\n  # keep\n  review: 0 # off\n  gates: {}\n"
+            "gates:\n  - name: docs-check\n    after: lint\n    command: x\n"))
+        self.assertEqual(self.check_line(work, "auto-fix-off"),
+                         "PASS     20 auto-fix-off     auto_fix is 0 for every step: a failing check returns to the pusher")
+        self.assertEqual(baseline(work, "apply").stdout.splitlines()[0], "nothing to do: every piece apply writes is already in place")
+
+    def test_an_inline_auto_fix_is_left_for_the_owner(self):
+        work = make(self.tmp, "docs")
+        gate = "no_ci: true\ncommands:\n  lint: \"baseline lint .\"\nauto_fix: {lint: 3}\n"
+        self.commit_gate(work, gate)
+        self.assertIn("needs you: auto_fix is written inline; write it as a block", baseline(work, "apply").stdout)
+        self.assertEqual((work / ".no-mistakes.yaml").read_text(), gate)
+        self.assertIn("auto_fix is written inline", self.check_line(work, "auto-fix-off"))
 
     def test_a_review_key_alone_is_not_a_pr_agent_gate(self):
         work = make(self.tmp, "docs")

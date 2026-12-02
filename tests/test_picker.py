@@ -318,7 +318,7 @@ class Settings(Picker):
         baseline(work, "apply")
         self.assertEqual((work / ".no-mistakes.yaml").read_text(), (
             "no_ci: true\nallow_repo_commands: false\ncommands:\n  lint: \"baseline lint .\"\n"
-            "gates:\n  - name: tests\n    after: test\n    command: \"baseline tests\"\n"))
+            "gates:\n  - name: tests\n    after: test\n    command: \"baseline tests\"\n" + base.AUTO_FIX))
         self.assertEqual(baseline(work, "apply").stdout.splitlines()[0], "nothing to do: every piece apply writes is already in place")
         self.assertEqual(base.Apply.check_line(work, "test-picker"), "PASS     13 test-picker      test picker: baseline tests")
 
