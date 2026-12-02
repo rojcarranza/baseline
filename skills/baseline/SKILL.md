@@ -76,6 +76,8 @@ Run `baseline help` for the current commands and options.
 Read before you change anything.
 
 1. **Languages.** Read the file extensions and the build files: Package.swift, go.mod, pyproject.toml, package.json, shell scripts.
+   A folder whose files a tool writes and no person edits, such as a design tool's export, is not the project's own code: name it in `generated_folders` and tell the owner.
+   When its files do not show that a tool wrote them, ask the owner.
 2. **Tests and lint.** Read the build files, the scripts folder, the README and any CI workflow. Find the command that runs the tests and each command that runs lint. Prefer the commands the project's own CI runs.
    Each lint command becomes one named lint step in the profile.
    Each language needs a step that runs its linter: swift-format or swiftlint for Swift, ruff for Python, golangci-lint for Go, eslint or biome for JavaScript and TypeScript, shellcheck for shell.
@@ -196,6 +198,7 @@ Write `.baseline/profile.json`. The program reads it. Leave out any key you cann
   "unit_time_limit": 60,
   "nightly_label": "test plan Nightly",
   "gate_command": "no-mistakes",
+  "generated_folders": ["docs/design-export"],
   "uses_secrets": false,
   "rule_files": ["CLAUDE.md"],
   "hooks": [".githooks/pre-push"]
@@ -217,6 +220,8 @@ Write `.baseline/profile.json`. The program reads it. Leave out any key you cann
   The picker reads this block from the default branch, so a change to it takes effect once it merges.
   `shared` is optional: patterns of files every test depends on, such as a fixture outside a test folder.
 - `gate_command`: the command that pushes through the gate. Leave it out to use the default.
+- `generated_folders`: folders whose files a tool writes, by their path from the project's top.
+  The size limit, the lint searches and the check for a linter per language skip them; the secret scanner still reads them.
 - `uses_secrets`: true only when you saw a file that shows it.
 - `rule_files` and `hooks`: what you found, for the owner's reading. The program does not use them.
 

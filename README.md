@@ -165,6 +165,10 @@ Each language needs a step that runs its linter: swift-format or swiftlint for S
 A file generator gets a step that runs it and fails when its output differs from the committed files.
 Where the code has layers, a step checks their imports: golangci-lint's depguard for Go, package targets for Swift.
 
+A folder whose files a tool writes, such as a design tool's export, is named in the profile's `generated_folders`, such as `["docs/design-export"]`.
+The size limit, the six searches and the linter for each language skip it, as they skip dependency and build folders such as `node_modules`.
+The secret scanner still reads it.
+
 The six searches:
 
 | Search | Finds | In |
