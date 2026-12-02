@@ -17,5 +17,6 @@ NOT YET  16 backpass         no backpass settings; add them after 2 agent sessio
 GAP      17 lint-steps       the gate's lint chains python3 scripts/check_links.py --secrets, so its first failure hides the rest: name each as a lint step in .baseline/profile.json
 NOT YET  18 install-scripts  no npm packages
 GAP      19 test-split       the profile names no unit test command: add unit_tests to .baseline/profile.json
-summary: 8 pass, 6 gap, 0 warning, 5 not yet
+PASS     20 auto-fix-off     auto_fix is 0 for every step: a failing check returns to the pusher
+summary: 9 pass, 6 gap, 0 warning, 5 not yet
 next: run baseline apply . to write the missing pieces

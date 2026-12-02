@@ -4,3 +4,10 @@ allow_repo_commands: false
 commands:
   lint: "PATH=\"$PWD/bin:$PATH\" baseline lint ."
   test: "scripts/gate"
+auto_fix:
+  rebase: 0
+  lint: 0
+  test: 0
+  document: 0
+  ci: 0
+  review: 0

@@ -17,5 +17,6 @@ NOT YET  16 backpass         no backpass settings; add them after 2 agent sessio
 GAP      17 lint-steps       the gate's lint does not run baseline lint .
 NOT YET  18 install-scripts  no npm packages
 NOT YET  19 test-split       no tests yet
-summary: 0 pass, 10 gap, 0 warning, 9 not yet
+GAP      20 auto-fix-off     .no-mistakes.yaml missing
+summary: 0 pass, 11 gap, 0 warning, 9 not yet
 next: run baseline apply . to write the missing pieces

@@ -47,7 +47,9 @@
     {"id": "install-scripts", "owner": "project", "enforcer": "check program", "when": "first npm package",
      "text": "Only listed npm packages may run install scripts"},
     {"id": "test-split", "owner": "project", "enforcer": "check program", "when": "first tests",
-     "text": "Unit tests apart from integration tests: a unit command with a short time limit, and a label that sends tests needing a network, a simulator or a real service to the nightly suite"}
+     "text": "Unit tests apart from integration tests: a unit command with a short time limit, and a label that sends tests needing a network, a simulator or a real service to the nightly suite"},
+    {"id": "auto-fix-off", "owner": "project", "enforcer": "check program", "when": "day 0",
+     "text": "The gate never commits fixes: auto_fix is 0 for rebase, lint, test, document, ci and review in .no-mistakes.yaml"}
   ],
   "tools": ["no-mistakes", "backpass", "kun", "lavish-axi", "quota-axi", "chrome-devtools-axi", "gh-axi", "vision", "treehouse", "tasks-axi"],
   "skill_tools": ["kun", "vision"],

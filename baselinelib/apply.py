@@ -6,11 +6,12 @@ import stat
 import subprocess
 
 from . import block, checks, lint, size
-from .project import HOME, UsageError, git
+from .project import HOME, Project, UsageError, git
 
 BRANCH = "chore/baseline-setup"
 DENY = "Bash(git push:*)"
 GATE_LINT = "baseline lint ."
+STEPS = Project.AUTO_FIX_STEPS
 
 
 def _starter(p):
@@ -80,6 +81,7 @@ def _gate(p, notes):
         lines.append("  lint: " + json.dumps(GATE_LINT))
         if test:
             lines = _add_test_gate(lines, json.dumps(test), notes)
+        lines += _auto_fix_block()
         return {".no-mistakes.yaml": "\n".join(lines) + "\n"}
     lines = text.splitlines()
     test_gates = [g for g in p.gates() if g.get("after") == "test"]
@@ -102,6 +104,7 @@ def _gate(p, notes):
         lines = _drop_pr_agent(lines, notes)
     if not checks.has_workflows(p) and not any(l.strip() == "no_ci: true" for l in lines):
         lines.append("no_ci: true")
+    lines = _zero_auto_fix(p, lines, notes)
     new = "\n".join(lines) + "\n"
     return {} if new == text else {".no-mistakes.yaml": new}
 
@@ -145,6 +148,34 @@ def _add_test_gate(lines, value, notes, comments=()):
     dash = first[:len(first) - len(first.lstrip())]
     entry = [dash + c for c in comments] + [dash + "- name: tests", dash + "  after: test", dash + "  command: " + value]
     return lines[:start + 1] + entry + lines[start + 1:]
+
+
+def _auto_fix_block():
+    return ["auto_fix:"] + ["  %s: 0" % step for step in STEPS]
+
+
+def _zero_auto_fix(p, lines, notes):
+    """Set every auto_fix step to 0, keeping other keys, comments and the block's indent."""
+    found = p.auto_fix()
+    if found is None:
+        notes.append("auto_fix is written inline; write it as a block with one key per line, then run apply again")
+        return lines
+    if not any(l.startswith("auto_fix:") for l in lines):
+        return lines + _auto_fix_block()
+    start = next(i for i, l in enumerate(lines) if l.startswith("auto_fix:"))
+    indent = _commands_indent(lines, start)
+    body, seen, i = [], set(), start + 1
+    while i < len(lines) and (not lines[i].strip() or lines[i].startswith((" ", "\t", "#"))):
+        key = lines[i].split("#")[0].strip().partition(":")[0].strip()
+        if key in STEPS:
+            seen.add(key)
+            lead = lines[i][:len(lines[i]) - len(lines[i].lstrip())]
+            body.append(lines[i] if found.get(key) == "0" else "%s%s: 0" % (lead, key))
+        else:
+            body.append(lines[i])
+        i += 1
+    missing = ["%s%s: 0" % (indent, s) for s in STEPS if s not in seen]
+    return lines[:start + 1] + missing + body + lines[i:]
 
 
 def _commands_flow(lines):
