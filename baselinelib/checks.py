@@ -218,6 +218,8 @@ def _profile_name(p, key, label, needs_tests):
     value = p.profile().get(key)
     if not value:
         return GAP, "the profile names no %s: add %s to .baseline/profile.json" % (label, key)
+    if not isinstance(value, str):
+        return GAP, "%s in .baseline/profile.json must be text" % key
     return PASS, "%s: %s" % (label, value)
 
 
@@ -228,6 +230,8 @@ def has_tests(p):
 
 def _quick_check(p):
     status, detail = _profile_name(p, "quick_check", "quick check", False)
+    if status == PASS and p.profile()["quick_check"].startswith("none"):
+        return GAP, "the quick check has no none: name the command"
     if status == PASS and p.profile()["quick_check"] not in (p.read("AGENTS.md") or ""):
         return GAP, "AGENTS.md does not name the quick check: %s" % p.profile()["quick_check"]
     return status, detail
@@ -238,7 +242,11 @@ def _test_picker(p):
 
 
 def _nightly_suite(p):
-    return _profile_name(p, "nightly_suite", "nightly suite", True)
+    status, detail = _profile_name(p, "nightly_suite", "nightly suite", True)
+    picker = p.profile().get("test_picker")
+    if status == PASS and p.profile()["nightly_suite"].startswith("none") and isinstance(picker, str) and not picker.startswith("none"):
+        return GAP, "the test picker skips tests on each push, so the nightly suite must run the full suite: name it"
+    return status, detail
 
 
 def _vision(p):

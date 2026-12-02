@@ -311,6 +311,17 @@ class Apply(Sandbox):
             "no_ci: true\ncommands:\n  lint: \"make lint && baseline size . && baseline scan .\"\n"
             "gates:\n  - name: full-suite\n    after: test\n    command: make test\n"))
 
+    def test_a_comment_naming_the_review_gate_does_not_take_the_entry_above_it(self):
+        work = make(self.tmp, "docs")
+        (work / ".no-mistakes.yaml").write_text("no_ci: true\ncommands:\n  lint: make lint\ngates:\n  - name: full-suite\n    after: test\n    command: make test\n"
+                                                "  # the review-gate script needs dotfiles\n" + self.PR_AGENT)
+        run(work, "git", "add", "-A")
+        run(work, "git", "commit", "-qm", "chore: gate")
+        baseline(work, "apply")
+        self.assertEqual((work / ".no-mistakes.yaml").read_text(), (
+            "no_ci: true\ncommands:\n  lint: \"make lint && baseline size . && baseline scan .\"\n"
+            "gates:\n  - name: full-suite\n    after: test\n    command: make test\n  # the review-gate script needs dotfiles\n"))
+
     def test_a_gates_list_written_at_column_0_loses_only_its_pr_agent_entry(self):
         work = make(self.tmp, "docs")
         (work / ".no-mistakes.yaml").write_text("no_ci: true\ncommands:\n  lint: make lint\ngates:\n- name: unit\n  after: test\n  command: make test\n"
@@ -526,7 +537,7 @@ class SizeAndScan(Sandbox):
 
 
 class SizeWarningLine(Sandbox):
-    """Intent: the approved part 13 adds a 900-line warning line and refuses growth past it."""
+    """Intent: the approved part 13 adds a 900-line warning line; a file listed at setup may not grow past it."""
 
     def test_a_file_between_900_and_1000_lines_warns_and_passes(self):
         work = make(self.tmp, "go")
@@ -580,29 +591,46 @@ class QuickCheckNightlyAndFleet(Sandbox):
         self.assertEqual(Apply.check_line(work, "test-picker"), "PASS     13 test-picker      test picker: none: the suite takes 3 seconds")
         self.assertEqual(Apply.check_line(work, "nightly-suite"), "PASS     14 nightly-suite    nightly suite: scripts/nightly")
 
+    def test_quick_check_none_and_a_nightly_none_beside_a_real_picker_are_gaps(self):
+        work = make(self.tmp, "go")
+        self.profile(work, test_command="go test ./...", quick_check="none: later", test_picker="scripts/pick",
+                     nightly_suite="none: later")
+        self.assertEqual(Apply.check_line(work, "quick-check"), "GAP      12 quick-check      the quick check has no none: name the command")
+        self.assertEqual(Apply.check_line(work, "nightly-suite"),
+                         "GAP      14 nightly-suite    the test picker skips tests on each push, so the nightly suite must run the full suite: name it")
+
     def fleet(self, names):
         work = make(self.tmp, "docs")
         baseline(work, "apply")
-        home = self.tmp / "fleet"
-        home.mkdir()
-        shutil.copytree(work, home / "alpha")
-        shutil.copytree(make(self.tmp, "go"), home / "beta")
+        first, second = self.tmp / "fleet-a", self.tmp / "fleet-b"
+        first.mkdir()
+        second.mkdir()
+        shutil.copytree(work, first / "alpha")
+        shutil.copytree(make(self.tmp, "go"), second / "beta")
+        broken = make(self.tmp, "empty")
+        (broken / ".baseline").mkdir()
+        (broken / ".baseline" / "profile.json").write_text("{not json")
+        shutil.copytree(broken, first / "delta")
         rules = self.tmp / "rules"
         shutil.copytree(ROOT, rules, ignore=shutil.ignore_patterns(".git", "__pycache__"))
         data = json.loads((rules / "rules" / "rules.json").read_text())
         data["fleet_projects"] = names
         (rules / "rules" / "rules.json").write_text(json.dumps(data))
+        self.folders = (first, second)
         return subprocess.run([sys.executable, "-I", "-B", str(rules / "bin" / "baseline"), "fleet"], capture_output=True, text=True,
-                              stdin=subprocess.DEVNULL, env={"HOME": str(self.tmp), "PATH": os.environ["PATH"], "BASELINE_PROJECTS": str(home)})
+                              stdin=subprocess.DEVNULL, env={"HOME": str(self.tmp), "PATH": os.environ["PATH"],
+                                                             "BASELINE_PROJECTS": os.pathsep.join(map(str, self.folders))})
 
-    def test_fleet_names_each_project_by_state_and_exits_1_when_one_is_out_of_step(self):
-        result = self.fleet(["alpha", "beta", "gamma"])
+    def test_fleet_searches_each_folder_and_one_broken_project_does_not_hide_the_rest(self):
+        result = self.fleet(["alpha", "beta", "delta", "gamma"])
         self.assertEqual(result.stdout, (
             "WARNING  %-22s one-rule-file\n"
             "GAP      %-22s one-rule-file, gate-settings, push-hook, agent-no-push, no-secrets, size-limit, issue-first, tests-lint, quick-check\n"
-            "MISSING  %-22s no git working copy at %s/fleet/gamma\n"
-            "fleet: 2 of 3 projects out of step or not found\n"
-            "next: start one baseline task for each project listed as GAP or MISSING\n") % ("alpha", "beta", "gamma", self.tmp))
+            "ERROR    %-22s UsageError: .baseline/profile.json is not valid JSON\n"
+            "MISSING  %-22s no git working copy in %s, %s\n"
+            "fleet: 3 of 4 projects out of step or not found\n"
+            "next: start one baseline task for each project listed as GAP or ERROR; clone each MISSING one or add its folder to BASELINE_PROJECTS\n")
+            % ("alpha", "beta", "delta", "gamma", *self.folders))
         self.assertEqual(result.returncode, 1)
 
     def test_fleet_exits_0_when_every_project_is_in_step(self):

@@ -130,7 +130,8 @@ def _drop_pr_agent(lines, notes):
             current.append(line)
         else:
             entries.append([line])
-    kept = [e for e in entries if not any(w in "\n".join(e) for w in ("pr-agent", "review-gate"))]
+    live = ["\n".join(l for l in e if not l.lstrip().startswith("#")) for e in entries]
+    kept = [e for e, text in zip(entries, live) if not any(w in text for w in ("pr-agent", "review-gate"))]
     if not any(l.lstrip().startswith("- ") for e in kept for l in e):
         return lines[:start] + lines[end:]
     return lines[:start + 1] + [l for e in kept for l in e] + lines[end:]
