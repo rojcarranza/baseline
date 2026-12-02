@@ -284,6 +284,15 @@ class Settings(Picker):
                                         "next: run baseline --help\n")
         self.assertEqual(result.returncode, 2)
 
+    def test_a_broken_block_on_this_branch_fails_its_own_run(self):
+        work = self.project(PYTHON, PYTHON_PICKER)
+        self.change(work, {".baseline/profile.json": json.dumps(
+            {"test_picker": "baseline tests", "picker": {**PYTHON_PICKER, "budget_seconds": "300"}})})
+        result = baseline(work, "tests", "--list")
+        self.assertEqual(result.stdout, "error: the picker block on this branch: picker.budget_seconds must be a number of seconds above 0\n"
+                                        "next: run baseline --help\n")
+        self.assertEqual(result.returncode, 2)
+
     def test_the_check_names_a_broken_picker_block_and_passes_a_whole_one(self):
         work = self.project(PYTHON, {**PYTHON_PICKER, "run": "python3 -m unittest", "budget_seconds": 0},
                             test_command="python3 -m unittest")

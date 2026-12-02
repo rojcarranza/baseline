@@ -237,6 +237,7 @@ It is a `gates` entry with `after: test`, not `commands.test`: crew pushes skip 
 `baseline apply` writes that entry and moves an existing `commands.test` into it, and `baseline check` reports a gap until an entry runs `baseline tests`.
 It compares the branch with the default branch (`origin/HEAD`, then `origin/main`, `origin/master`, `main`, `master`) and adds uncommitted and new files.
 It reads the `picker` block from that default branch, so a change cannot loosen its own gate, and uses the branch's own block only while the default branch has none.
+A broken `picker` block on the branch still stops the branch's own run, so it never reaches the default branch.
 
 - **Edited tests** run three times in all, then each one alone once, so a test never leans on another test's setup.
 - **Tests that read a changed file** run once.

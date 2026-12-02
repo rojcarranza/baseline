@@ -71,6 +71,12 @@ def settings_for(project, base):
     The block comes from the base branch, so a change cannot loosen its own gate by editing its count,
     patterns or budget; the branch's own block is used only while the base has none.
     """
+    # A broken block on this branch fails its own run, even though main's block decides it; once merged,
+    # it would otherwise stop every later run, the repair included.
+    if project.profile().get("picker") is not None:
+        found = problems(project.profile())
+        if found:
+            raise UsageError("the picker block on this branch: %s" % "; ".join(found))
     ref, _ = _base(project.root, base)
     if ref is not None:
         shown = git(project.root, "show", "%s:.baseline/profile.json" % ref, check=False)
