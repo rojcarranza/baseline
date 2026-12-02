@@ -9,7 +9,10 @@ GAP       8 issue-first      the issue and branch rule is not in the baseline bl
 NOT YET   9 github-settings  read only when asked: check --github
 NOT YET  10 infisical        no secrets yet
 NOT YET  11 tests-lint       no code yet
-NOT YET  12 vision           no VISION.md; vision works after about 30 merges
-NOT YET  13 backpass         no backpass settings; add them after 2 agent sessions
-summary: 0 pass, 7 gap, 0 warning, 6 not yet
+NOT YET  12 quick-check      no code yet
+NOT YET  13 test-picker      no tests yet
+NOT YET  14 nightly-suite    no tests yet
+NOT YET  15 vision           no VISION.md; vision works after about 30 merges
+NOT YET  16 backpass         no backpass settings; add them after 2 agent sessions
+summary: 0 pass, 7 gap, 0 warning, 9 not yet
 next: run baseline apply . to write the missing pieces

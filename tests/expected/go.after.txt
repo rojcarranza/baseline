@@ -1,15 +1,18 @@
 WARNING   1 one-rule-file    starter placeholders remain in AGENTS.md
-PASS      2 rule-file-small  AGENTS.md has 21 lines and 851 bytes
-PASS      3 gate-settings    .no-mistakes.yaml has commands and a review gate, no_ci matches
+PASS      2 rule-file-small  AGENTS.md has 167 words and every path it names exists
+PASS      3 gate-settings    .no-mistakes.yaml has commands and no PR-Agent gate entry, no_ci matches
 PASS      4 push-hook        .githooks/pre-push set in this working copy
 PASS      5 agent-no-push    agent deny rule for git push
 PASS      6 no-secrets       .env ignored, scanner in the gate, nothing found
-PASS      7 size-limit       0 files over 1000 lines, none new or grown
+PASS      7 size-limit       0 files over 900 lines, none new or grown
 PASS      8 issue-first      rule in the block; branch names checked by the push hook
 NOT YET   9 github-settings  read only when asked: check --github
 NOT YET  10 infisical        no secrets yet
 GAP      11 tests-lint       the gate has no test or lint command
-NOT YET  12 vision           no VISION.md; vision works after about 30 merges
-NOT YET  13 backpass         no backpass settings; add them after 2 agent sessions
-summary: 7 pass, 1 gap, 1 warning, 4 not yet
+GAP      12 quick-check      the profile names no quick check: add quick_check to .baseline/profile.json
+NOT YET  13 test-picker      no tests yet
+NOT YET  14 nightly-suite    no tests yet
+NOT YET  15 vision           no VISION.md; vision works after about 30 merges
+NOT YET  16 backpass         no backpass settings; add them after 2 agent sessions
+summary: 7 pass, 2 gap, 1 warning, 6 not yet
 next: run baseline apply . to write the missing pieces

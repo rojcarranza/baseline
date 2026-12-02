@@ -5,6 +5,7 @@
 ## Run and test
 - <how to run it>
 - <how to test it>
+- <how to run the quick check>
 {block}
 ## Project rules
 <Rules that are true only in this project.>

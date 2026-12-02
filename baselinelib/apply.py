@@ -11,9 +11,6 @@ from .project import HOME, UsageError, git
 BRANCH = "chore/baseline-setup"
 DENY = "Bash(git push:*)"
 GATE_STEPS = " && baseline size . && baseline scan ."
-# The review gate the owner's projects already use; its folder comes from the dotfiles projects.
-REVIEW_GATE = ["gates:", "  - name: pr-agent-review", "    after: review",
-               '    command: python3 "$HOME/.no-mistakes/review-gate/review-gate.py"']
 
 
 def _starter(p):
@@ -84,7 +81,7 @@ def _gate(p, notes):
         lines.append("  lint: " + json.dumps((lint + GATE_STEPS) if lint else GATE_STEPS[4:]))
         if test:
             lines.append("  test: " + json.dumps(test))
-        return {".no-mistakes.yaml": "\n".join(lines + REVIEW_GATE) + "\n"}
+        return {".no-mistakes.yaml": "\n".join(lines) + "\n"}
     lines = text.splitlines()
     if not p.has_top_key(text, "commands"):
         lines += ["commands:", "  lint: " + json.dumps((lint + GATE_STEPS) if lint else GATE_STEPS[4:])]
@@ -96,15 +93,8 @@ def _gate(p, notes):
             and not any(g.get("after") == "test" for g in p.gates()):
         start = next(i for i, l in enumerate(lines) if l.startswith("commands:"))
         lines.insert(start + 1, _commands_indent(lines, start) + "test: " + json.dumps(test))
-    if not any(g.get("after") == "review" for g in p.gates()):
-        if p.has_top_key(text, "gates"):
-            start = next(i for i, l in enumerate(lines) if l.startswith("gates:"))
-            if lines[start].split("#")[0].strip() != "gates:":
-                notes.append("gates is written as a flow list; write it as a block list with one '- name:' entry per line, then run apply again")
-            else:
-                lines[start + 1:start + 1] = _review_entry(lines[start + 1:])
-        else:
-            lines += REVIEW_GATE
+    if p.has_pr_agent_gate():
+        lines = _drop_pr_agent(lines, notes)
     if not checks.has_workflows(p) and not any(l.strip() == "no_ci: true" for l in lines):
         lines.append("no_ci: true")
     new = "\n".join(lines) + "\n"
@@ -124,12 +114,27 @@ def _commands_indent(lines, start):
     return "  "
 
 
-def _review_entry(after_gates):
-    """The review gate lines, indented like the first entry already under gates."""
-    first = next((l for l in after_gates if l.strip() and not l.lstrip().startswith("#")), "")
-    indent = first[:len(first) - len(first.lstrip())] if first.lstrip().startswith("-") else "  "
-    # The template's dash sits at two spaces; shift every line by the existing entry's indent.
-    return [indent + l[2:] for l in REVIEW_GATE[1:]]
+def _drop_pr_agent(lines, notes):
+    """Remove the gates entries that run PR-Agent; the gates key goes too when no entry is left."""
+    start = next((i for i, l in enumerate(lines) if l.startswith("gates:")), None)
+    if start is None or lines[start].split("#")[0].strip() != "gates:":
+        notes.append("the PR-Agent entry is not a block list entry under gates; remove it by hand, then run apply again")
+        return lines
+    end = next((i for i in range(start + 1, len(lines)) if lines[i][:1] not in (" ", "\t", "", "#", "-")), len(lines))
+    entries, current = [], None
+    for line in lines[start + 1:end]:
+        if line.lstrip().startswith("- "):
+            current = []
+            entries.append(current)
+        if current is not None:
+            current.append(line)
+        else:
+            entries.append([line])
+    live = ["\n".join(l for l in e if not l.lstrip().startswith("#")) for e in entries]
+    kept = [e for e, text in zip(entries, live) if not any(w in text for w in ("pr-agent", "review-gate"))]
+    if not any(l.lstrip().startswith("- ") for e in kept for l in e):
+        return lines[:start] + lines[end:]
+    return lines[:start + 1] + [l for e in kept for l in e] + lines[end:]
 
 
 def _lint_value(raw, notes):

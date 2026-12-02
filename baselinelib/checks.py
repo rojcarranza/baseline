@@ -1,4 +1,4 @@
-"""The 13 checks, one per rule in rules/rules.json. Each returns (status, detail)."""
+"""The checks, one per rule in rules/rules.json. Each returns (status, detail)."""
 import json
 import os
 import re
@@ -33,14 +33,34 @@ def _rule_file(p):
     return PASS, "AGENTS.md, one-line CLAUDE.md and current block v%d" % version
 
 
+# A path is a backticked word with a slash; globs, placeholders, home and absolute paths and URLs are not checked.
+PATH_RE = re.compile(r"`([^`\s*?<>{}$~]+/[^`\s*?<>{}$~]*)`")
+
+
+def missing_paths(p, text):
+    found = []
+    for raw in PATH_RE.findall(text):
+        rel = raw.split(":")[0].removeprefix("./").rstrip("/")
+        if not rel or "://" in raw or rel.startswith(("/", "-", "..")):
+            continue
+        if not p.exists(rel) and rel not in found:
+            found.append(rel)
+    return found
+
+
 def _rule_file_small(p):
     agents = p.read("AGENTS.md")
     if agents is None:
         return NOT_YET, "no rule file yet"
-    lines, size_bytes = len(agents.splitlines()), len(agents.encode())
-    if lines > p.rules["rule_file_max_lines"] or size_bytes > p.rules["rule_file_max_bytes"]:
-        return WARNING, "AGENTS.md has %d lines and %d bytes; prune it" % (lines, size_bytes)
-    return PASS, "AGENTS.md has %d lines and %d bytes" % (lines, size_bytes)
+    words = len(agents.split())
+    gone = missing_paths(p, agents)
+    if words > p.rules["rule_file_max_words"]:
+        return GAP, "AGENTS.md has %d words, over the %d-word ceiling; prune it" % (words, p.rules["rule_file_max_words"])
+    if gone:
+        return GAP, "AGENTS.md names paths that do not exist: %s" % ", ".join(gone)
+    if words > p.rules["rule_file_warn_words"]:
+        return WARNING, "AGENTS.md has %d words, over the %d-word warning; prune it" % (words, p.rules["rule_file_warn_words"])
+    return PASS, "AGENTS.md has %d words and every path it names exists" % words
 
 
 def has_workflows(p):
@@ -55,14 +75,14 @@ def _gate_settings(p):
         return GAP, "allow_repo_commands must not be true"
     if not p.has_top_key(text, "commands"):
         return GAP, "commands section missing"
-    if not any(g.get("after") == "review" for g in p.gates()):
-        return GAP, "no review gate: a gates entry with after: review"
+    if p.has_pr_agent_gate():
+        return GAP, "remove the PR-Agent review gate entry from gates: the gate runs no AI review"
     declared = any(line.strip() == "no_ci: true" for line in text.splitlines())
     if declared and has_workflows(p):
         return GAP, "no_ci is true but the project has CI workflows"
     if not declared and not has_workflows(p):
         return GAP, "no CI workflows and no_ci: true is not declared"
-    return PASS, ".no-mistakes.yaml has commands and a review gate, no_ci matches"
+    return PASS, ".no-mistakes.yaml has commands and no PR-Agent gate entry, no_ci matches"
 
 
 def _push_hook(p):
@@ -113,12 +133,12 @@ def _no_secrets(p):
 def _size_limit(p):
     if "baseline size" not in p.gate_text():
         return GAP, "the gate does not run baseline size"
-    over, problems, notes = size.measure(p)
+    long, problems, notes = size.measure(p)
     if problems:
         return GAP, "; ".join(problems)
     if notes:
         return WARNING, "; ".join(notes)
-    return PASS, "%d files over %d lines, none new or grown" % (len(over), p.rules["size_limit"])
+    return PASS, "%d files over %d lines, none new or grown" % (len(long), p.rules["size_warn_line"])
 
 
 def _issue_first(p):
@@ -189,6 +209,46 @@ def _tests_lint(p):
     return PASS, "the gate runs test and lint"
 
 
+def _profile_name(p, key, label, needs_tests):
+    """A rule met by naming one command in the profile; the program cannot run it, only read that it is named."""
+    if needs_tests and not has_tests(p):
+        return NOT_YET, "no tests yet"
+    if not needs_tests and not p.code_files():
+        return NOT_YET, "no code yet"
+    value = p.profile().get(key)
+    if not value:
+        return GAP, "the profile names no %s: add %s to .baseline/profile.json" % (label, key)
+    if not isinstance(value, str):
+        return GAP, "%s in .baseline/profile.json must be text" % key
+    return PASS, "%s: %s" % (label, value)
+
+
+def has_tests(p):
+    return bool(p.profile().get("test_command") or p.gate_commands().get("test")
+                or any(g.get("after") == "test" for g in p.gates()))
+
+
+def _quick_check(p):
+    status, detail = _profile_name(p, "quick_check", "quick check", False)
+    if status == PASS and p.profile()["quick_check"].startswith("none"):
+        return GAP, "the quick check has no none: name the command"
+    if status == PASS and p.profile()["quick_check"] not in (p.read("AGENTS.md") or ""):
+        return GAP, "AGENTS.md does not name the quick check: %s" % p.profile()["quick_check"]
+    return status, detail
+
+
+def _test_picker(p):
+    return _profile_name(p, "test_picker", "test picker", True)
+
+
+def _nightly_suite(p):
+    status, detail = _profile_name(p, "nightly_suite", "nightly suite", True)
+    picker = p.profile().get("test_picker")
+    if status == PASS and p.profile()["nightly_suite"].startswith("none") and isinstance(picker, str) and not picker.startswith("none"):
+        return GAP, "the test picker skips tests on each push, so the nightly suite must run the full suite: name it"
+    return status, detail
+
+
 def _vision(p):
     if p.exists("VISION.md"):
         return PASS, "VISION.md present"
@@ -205,7 +265,8 @@ CHECKS = {
     "one-rule-file": _rule_file, "rule-file-small": _rule_file_small, "gate-settings": _gate_settings,
     "push-hook": _push_hook, "agent-no-push": _agent_no_push, "no-secrets": _no_secrets,
     "size-limit": _size_limit, "issue-first": _issue_first, "infisical": _infisical,
-    "tests-lint": _tests_lint, "vision": _vision, "backpass": _backpass,
+    "tests-lint": _tests_lint, "quick-check": _quick_check, "test-picker": _test_picker,
+    "nightly-suite": _nightly_suite, "vision": _vision, "backpass": _backpass,
 }
 
 

@@ -1,7 +1,13 @@
 {
-  "languages": ["python", "shell"],
+  "languages": [
+    "python",
+    "shell"
+  ],
   "test_command": "python3 -m unittest discover -s tests -t .",
   "lint_command": "python3 -m compileall -q baselinelib bin tests",
   "gate_command": "no-mistakes",
-  "uses_secrets": false
+  "uses_secrets": false,
+  "quick_check": "python3 -B -m compileall -q baselinelib bin tests && scripts/gate",
+  "test_picker": "none: the whole suite runs in about 17 seconds",
+  "nightly_suite": "none: no CI and no scheduler; the gate runs the whole suite on every push"
 }
