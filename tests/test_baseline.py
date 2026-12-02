@@ -264,6 +264,23 @@ class Apply(Sandbox):
         baseline(work, "apply")
         self.assertIn('  lint: "baseline lint ."', (work / ".no-mistakes.yaml").read_text())
 
+    def test_apply_moves_a_set_up_projects_crew_push_line_to_the_full_skip_list(self):
+        """Intent: apply moves set-up projects' crew push lines to the full skip list."""
+        work = make(self.tmp, "docs")
+        (work / "AGENTS.md").write_text(
+            "# Notes\n\n## Branches\n\n- Agents run the gate with `no-mistakes axi run --skip pr,document,ci,test`, then stop.\n"
+            "- People push with `git push -o no-mistakes.skip=pr,document,ci,test no-mistakes <branch>`.\n"
+            "- A line with a custom skip: `no-mistakes axi run --skip pr,lint`.\n")
+        run(work, "git", "add", "-A")
+        run(work, "git", "commit", "-qm", "docs: agents")
+        baseline(work, "apply")
+        full = "pr,document,ci,test,intent,review,push"
+        text = (work / "AGENTS.md").read_text()
+        self.assertIn("`no-mistakes axi run --skip %s`, then stop." % full, text)
+        self.assertIn("`git push -o no-mistakes.skip=%s no-mistakes <branch>`" % full, text)
+        self.assertIn("`no-mistakes axi run --skip %s,lint`" % full, text)
+        self.assertEqual(baseline(work, "apply").stdout.splitlines()[0], "nothing to do: every piece apply writes is already in place")
+
     def test_projects_own_pre_push_hook_is_never_replaced(self):
         work = make(self.tmp, "purity-armor")
         result = baseline(work, "apply")
@@ -743,12 +760,84 @@ class Hook(Sandbox):
         lines = "".join("%s %s %s %s\n" % (r[0], "1" * 40, r[1], "0" * 40) for r in refs)
         return subprocess.run([str(ROOT / "hooks" / "pre-push"), remote, "url"], input=lines, capture_output=True, text=True)
 
-    def test_direct_push_is_refused_and_the_gate_remote_is_allowed(self):
-        ref = ("refs/heads/fix/a", "refs/heads/fix/a")
-        direct = self.hook("origin", ref)
-        self.assertEqual(direct.returncode, 1)
-        self.assertIn("direct push to 'origin' refused", direct.stderr)
-        self.assertEqual(self.hook("no-mistakes", ref).returncode, 0)
+    def test_the_gate_remote_is_allowed(self):
+        self.assertEqual(self.hook("no-mistakes", ("refs/heads/fix/a", "refs/heads/fix/a")).returncode, 0)
+
+    def gate_run(self, head="1" * 40, status="completed", outcome="passed-with-skips",
+                 steps=(("lint", "completed"), ("test", "skipped"), ("gate.docs-check", "completed"))):
+        """A stand-in no-mistakes that prints one run in the format the hook reads."""
+        rows = "".join("    %d,%s,x,%s\n" % (i, name, state) for i, (name, state) in enumerate(steps))
+        bin_dir = self.tmp / "gate-bin"
+        bin_dir.mkdir(exist_ok=True)
+        stub = bin_dir / "no-mistakes"
+        stub.write_text("#!/bin/sh\ncat <<'EOT'\nrun:\n  status: %s\n  outcome: %s\n  head_sha: %s\n  steps:\n%sEOT\n"
+                        % (status, outcome, head, rows))
+        stub.chmod(0o755)
+        return {"PATH": "%s:%s" % (bin_dir, os.environ["PATH"])}
+
+    def to_origin(self, env, ref="refs/heads/inf/a-topic"):
+        lines = "%s %s %s %s\n" % (ref, "1" * 40, ref, "0" * 40)
+        return subprocess.run([str(ROOT / "hooks" / "pre-push"), "origin", "url"], input=lines,
+                              capture_output=True, text=True, env={**os.environ, **env})
+
+    def test_origin_takes_the_commit_a_passing_gate_run_checked_even_with_the_test_step_skipped(self):
+        """Intent: part 4's crew flow, a gate run skipping intent, review and push, then a push of that commit to origin."""
+        result = self.to_origin(self.gate_run())
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+
+    def test_origin_refuses_a_push_the_gate_did_not_check(self):
+        """Intent: a push that was not checked by a passing gate run stays refused."""
+        cases = {
+            "another commit": ({"head": "2" * 40}, "the newest gate run checked " + "2" * 40 + ", not " + "1" * 40),
+            "a failed run": ({"outcome": "failed"}, "the newest gate run ended failed"),
+            "a run still going": ({"status": "running", "outcome": ""}, "the newest gate run is running"),
+            "a lint step that did not pass": ({"steps": (("lint", "failed"), ("test", "skipped"))},
+                                              "checks not run or not passed: lint=failed"),
+            "a gate step that did not run": ({"steps": (("lint", "completed"), ("gate.docs-check", "skipped"))},
+                                             "checks not run or not passed: gate.docs-check=skipped"),
+            "a failed test step": ({"steps": (("lint", "completed"), ("test", "failed"))},
+                                   "checks not run or not passed: test=failed"),
+            "no lint or gate step": ({"steps": (("test", "skipped"),)}, "the newest gate run lists no lint or gate step"),
+        }
+        for name, (kwargs, reason) in cases.items():
+            with self.subTest(name):
+                result = self.to_origin(self.gate_run(**kwargs))
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("push of 'inf/a-topic' to origin refused: %s." % reason, result.stderr)
+                self.assertIn("run the gate first: git push -o no-mistakes.skip=pr,document,ci,test,intent,review,push no-mistakes inf/a-topic",
+                              result.stderr)
+
+    def test_origin_is_refused_when_the_gates_runs_cannot_be_read(self):
+        empty = self.tmp / "no-gate"
+        empty.mkdir()
+        (empty / "no-mistakes").write_text("#!/bin/sh\nexit 1\n")
+        (empty / "no-mistakes").chmod(0o755)
+        result = self.to_origin({"PATH": "%s:%s" % (empty, os.environ["PATH"])})
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("could not read the gate's runs for it", result.stderr)
+
+    def test_origin_still_refuses_a_misnamed_branch_and_a_tag(self):
+        env = self.gate_run()
+        bad = self.to_origin(env, ref="refs/heads/my-branch")
+        self.assertEqual(bad.returncode, 1)
+        self.assertIn("must be named <type>/<topic>", bad.stderr)
+        tag = self.to_origin(env, ref="refs/tags/v1")
+        self.assertEqual(tag.returncode, 1)
+        self.assertIn("must be named <type>/<topic>", tag.stderr)
+
+    def test_another_remote_is_refused(self):
+        result = subprocess.run([str(ROOT / "hooks" / "pre-push"), "upstream", "url"], input="", capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("push to 'upstream' refused", result.stderr)
+
+    def test_a_real_git_push_to_origin_goes_through_the_shim_after_a_passing_gate_run(self):
+        work = make(self.tmp, "docs")
+        baseline(work, "apply")
+        head = run(work, "git", "rev-parse", "HEAD").stdout.strip()
+        env = {"BASELINE_HOME": str(ROOT), **self.gate_run(head=head)}
+        pushed = run(work, "git", "push", "origin", "chore/baseline-setup", env=env)
+        self.assertEqual(pushed.returncode, 0, pushed.stderr)
+        self.assertIn("refs/heads/chore/baseline-setup", run(work, "git", "ls-remote", "--heads", "origin").stdout)
 
     def test_branch_names_follow_type_slash_topic(self):
         self.assertEqual(self.hook("no-mistakes", ("refs/heads/inf/build-baseline-87c8",) * 2).returncode, 0)
@@ -756,13 +845,13 @@ class Hook(Sandbox):
         self.assertEqual(bad.returncode, 1)
         self.assertIn("must be named <type>/<topic>", bad.stderr)
 
-    def test_a_real_git_push_to_origin_is_refused_through_the_shim(self):
+    def test_a_real_git_push_to_origin_the_gate_did_not_check_is_refused_through_the_shim(self):
         work = make(self.tmp, "docs")
         baseline(work, "apply")
-        env = {"BASELINE_HOME": str(ROOT)}
+        env = {"BASELINE_HOME": str(ROOT), **self.gate_run(head="2" * 40)}
         pushed = run(work, "git", "push", "origin", "chore/baseline-setup", env=env)
         self.assertNotEqual(pushed.returncode, 0)
-        self.assertIn("direct push to 'origin' refused", pushed.stderr)
+        self.assertIn("push of 'chore/baseline-setup' to origin refused: the newest gate run checked", pushed.stderr)
         self.assertEqual(run(work, "git", "ls-remote", "--heads", "origin").stdout.split()[1:], ["refs/heads/main"])
 
     def test_this_projects_own_shim_runs_its_own_hook_on_a_computer_without_a_copy(self):
@@ -773,9 +862,9 @@ class Hook(Sandbox):
         run(self.tmp, "git", "init", "-q", "--bare", str(remote))
         run(work, "git", "remote", "set-url", "origin", str(remote))
         run(work, "git", "config", "core.hooksPath", ".githooks")
-        env = {"BASELINE_HOME": str(self.tmp / "none")}
+        env = {"BASELINE_HOME": str(self.tmp / "none"), **self.gate_run(head="2" * 40)}
         direct = run(work, "git", "push", "origin", "HEAD:refs/heads/fix/a", env=env)
-        self.assertIn("direct push to 'origin' refused", direct.stderr)
+        self.assertIn("push of 'fix/a' to origin refused", direct.stderr)
         run(work, "git", "remote", "add", "no-mistakes", str(remote))
         gated = run(work, "git", "push", "no-mistakes", "HEAD:refs/heads/fix/a", env=env)
         self.assertEqual(gated.returncode, 0, gated.stderr)
