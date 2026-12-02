@@ -106,7 +106,7 @@ class QuickCheckNightlyAndFleet(base.Sandbox):
         result = self.fleet(["alpha", "beta", "delta", "gamma"])
         self.assertEqual(result.stdout, (
             "WARNING  %-22s one-rule-file\n"
-            "GAP      %-22s one-rule-file, gate-settings, push-hook, agent-no-push, no-secrets, size-limit, issue-first, tests-lint, quick-check\n"
+            "GAP      %-22s one-rule-file, gate-settings, push-hook, agent-no-push, no-secrets, size-limit, issue-first, tests-lint, quick-check, lint-steps\n"
             "ERROR    %-22s UsageError: .baseline/profile.json is not valid JSON\n"
             "MISSING  %-22s no git working copy in %s, %s\n"
             "fleet: 3 of 4 projects out of step or not found\n"

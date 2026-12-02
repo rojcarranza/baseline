@@ -1,0 +1,213 @@
+"""baseline lint and the two lint rules, run through the real program on sample projects.
+
+Intent source: part 15 of the approved plan, lint rules L3 to L12: every lint step runs and every failure
+is listed (L3), today's findings are listed and may only shrink (L4), a linter for each language (L7),
+one sentence per line in docs with a fixer (L6), every test asserts (L8), unit tests start no programs
+and no test sleeps (L9, L10), UI tests find controls by name (L10), install scripts only for listed
+packages (L12). Each expected report is typed by hand.
+"""
+import json
+
+from tests import test_baseline as base
+from tests.fixtures import baseline, make, run
+
+HEADER = ("# Lint findings when each check was first listed: check, tab, path, tab, findings.\n"
+          "# A count may shrink but not grow. A check named alone had no findings then.\n")
+
+
+def write(work, files):
+    for rel, text in files.items():
+        path = work / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+
+
+def commit(work, files, message="chore: change"):
+    write(work, files)
+    run(work, "git", "add", "-A")
+    run(work, "git", "commit", "-qm", message)
+
+
+def set_up(test, files, steps=None, sample="go"):
+    """A sample with files and lint steps, after apply on main, so its list holds today's findings."""
+    work = make(test.tmp, sample)
+    profile = {"test_command": "go test ./...", "lint_steps": steps or {}}
+    commit(work, {**files, ".baseline/profile.json": json.dumps(profile)})
+    base.baseline(work, "apply")
+    run(work, "git", "checkout", "-q", "main")
+    run(work, "git", "merge", "-q", "chore/baseline-setup")
+    return work
+
+
+class EveryStepRuns(base.Sandbox):
+    def test_a_failing_step_does_not_stop_the_next_and_each_failure_is_named(self):
+        work = set_up(self, {}, {"first": "echo first broke; exit 3", "second": "exit 0", "third": "echo third broke >&2; exit 4"})
+        result = baseline(work, "lint")
+        self.assertEqual(result.stdout, (
+            "fail: step first exited 3 without naming a file and line\n"
+            "  first broke\n"
+            "fail: step third exited 4 without naming a file and line\n"
+            "  third broke\n"
+            "lint: 3 steps and 5 searches run, size and scan included, 2 failures\n"
+            "next: fix each failure; baseline lint --fix splits doc lines with more than one sentence; "
+            "a line that must stay takes the marker baseline:allow-<check>\n"))
+        self.assertEqual(result.returncode, 1)
+
+    def test_lint_runs_size_and_scan_too(self):
+        work = set_up(self, {})
+        write(work, {"big.go": "x\n" * 1001, "config.py": 'API_KEY = "sk-ant-' + "a" * 40 + '"\n'})
+        result = baseline(work, "lint")
+        self.assertEqual(result.stdout.splitlines()[:2], [
+            "fail: size big.go has 1001 lines and is not on the list",
+            "fail: scan config.py:1 Anthropic or OpenAI key"])
+        self.assertEqual(result.returncode, 1)
+
+
+class ListedFindings(base.Sandbox):
+    """A real linter's findings are listed by apply; a file may not gain new ones."""
+
+    SCRIPT = "#!/bin/sh\necho $1\n"
+    STEPS = (("shellcheck", "shellcheck -f gcc run.sh"),)
+
+    def test_apply_lists_todays_findings_and_lint_then_passes(self):
+        work = set_up(self, {"run.sh": self.SCRIPT}, dict(self.STEPS), "docs")
+        self.assertEqual((work / ".baseline-lint-known").read_text(),
+                         HEADER + "one-sentence\nstep:shellcheck\nstep:shellcheck\trun.sh\t1\n"
+                         + "test-asserts\ntest-process\ntest-sleep\nui-structure\n")
+        self.assertEqual(baseline(work, "lint").returncode, 0)
+
+    def test_a_new_finding_in_a_listed_file_fails_with_every_finding_of_that_file(self):
+        work = set_up(self, {"run.sh": self.SCRIPT}, dict(self.STEPS), "docs")
+        write(work, {"run.sh": self.SCRIPT + "echo $2\n"})
+        result = baseline(work, "lint")
+        lines = result.stdout.splitlines()
+        self.assertEqual([l.split(" [SC")[0] for l in lines[:3]], [
+            "fail: step:shellcheck run.sh:2:6: note: Double quote to prevent globbing and word splitting.",
+            "fail: step:shellcheck run.sh:3:6: note: Double quote to prevent globbing and word splitting.",
+            "fail: step:shellcheck run.sh has 2 findings, 1 listed"])
+        self.assertEqual(result.returncode, 1)
+
+    def test_a_fixed_finding_is_a_note_and_apply_lowers_the_list_but_never_raises_it(self):
+        work = set_up(self, {"run.sh": self.SCRIPT}, dict(self.STEPS), "docs")
+        commit(work, {"run.sh": "#!/bin/sh\necho \"$1\"\n"})
+        result = baseline(work, "lint")
+        self.assertEqual(result.stdout.splitlines()[0],
+                         "note: step:shellcheck run.sh shrank from 1 to 0; run baseline apply . to lower the list")
+        self.assertEqual(result.returncode, 0)
+        run(work, "git", "branch", "-qD", "chore/baseline-setup")
+        base.baseline(work, "apply")
+        self.assertNotIn("run.sh", (work / ".baseline-lint-known").read_text())
+        run(work, "git", "checkout", "-q", "main")
+        run(work, "git", "merge", "-q", "chore/baseline-setup")
+        run(work, "git", "branch", "-qD", "chore/baseline-setup")
+        commit(work, {"run.sh": self.SCRIPT + "echo $2\n"})
+        base.baseline(work, "apply")
+        self.assertNotIn("run.sh", (work / ".baseline-lint-known").read_text())
+        self.assertEqual(baseline(work, "lint").returncode, 1)
+
+    def test_a_step_not_on_the_list_fails_until_apply_lists_it(self):
+        work = set_up(self, {"run.sh": self.SCRIPT}, sample="docs")
+        commit(work, {".baseline/profile.json": json.dumps({"lint_steps": dict(self.STEPS)})})
+        result = baseline(work, "lint")
+        self.assertIn("fail: step:shellcheck is not on the list yet and has 1 findings; fix them, "
+                      "or run baseline apply . to list today's", result.stdout)
+        self.assertEqual(self.check_line(work), "GAP      17 lint-steps       step:shellcheck not on .baseline-lint-known yet: "
+                                                "run baseline apply . to list today's findings")
+
+    @staticmethod
+    def check_line(work):
+        return base.Apply.check_line(work, "lint-steps")
+
+
+class Searches(base.Sandbox):
+    def test_each_search_names_file_line_and_what_it_found(self):
+        work = set_up(self, {})
+        write(work, {
+            "docs/guide.md": "# Guide\nOne sentence. Two sentences.\n",
+            "tests/test_app.py": "import subprocess\n\ndef test_runs():\n    subprocess.run(['ls'])\n",  # baseline:allow-test-process: a sample file's text, not a process start
+            "app_test.go": "package main\n\nimport (\"testing\"; \"time\")\n\nfunc TestWait(t *testing.T) {\n"
+                           "\ttime.Sleep(time.Second)\n\tif false { t.Fatal(\"x\") }\n}\n",
+            "AppUITests/LoginTests.swift": "import XCTest\nfinal class LoginTests: XCTestCase {\n    func testLogin() {\n"
+                                           "        let app = XCUIApplication()\n        app.buttons.element(boundBy: 0).tap()\n"
+                                           "        XCTAssertTrue(app.staticTexts[\"Welcome\"].exists)\n    }\n}\n",
+        })
+        result = baseline(work, "lint")
+        self.assertEqual(result.stdout.splitlines(), [
+            "fail: one-sentence docs/guide.md:2 2 sentences on one line",
+            "fail: test-asserts tests/test_app.py:3 test_runs asserts nothing",
+            "fail: test-process tests/test_app.py:4 subprocess.run(['ls'])",  # baseline:allow-test-process: a sample file's text, not a process start
+            "fail: test-sleep app_test.go:6 time.Sleep(time.Second)",
+            "fail: ui-structure AppUITests/LoginTests.swift:5 app.buttons.element(boundBy: 0).tap()",
+            "fail: one-sentence docs/guide.md has 1 findings, 0 listed",
+            "fail: test-asserts tests/test_app.py has 1 findings, 0 listed",
+            "fail: test-process tests/test_app.py has 1 findings, 0 listed",
+            "fail: test-sleep app_test.go has 1 findings, 0 listed",
+            "fail: ui-structure AppUITests/LoginTests.swift has 1 findings, 0 listed",
+            "lint: 0 steps and 5 searches run, size and scan included, 5 failures",
+            ("next: fix each failure; baseline lint --fix splits doc lines with more than one sentence; "
+             "a line that must stay takes the marker baseline:allow-<check>")])
+
+    def test_tests_that_assert_through_their_language_pass(self):
+        work = set_up(self, {})
+        write(work, {
+            "tests/test_app.py": "def test_a():\n    assert 1 == 1\n",
+            "app_test.go": "package main\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {\n\tcheck(t, 1)\n}\n",
+            "Tests/AppTests/A.swift": "import Testing\n@Test func adds() {\n    #expect(1 + 1 == 2)\n}\n",
+            "web/a.test.ts": "test('adds', () => {\n  expect(1 + 1).toBe(2)\n})\n",
+            "tests/integration/test_cli.py": "import subprocess\n\ndef test_cli():\n    assert subprocess.run(['true']).returncode == 0\n",  # baseline:allow-test-process: a sample file's text, not a process start
+        })
+        self.assertEqual(baseline(work, "lint").returncode, 0)
+
+    def test_the_allow_marker_keeps_a_line(self):
+        work = set_up(self, {})
+        write(work, {"README.md": "Two here. Yes two.  <!-- baseline:allow-one-sentence -->\n"})
+        self.assertEqual(baseline(work, "lint").returncode, 0)
+
+
+class Fixer(base.Sandbox):
+    def test_fix_puts_each_sentence_on_its_own_line_under_its_list_item(self):
+        work = set_up(self, {})
+        write(work, {"README.md": "# App\nIt runs. It stops, e.g. Monday.\n- First item. Second part.\n"
+                                  "```\nkeep. This\n```\nSee `a. B` once.\n"})
+        result = baseline(work, "lint", "--fix")
+        self.assertEqual(result.stdout.splitlines()[0], "fixed: README.md")
+        self.assertEqual((work / "README.md").read_text(), "# App\nIt runs.\nIt stops, e.g. Monday.\n- First item.\n"
+                                                           "  Second part.\n```\nkeep. This\n```\nSee `a. B` once.\n")
+        self.assertEqual(result.returncode, 0)
+
+
+class Rules(base.Sandbox):
+    def test_a_moved_claude_md_keeps_its_findings_listed_under_agents_md(self):
+        work = make(self.tmp, "docs")
+        commit(work, {"CLAUDE.md": "Run it. Then test it.\n"})
+        base.baseline(work, "apply")
+        self.assertIn("one-sentence\tAGENTS.md\t1\n", (work / ".baseline-lint-known").read_text())
+        self.assertEqual(baseline(work, "lint").returncode, 0)
+
+    def test_a_language_with_no_linter_step_is_a_gap_until_one_is_named(self):
+        work = set_up(self, {})
+        self.assertEqual(base.Apply.check_line(work, "lint-steps"),
+                         "GAP      17 lint-steps       no lint step runs a linter for go (golangci-lint)")
+        commit(work, {".baseline/profile.json": json.dumps({"test_command": "go test ./...", "lint_steps": {"go": "golangci-lint run"}})})
+        run(work, "git", "branch", "-qD", "chore/baseline-setup")
+        base.baseline(work, "apply")
+        self.assertEqual(base.Apply.check_line(work, "lint-steps"),
+                         "PASS     17 lint-steps       the gate runs baseline lint: 1 steps and 5 searches, today's findings listed")
+
+    def install_line(self, files):
+        parent = self.tmp / str(len(list(self.tmp.iterdir())))
+        parent.mkdir()
+        work = make(parent, "docs")
+        commit(work, files)
+        return base.Apply.check_line(work, "install-scripts")
+
+    def test_npm_packages_without_an_install_script_allowlist_are_a_gap(self):
+        self.assertEqual(self.install_line({"worker/package.json": "{\"name\": \"worker\"}\n"}),
+                         "GAP      18 install-scripts  worker/package.json lets every package run install scripts: "
+                         "set ignore-scripts=true in .npmrc, or list the allowed packages in pnpm's onlyBuiltDependencies")
+
+    def test_ignore_scripts_or_a_pnpm_allowlist_passes(self):
+        for files in ({"package.json": "{}\n", ".npmrc": "ignore-scripts=true\n"},
+                      {"package.json": "{\"pnpm\": {\"onlyBuiltDependencies\": [\"esbuild\"]}}\n"}):
+            with self.subTest(files=files):
+                self.assertEqual(self.install_line(files), "PASS     18 install-scripts  install scripts run only for listed packages")

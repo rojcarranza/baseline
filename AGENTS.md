@@ -24,5 +24,6 @@ The skill is `skills/baseline/SKILL.md`, the program is `bin/baseline`, and the 
 - The program asks no questions and never reads stdin.
 - A test states the exact report it expects. Never compute an expected report with the code under test.
 ## Maintaining this file
-Keep it for what almost every session here needs. Do not repeat the code
-or the personal rule file. Prefer pruning to adding.
+Keep it for what almost every session here needs.
+Do not repeat the code or the personal rule file.
+Prefer pruning to adding.

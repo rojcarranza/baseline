@@ -7,7 +7,7 @@ Set up by hand, each project drifts from the last one, and nothing says which pi
 
 **baseline** is a skill and a check program.
 The skill reads a project, new or existing, and tailors the parts that depend on it.
-The program checks 16 rules, writes the fixed pieces on a branch, and tells you what is missing on the computer.
+The program checks 18 rules, writes the fixed pieces on a branch, and tells you what is missing on the computer.
 You approve one pull request.
 
 - **Checked, not remembered** - each rule names one owner and one program that enforces it.
@@ -54,7 +54,7 @@ no-mistakes, backpass and vision also leave a file in a project, once the projec
   ▼
 ┌──────────────┐   ┌──────────────┐   ┌──────────────┐   ┌──────────────┐
 │ read the     │   │ check        │   │ tailor the   │   │ one pull     │
-│ project      │──▶│ 16 rules     │──▶│ fix          │──▶│ request      │
+│ project      │──▶│ 18 rules     │──▶│ fix          │──▶│ request      │
 │              │   │              │   │              │   │              │
 │ languages    │   │ pass, gap,   │   │ gate         │   │ through the  │
 │ tests, lint  │   │ warning or   │   │ commands,    │   │ gate; you    │
@@ -115,8 +115,45 @@ The gate fails when this list and that file differ.
 1. **It reads.** The project's languages, how its tests and lint run, its rule files, hooks, secret handling and files over the size limit. It writes them to `.baseline/profile.json`.
 2. **It shows.** The two-line rule file summary and the link to this page, before anything else.
 3. **It checks.** One line per rule: pass, gap, warning or not yet. Not yet means the rule applies later, such as a vision file after about 30 merged pull requests.
-4. **It adds.** On a new branch, never pushed: `AGENTS.md` with the baseline block, a one-line `CLAUDE.md`, `.no-mistakes.yaml` with no PR-Agent entry (an existing one is removed), `.githooks/pre-push`, a deny rule for direct pushes by the agent, `.env` in `.gitignore`, and the list of code files already over 900 lines. A project's own `CLAUDE.md` moves into `AGENTS.md` with its history kept.
+4. **It adds.** On a new branch, never pushed: `AGENTS.md` with the baseline block, a one-line `CLAUDE.md`, `.no-mistakes.yaml` with `baseline lint .` as its lint and no PR-Agent entry (an existing one is removed), `.githooks/pre-push`, a deny rule for direct pushes by the agent, `.env` in `.gitignore`, the list of code files already over 900 lines and the list of today's lint findings. A project's own `CLAUDE.md` moves into `AGENTS.md` with its history kept.
 5. **It asks you** only for what is yours: a command it cannot find, two rule files that both hold text, a hook the project wrote, a suspected secret.
+
+## Lint
+
+The gate's lint is one command, `baseline lint .`, so every step runs and every failure is listed.
+The project's own lint commands live in the profile as named `lint_steps`, one command each.
+A step that fails is a finding when its output names a file and line, as compilers and linters do.
+
+```
+ .baseline/profile.json       baseline lint .                        .baseline-lint-known
+┌──────────────────────┐     ┌────────────────────────────────┐     ┌─────────────────────┐
+│ lint_steps           │     │ every step, never stopping     │     │ check, path, count  │
+│   swift-format       │────▶│ five searches of docs and tests│◀───▶│ written by apply    │
+│   golangci-lint      │     │ size check and secret scanner  │     │ may shrink, never   │
+│   generator check    │     │ fails on a new finding         │     │ grow                │
+└──────────────────────┘     └────────────────────────────────┘     └─────────────────────┘
+```
+
+Today's findings are listed by `baseline apply`, so a new linter starts strict without a mass fix first.
+A file may not gain findings, and apply lowers a count when a file has fewer.
+A check that is not on the list yet fails until apply lists it.
+
+Each language needs a step that runs its linter: swift-format or swiftlint for Swift, ruff for Python, golangci-lint for Go, eslint or biome for JavaScript and TypeScript, shellcheck for shell.
+A file generator gets a step that runs it and fails when its output differs from the committed files.
+Where the code has layers, a step checks their imports: golangci-lint's depguard for Go, package targets for Swift.
+
+The five searches:
+
+| Search | Finds | In |
+| --- | --- | --- |
+| `one-sentence` | A line of prose with more than one sentence | Markdown files, outside code, tables and the baseline's own blocks |
+| `test-asserts` | A test function that asserts nothing | Python, Go, Swift and JavaScript tests |
+| `test-sleep` | A fixed sleep; a test waits for state instead | All tests |
+| `test-process` | A test that starts a program | Unit tests; UI, end-to-end and integration folders may |
+| `ui-structure` | A control found by its place on screen, not its name or role | UI and end-to-end tests |
+
+A line that must stay takes the marker `baseline:allow-<search>`, such as `baseline:allow-test-sleep`.
+`baseline lint --fix` puts each sentence on its own line, indented under its list item.
 
 ## Gated projects
 
@@ -145,6 +182,7 @@ To gate a project, add it under `gated_projects` with the commands its CI runs, 
 | `baseline` | State of the project, the two-line rule file summary, this page's link |
 | `baseline check [project]` | One line per rule. Exit 1 when a gap exists. Changes nothing |
 | `baseline apply [project]` | Writes missing pieces on `chore/baseline-setup`. Never pushes |
+| `baseline lint [project]` | Runs every lint step in the profile, then the baseline's searches, the size check and the scanner, and lists every failure. Exit 1 when a finding is new or a listed count grew. With `--fix` it first splits doc lines that hold more than one sentence |
 | `baseline doctor` | Tools and per-computer pieces, present or missing |
 | `baseline fleet` | Checks every project on the fleet list in `rules/rules.json`, one line each, for the weekly audit. Each project is searched for in the folders named by `BASELINE_PROJECTS` (separated like `PATH`), by default `~/Dev/github.com/rojcarranza` and the Infinitary fleet folder. A project whose check fails to run shows as ERROR. Exit 1 when one is out of step, in error or not found |
 | `baseline gated [repo]` | The gated projects, or one project's push-guard checks as JSON lines. Exit 1 when it is not gated |
@@ -154,7 +192,7 @@ To gate a project, add it under `gated_projects` with the commands its CI runs, 
 
 Exit codes: 0 ok, 1 a gap or finding, 2 a usage error.
 
-The 16 rules, in `rules/rules.json`, each with an owner, an enforcer and when it applies:
+The 18 rules, in `rules/rules.json`, each with an owner, an enforcer and when it applies:
 
 | # | Rule | Owner | Enforced by | When |
 | --- | --- | --- | --- | --- |
@@ -174,13 +212,15 @@ The 16 rules, in `rules/rules.json`, each with an owner, an enforcer and when it
 | 14 | A nightly full suite on main, or `none: <reason>` | project | check program | first tests |
 | 15 | A vision file | project | reminder | about 30 merges |
 | 16 | backpass settings | project | reminder | after 2 sessions |
+| 17 | The gate's lint is `baseline lint`: every step runs, a linter for each language, today's findings listed | baseline | gate | first code |
+| 18 | Only listed npm packages run install scripts | project | check program | first npm package |
 
 ## Project layout
 
 ```
 skills/baseline/SKILL.md   the agent's contract
 bin/baseline               the program's entry point
-baselinelib/               checks, apply, doctor, fleet, gated, scanner, size check
+baselinelib/               checks, apply, lint, doctor, fleet, gated, scanner, size check
 rules/rules.json           the rule list, the six working rules, the tool list, the gated projects, the fleet list
 hooks/pre-push             the shared hook the project shims point to
 templates/                 the starter AGENTS.md and the hook shim

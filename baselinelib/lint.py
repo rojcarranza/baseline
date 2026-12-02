@@ -1,0 +1,401 @@
+"""lint: run every lint step of the project and the baseline's own searches, and list every failure.
+
+A finding is (check, path, line, what). Today's findings sit in a list that may shrink but not grow,
+so a new check starts strict without a mass fix first.
+"""
+import re
+import subprocess
+from pathlib import Path
+
+from . import scan, size
+from .project import SKIPPED_PARTS, UsageError
+
+LIST_FILE = ".baseline-lint-known"
+HEADER = ("# Lint findings when each check was first listed: check, tab, path, tab, findings.\n"
+          "# A count may shrink but not grow. A check named alone had no findings then.\n")
+STEP = "step:"
+# A list counts findings per file, so which one is new is unknown; a file's first few are shown, never thousands.
+SHOWN = 10
+SEARCHES = ("one-sentence", "test-asserts", "test-sleep", "test-process", "ui-structure")
+# A step's own output names a finding as path:line, the form compilers and linters share.
+LOCATION = re.compile(r"^(?:\./)?([^\s:][^:]*?):(\d+)[:\s]")
+LINTERS = {
+    "swift": ((".swift",), ("swift-format", "swiftlint")),
+    "python": ((".py",), ("ruff",)),
+    "go": ((".go",), ("golangci-lint",)),
+    "javascript": ((".ts", ".tsx", ".js", ".jsx", ".mjs"), ("eslint", "biome")),
+    "shell": ((".sh", ".bash"), ("shellcheck",)),
+}
+
+
+def lint_steps(project):
+    """The profile's lint steps as (name, command); a value that is not an object of text is an error."""
+    steps = project.profile().get("lint_steps", {})
+    if not isinstance(steps, dict) or not all(isinstance(v, str) and v for v in steps.values()):
+        raise UsageError("lint_steps in .baseline/profile.json must map each step name to its command")
+    return list(steps.items())
+
+
+def missing_linters(project):
+    """Languages with code but no lint step that runs one of their linters."""
+    commands = " ".join(c for _, c in lint_steps(project))
+    suffixes = {Path(f).suffix for f in project.code_files()}
+    return [name for name, (exts, tools) in LINTERS.items()
+            if suffixes.intersection(exts) and not any(t in commands for t in tools)]
+
+
+# ---- which files are tests
+
+def is_test(rel):
+    path = Path(rel)
+    name, parts = path.name, path.parts[:-1]
+    if path.suffix == ".py":
+        return name.startswith("test_") or name.endswith("_test.py") or "tests" in parts
+    if path.suffix == ".go":
+        return name.endswith("_test.go")
+    if path.suffix == ".swift":
+        return any(p.endswith("Tests") for p in parts)
+    if path.suffix in (".ts", ".tsx", ".js", ".jsx", ".mjs"):
+        return bool(re.search(r"\.(test|spec)\.", name)) or "__tests__" in parts or "e2e" in parts
+    return False
+
+
+def is_ui_test(rel):
+    """UI, end-to-end and integration tests may start programs; only UI tests drive screens."""
+    lowered = [p.lower() for p in Path(rel).parts[:-1]]
+    return any("uitest" in p or p in ("e2e", "playwright") for p in lowered)
+
+
+def is_integration(rel):
+    return is_ui_test(rel) or any("integration" in p.lower() for p in Path(rel).parts)
+
+
+# ---- line searches
+
+SLEEP = {
+    ".py": r"\btime\.sleep\(|\basyncio\.sleep\(",
+    ".go": r"\btime\.Sleep\(",
+    ".swift": r"(?<![\w.])u?sleep\(|\bThread\.sleep\(|\bTask\.sleep\(",
+    "js": r"\bwaitForTimeout\(|\bsetTimeout\(|(?<![\w.])sleep\(",
+}
+PROCESS = {
+    ".py": r"\bsubprocess\.|\bos\.(system|popen)\(",
+    ".go": r"\bexec\.Command(Context)?\(",
+    ".swift": r"\bProcess\(\)",
+    "js": r"\bchild_process\b|\b(execSync|execFileSync|spawnSync)\(",
+}
+STRUCTURE = {
+    ".swift": r"\.element\(boundBy:",
+    "js": r"\.nth\(|\.locator\(\s*['\"`][^'\"`]*[.#>\[]",
+}
+
+
+def _kind(rel):
+    suffix = Path(rel).suffix
+    return "js" if suffix in (".ts", ".tsx", ".js", ".jsx", ".mjs") else suffix
+
+
+def _line_search(check, table, rel, lines):
+    pattern = table.get(_kind(rel))
+    if not pattern:
+        return []
+    found = []
+    for number, line in enumerate(lines, 1):
+        if "baseline:allow-" + check not in line and re.search(pattern, line):
+            found.append((check, rel, number, line.strip()[:80]))
+    return found
+
+
+# ---- every test asserts
+
+ASSERTS = {
+    ".py": r"\bassert|\bfail\(|\braises\(",
+    ".go": r"\.(Error|Errorf|Fatal|Fatalf|Fail|FailNow)\(|\b(assert|require)\.|\.Run\(|\(t[,)]|,\s*t[,)]",
+    ".swift": r"\bXCT(Assert\w*|Fail|Unwrap)\b|#expect\b|#require\b",
+    "js": r"\bexpect\(|\bassert\b",
+}
+TEST_START = {
+    ".py": re.compile(r"^(\s*)(?:async\s+)?def (test\w*)\("),
+    ".go": re.compile(r"^func (Test\w*)\(\w+ \*testing\.T\)"),
+    ".swift": re.compile(r"^\s*(?:@Test\b.*\s)?(?:\w+\s+)*func (test\w*|\w+)\(\)"),
+    "js": re.compile(r"^\s*(?:it|test)(?:\.only|\.skip)?\(\s*(['\"`])(.*?)\1"),
+}
+
+
+def _brace_body(lines, start):
+    """Lines from start to the line closing the first brace opened on or after it."""
+    depth, opened = 0, False
+    for end in range(start, len(lines)):
+        for char in lines[end]:
+            if char == "{":
+                depth, opened = depth + 1, True
+            elif char == "}":
+                depth -= 1
+        if opened and depth <= 0:
+            return lines[start:end + 1]
+    return lines[start:]
+
+
+def _indent_body(lines, start, indent):
+    body = [lines[start]]
+    for line in lines[start + 1:]:
+        if line.strip() and len(line) - len(line.lstrip()) <= indent:
+            break
+        body.append(line)
+    return body
+
+
+def _no_assert(rel, lines):
+    kind = _kind(rel)
+    start_re, assert_re = TEST_START.get(kind), ASSERTS.get(kind)
+    if not start_re:
+        return []
+    found = []
+    for number, line in enumerate(lines, 1):
+        match = start_re.match(line)
+        if not match or "baseline:allow-test-asserts" in line:
+            continue
+        if kind == ".swift" and not match.group(1).startswith("test") and "@Test" not in line \
+                and not (number > 1 and "@Test" in lines[number - 2]):
+            continue
+        if kind == ".py":
+            body, name = _indent_body(lines, number - 1, len(match.group(1))), match.group(2)
+        else:
+            body = _brace_body(lines, number - 1)
+            name = match.group(2) if kind == "js" else match.group(1)
+        if not re.search(assert_re, "\n".join(body[1:] if kind == ".py" else body)):
+            found.append(("test-asserts", rel, number, "%s asserts nothing" % name))
+    return found
+
+
+# ---- one sentence per line in docs
+
+# A sentence ends at . ! or ? and any closing marks, before a space and a capital, a digit or an opening mark.
+BOUNDARY = re.compile(r"(?<=[.!?])([*_\"')\]]*)\s+(?=[A-Z0-9*_\"(\[`])")
+ABBREVIATIONS = ("e.g.", "i.e.", "etc.", "vs.", "cf.", "Mr.", "Mrs.", "Ms.", "Dr.", "St.", "No.", "approx.")
+PREFIX = re.compile(r"^(\s*(?:>\s*)*)((?:[-*+]|\d+[.)])\s+)?")
+
+
+def _masked(text):
+    """The text with inline code and link targets blanked, so their dots are never boundaries."""
+    text = re.sub(r"`[^`]*`", lambda m: "x" * len(m.group(0)), text)
+    return re.sub(r"\]\([^)]*\)", lambda m: "x" * len(m.group(0)), text)
+
+
+def _boundaries(line):
+    masked = _masked(line)
+    cuts = []
+    for match in BOUNDARY.finditer(masked):
+        before = masked[:match.start()]
+        if before.endswith(ABBREVIATIONS) or re.search(r"(^|\s)\S$", before[:-1]):
+            continue
+        cuts.append((match.start() + len(match.group(1)), match.end()))
+    return cuts
+
+
+def _prose_lines(lines):
+    """Yield (index, line) for lines of prose: not code, tables, headings, HTML or the baseline's own blocks."""
+    fence, owned = None, False
+    for index, line in enumerate(lines):
+        stripped = line.strip()
+        if index == 0 and stripped == "---":
+            fence = "---"
+            continue
+        if fence:
+            if stripped.startswith(fence):
+                fence = None
+            continue
+        if stripped.startswith(("```", "~~~")):
+            fence = stripped[:3]
+            continue
+        if re.match(r"<!-- baseline:[\w:]*start", stripped):
+            owned = True
+        if owned:
+            owned = not re.match(r"<!-- baseline:[\w:]*end", stripped)
+            continue
+        if not stripped or stripped.startswith(("|", "#", "<", "[")) or line.startswith(("    ", "\t")):
+            continue
+        yield index, line
+
+
+def _sentences(rel, lines):
+    found = []
+    for index, line in _prose_lines(lines):
+        if "baseline:allow-one-sentence" not in line and _boundaries(line):
+            found.append(("one-sentence", rel, index + 1, "%d sentences on one line" % (len(_boundaries(line)) + 1)))
+    return found
+
+
+def split_sentences(text):
+    """The fixer: one sentence per line, continuation lines indented under a list item or quote."""
+    lines = text.split("\n")
+    for index, line in reversed(list(_prose_lines(lines))):
+        cuts = _boundaries(line)
+        if not cuts or "baseline:allow-one-sentence" in line:
+            continue
+        quote, marker = PREFIX.match(line).groups()
+        indent = quote + " " * len(marker or "")
+        pieces, last = [], 0
+        for end, start in cuts:
+            pieces.append(line[last:end])
+            last = start
+        pieces.append(line[last:])
+        lines[index:index + 1] = [pieces[0]] + [indent + p for p in pieces[1:]]
+    return "\n".join(lines)
+
+
+# ---- running it all
+
+def search(project, planned=None):
+    """The baseline's own findings in the project's files, read as planned (path to text) where apply will write them."""
+    planned = planned or {}
+    found = []
+    for rel in sorted(set(project.files()) | set(planned)):
+        # A changelog is written by release tooling, never by hand.
+        is_doc = rel.endswith(".md") and Path(rel).name != "CHANGELOG.md" and not SKIPPED_PARTS.intersection(Path(rel).parts)
+        if not (is_doc or (is_test(rel) and project.is_code(rel))):
+            continue
+        text = planned.get(rel)
+        if text is None:
+            path = project.root / rel
+            if path.stat().st_size > scan.MAX_BYTES:
+                continue
+            text = path.read_text(errors="replace")
+        lines = text.splitlines()
+        if is_doc:
+            found += _sentences(rel, lines)
+            continue
+        found += _no_assert(rel, lines)
+        found += _line_search("test-sleep", SLEEP, rel, lines)
+        if is_ui_test(rel):
+            found += _line_search("ui-structure", STRUCTURE, rel, lines)
+        if not is_integration(rel):
+            found += _line_search("test-process", PROCESS, rel, lines)
+    return found
+
+
+def run_steps(project):
+    """Run every lint step, never stopping at a failure. Return (findings, failures without a location)."""
+    files = set(project.files())
+    found, broken = [], []
+    for name, command in lint_steps(project):
+        result = subprocess.run(["sh", "-c", command], cwd=project.root, capture_output=True, text=True,
+                                stdin=subprocess.DEVNULL, check=False)
+        if result.returncode == 0:
+            continue
+        output = (result.stdout + result.stderr).splitlines()
+        located = [(STEP + name, m.group(1), int(m.group(2)), line.strip()[:120])
+                   for line in output for m in [LOCATION.match(line)] if m and m.group(1) in files]
+        if located:
+            found += located
+        else:
+            broken.append((name, result.returncode, output[-10:]))
+    return found, broken
+
+
+def checks_run(project):
+    return list(SEARCHES) + [STEP + name for name, _ in lint_steps(project)]
+
+
+def read_list(project):
+    """Return (checks named, {(check, path): count})."""
+    named, counts = set(), {}
+    for line in (project.read(LIST_FILE) or "").splitlines():
+        if not line.strip() or line.startswith("#"):
+            continue
+        parts = line.split("\t")
+        named.add(parts[0])
+        if len(parts) == 3 and parts[2].strip().isdigit():
+            counts[(parts[0], parts[1])] = int(parts[2])
+    return named, counts
+
+
+def tally(found):
+    counts = {}
+    for check, rel, _, _ in found:
+        counts[(check, rel)] = counts.get((check, rel), 0) + 1
+    return counts
+
+
+def compare(found, named, listed, run):
+    """Return (problems, notes, failing findings) against the list."""
+    counts = tally(found)
+    problems, notes, failing = [], [], []
+    for check in run:
+        if check not in named:
+            mine = [k for k in counts if k[0] == check]
+            if mine:
+                problems.append("%s is not on the list yet and has %d findings; fix them, or run baseline apply . to list today's"
+                                % (check, sum(counts[k] for k in mine)))
+                failing += [f for f in found if f[0] == check]
+    for key, count in sorted(counts.items()):
+        if key[0] not in named:
+            continue
+        was = listed.get(key, 0)
+        if count > was:
+            problems.append("%s %s has %d findings, %d listed" % (key[0], key[1], count, was))
+            failing += [f for f in found if (f[0], f[1]) == key]
+    for key, was in sorted(listed.items()):
+        if key[0] in run and counts.get(key, 0) < was:
+            notes.append("%s %s shrank from %d to %d; run baseline apply . to lower the list" % (key[0], key[1], was, counts.get(key, 0)))
+    return problems, notes, failing
+
+
+def render_list(named, counts):
+    lines = []
+    for check in sorted(named):
+        lines.append(check + "\n")
+        lines += ["%s\t%s\t%d\n" % (c, rel, n) for (c, rel), n in sorted(counts.items()) if c == check and n]
+    return HEADER + "".join(lines)
+
+
+def updated_list(project, found):
+    """The list after apply: a check not yet named is added with today's findings; a named one may only fall."""
+    named, listed = read_list(project)
+    today = tally(found)
+    counts = {key: n for key, n in today.items() if key[0] not in named}
+    counts.update({key: min(was, today.get(key, 0)) for key, was in listed.items()})
+    return render_list(set(checks_run(project)) | named, counts)
+
+
+def run(project, out, fix=False):
+    if fix:
+        for rel in sorted({f[1] for f in search(project) if f[0] == "one-sentence"}):
+            path = project.root / rel
+            path.write_text(split_sentences(path.read_text()))
+            out("fixed: %s" % rel)
+    found, broken = run_steps(project)
+    found += search(project)
+    named, listed = read_list(project)
+    problems, notes, failing = compare(found, named, listed, checks_run(project))
+    _, size_problems, _ = size.measure(project)
+    secrets = scan.scan(project)
+    shown = {}
+    for check, rel, number, what in failing:
+        shown[(check, rel)] = shown.get((check, rel), 0) + 1
+        if shown[(check, rel)] <= SHOWN:
+            # A step's own line already starts with its file and line.
+            out("fail: %s %s" % (check, what) if check.startswith(STEP) else "fail: %s %s:%d %s" % (check, rel, number, what))
+    for (check, rel), count in shown.items():
+        if count > SHOWN:
+            out("fail: %s %s: %d more findings in this file, not shown" % (check, rel, count - SHOWN))
+    for line in problems:
+        out("fail: " + line)
+    for name, code, tail in broken:
+        out("fail: step %s exited %d without naming a file and line" % (name, code))
+        for line in tail:
+            out("  " + line)
+    for line in size_problems:
+        out("fail: size " + line)
+    for rel, number, name in secrets:
+        out("fail: scan %s:%d %s" % (rel, number, name))
+    for line in notes:
+        out("note: " + line)
+    failures = len(problems) + len(broken) + len(size_problems) + len(secrets)
+    out("lint: %d steps and %d searches run, size and scan included, %d failures"
+        % (len(lint_steps(project)), len(SEARCHES), failures))
+    if failures:
+        out("next: fix each failure; baseline lint --fix splits doc lines with more than one sentence; "
+            "a line that must stay takes the marker baseline:allow-<check>")
+    return 1 if failures else 0
+

@@ -2,5 +2,5 @@
 no_ci: true
 allow_repo_commands: false
 commands:
-  lint: "python3 -B -m compileall -q baselinelib bin tests && shellcheck hooks/pre-push templates/pre-push.shim .githooks/pre-push scripts/gate && PATH=\"$PWD/bin:$PATH\" sh -c 'baseline size . && baseline scan .'"
+  lint: "PATH=\"$PWD/bin:$PATH\" baseline lint ."
   test: "scripts/gate"

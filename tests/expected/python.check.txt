@@ -14,5 +14,7 @@ NOT YET  13 test-picker      no tests yet
 NOT YET  14 nightly-suite    no tests yet
 NOT YET  15 vision           no VISION.md; vision works after about 30 merges
 NOT YET  16 backpass         no backpass settings; add them after 2 agent sessions
-summary: 0 pass, 9 gap, 0 warning, 7 not yet
+GAP      17 lint-steps       the gate's lint does not run baseline lint .
+NOT YET  18 install-scripts  no npm packages
+summary: 0 pass, 10 gap, 0 warning, 8 not yet
 next: run baseline apply . to write the missing pieces

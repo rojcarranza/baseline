@@ -5,12 +5,12 @@ import re
 import stat
 import subprocess
 
-from . import block, checks, size
+from . import block, checks, lint, size
 from .project import HOME, UsageError, git
 
 BRANCH = "chore/baseline-setup"
 DENY = "Bash(git push:*)"
-GATE_STEPS = " && baseline size . && baseline scan ."
+GATE_LINT = "baseline lint ."
 
 
 def _starter(p):
@@ -64,31 +64,25 @@ def _agent_settings(p, notes):
     return {".claude/settings.json": json.dumps(data, indent=2) + "\n"}
 
 
-def _own_lint(value):
-    """The project's own lint segments, apart from the baseline size and scan steps."""
-    return [seg for seg in value.split("&&") if seg.strip() and not re.search(r"baseline (size|scan)", seg)]
-
-
 def _gate(p, notes):
     text = p.read(".no-mistakes.yaml")
-    lint = p.profile().get("lint_command")
     test = p.profile().get("test_command")
     if text is None:
         lines = ["# Gate settings, read from the default branch. Project commands stay off."]
         if not checks.has_workflows(p):
             lines.append("no_ci: true")
         lines += ["allow_repo_commands: false", "commands:"]
-        lines.append("  lint: " + json.dumps((lint + GATE_STEPS) if lint else GATE_STEPS[4:]))
+        lines.append("  lint: " + json.dumps(GATE_LINT))
         if test:
             lines.append("  test: " + json.dumps(test))
         return {".no-mistakes.yaml": "\n".join(lines) + "\n"}
     lines = text.splitlines()
     if not p.has_top_key(text, "commands"):
-        lines += ["commands:", "  lint: " + json.dumps((lint + GATE_STEPS) if lint else GATE_STEPS[4:])]
+        lines += ["commands:", "  lint: " + json.dumps(GATE_LINT)]
     elif _commands_flow(lines):
         notes.append("commands is written inline; write it as a block with one key per line, then run apply again")
     else:
-        lines = _extend_lint(lines, notes, lint)
+        lines = _extend_lint(p, lines, notes)
     if test and not p.gate_commands().get("test") and not _commands_flow(lines) \
             and not any(g.get("after") == "test" for g in p.gates()):
         start = next(i for i, l in enumerate(lines) if l.startswith("commands:"))
@@ -150,12 +144,12 @@ def _lint_value(raw, notes):
     elif raw[:1] not in ('"', "'", "|", ">", "&", "*", "!"):
         # A trailing comment would swallow the steps added after it.
         return re.sub(r"\s+#.*$", "", raw)
-    notes.append("commands.lint is too complex to extend; add baseline size and baseline scan by hand")
+    notes.append("commands.lint is too complex to extend; make it baseline lint . by hand")
     return None
 
 
-def _extend_lint(lines, notes, profile_lint=None):
-    """Add the size and scan steps, and the profile's lint command when the gate has none of its own."""
+def _extend_lint(p, lines, notes):
+    """Put baseline lint in place of the baseline's size and scan steps; the project's own steps stay for the owner to move."""
     start = next(i for i, l in enumerate(lines) if l.startswith("commands:"))
     end = next((i for i in range(start + 1, len(lines)) if lines[i][:1] not in (" ", "\t", "", "#")), len(lines))
     for i in range(start + 1, end):
@@ -164,14 +158,14 @@ def _extend_lint(lines, notes, profile_lint=None):
             value = _lint_value(stripped[5:].strip(), notes)
             if value is None:
                 return lines
-            if profile_lint and not _own_lint(value):
-                value = " && ".join([profile_lint] + [seg.strip() for seg in value.split("&&") if seg.strip()])
-            suffix = "" if "baseline size" in value else " && baseline size ."
-            suffix += "" if "baseline scan" in value else " && baseline scan ."
-            if suffix or value != _lint_value(stripped[5:].strip(), []):
-                lines[i] = lines[i][:len(lines[i]) - len(lines[i].lstrip())] + "lint: " + json.dumps(value + suffix if value else GATE_STEPS[4:])
+            # A segment the profile already names as a lint step runs inside baseline lint, so it leaves the line.
+            steps = p.profile().get("lint_steps")
+            named = set(steps.values()) if isinstance(steps, dict) else set()
+            new = " && ".join([seg for seg in checks.own_lint_segments(value) if seg not in named] + [GATE_LINT])
+            if new != value or not stripped[5:].strip().startswith('"'):
+                lines[i] = lines[i][:len(lines[i]) - len(lines[i].lstrip())] + "lint: " + json.dumps(new)
             return lines
-    lines.insert(start + 1, _commands_indent(lines, start) + "lint: " + json.dumps((profile_lint + GATE_STEPS) if profile_lint else GATE_STEPS[4:]))
+    lines.insert(start + 1, _commands_indent(lines, start) + "lint: " + json.dumps(GATE_LINT))
     return lines
 
 
@@ -184,6 +178,16 @@ def _long_files(p):
     kept = {rel: min(listed[rel], over[rel]) for rel in listed if rel in over}
     new = size.render_list(kept)
     return {} if new == p.read(size.LIST_FILE) else {size.LIST_FILE: new}
+
+
+def _lint_list(p, changes, notes):
+    """List today's lint findings, counted as the files will be once this run's other changes are written."""
+    found, broken = lint.run_steps(p)
+    found += lint.search(p, changes)
+    for name, code, _ in broken:
+        notes.append("lint step %s exited %d without naming a file and line; fix it, then run apply again" % (name, code))
+    new = lint.updated_list(p, found)
+    return {} if new == p.read(lint.LIST_FILE) else {lint.LIST_FILE: new}
 
 
 def _hook(p, notes):
@@ -207,6 +211,7 @@ def plan(p):
         changes.update(part)
     # The long-file list depends on code files only, so it is planned from the current tree.
     changes.update(_long_files(p))
+    changes.update(_lint_list(p, changes, notes))
     return changes, notes
 
 

@@ -10,5 +10,6 @@
 ## Project rules
 <Rules that are true only in this project.>
 ## Maintaining this file
-Keep it for what almost every session here needs. Do not repeat the code
-or the personal rule file. Prefer pruning to adding.
+Keep it for what almost every session here needs.
+Do not repeat the code or the personal rule file.
+Prefer pruning to adding.

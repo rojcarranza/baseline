@@ -1,0 +1,27 @@
+# Lint findings when each check was first listed: check, tab, path, tab, findings.
+# A count may shrink but not grow. A check named alone had no findings then.
+one-sentence
+one-sentence	AGENTS.md	3
+one-sentence	README.md	9
+one-sentence	skills/baseline/SKILL.md	46
+step:compile
+step:ruff
+step:ruff	baselinelib/apply.py	1
+step:ruff	baselinelib/block.py	1
+step:ruff	baselinelib/checks.py	1
+step:ruff	baselinelib/cli.py	1
+step:ruff	baselinelib/doctor.py	3
+step:ruff	baselinelib/fleet.py	1
+step:ruff	baselinelib/project.py	3
+step:ruff	baselinelib/readme.py	2
+step:ruff	tests/fixtures.py	1
+step:ruff	tests/test_baseline.py	15
+step:ruff	tests/test_profile_rules_and_fleet.py	1
+step:shellcheck
+test-asserts
+test-process
+test-process	tests/fixtures.py	2
+test-process	tests/test_baseline.py	7
+test-process	tests/test_profile_rules_and_fleet.py	2
+test-sleep
+ui-structure

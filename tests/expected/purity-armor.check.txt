@@ -14,5 +14,7 @@ GAP      13 test-picker      the profile names no test picker: add test_picker t
 GAP      14 nightly-suite    the profile names no nightly suite: add nightly_suite to .baseline/profile.json
 NOT YET  15 vision           no VISION.md; vision works after about 30 merges
 NOT YET  16 backpass         no backpass settings; add them after 2 agent sessions
-summary: 1 pass, 10 gap, 0 warning, 5 not yet
+GAP      17 lint-steps       the gate's lint does not run baseline lint .
+NOT YET  18 install-scripts  no npm packages
+summary: 1 pass, 11 gap, 0 warning, 6 not yet
 next: run baseline apply . to write the missing pieces
