@@ -16,5 +16,6 @@ NOT YET  15 vision           no VISION.md; vision works after about 30 merges
 NOT YET  16 backpass         no backpass settings; add them after 2 agent sessions
 GAP      17 lint-steps       the gate's lint does not run baseline lint .
 NOT YET  18 install-scripts  no npm packages
-summary: 1 pass, 11 gap, 0 warning, 6 not yet
+GAP      19 test-split       the profile names no unit test command: add unit_tests to .baseline/profile.json
+summary: 1 pass, 12 gap, 0 warning, 6 not yet
 next: run baseline apply . to write the missing pieces

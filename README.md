@@ -7,7 +7,7 @@ Set up by hand, each project drifts from the last one, and nothing says which pi
 
 **baseline** is a skill and a check program.
 The skill reads a project, new or existing, and tailors the parts that depend on it.
-The program checks 18 rules, writes the fixed pieces on a branch, and tells you what is missing on the computer.
+The program checks 19 rules, writes the fixed pieces on a branch, and tells you what is missing on the computer.
 You approve one pull request.
 
 - **Checked, not remembered** - each rule names one owner and one program that enforces it.
@@ -54,7 +54,7 @@ no-mistakes, backpass and vision also leave a file in a project, once the projec
   ▼
 ┌──────────────┐   ┌──────────────┐   ┌──────────────┐   ┌──────────────┐
 │ read the     │   │ check        │   │ tailor the   │   │ one pull     │
-│ project      │──▶│ 18 rules     │──▶│ fix          │──▶│ request      │
+│ project      │──▶│ 19 rules     │──▶│ fix          │──▶│ request      │
 │              │   │              │   │              │   │              │
 │ languages    │   │ pass, gap,   │   │ gate         │   │ through the  │
 │ tests, lint  │   │ warning or   │   │ commands,    │   │ gate; you    │
@@ -79,7 +79,7 @@ Claude Code reads only `CLAUDE.md` when both files exist, so the pointer is what
  personal rule file         AGENTS.md in the project            CLAUDE.md
  one per computer         ┌───────────────────────────────┐   ┌────────────┐
  rules true everywhere  + │ project facts                 │ ◀─│ @AGENTS.md │
- never repeated below     │ baseline block, 6 rules       │   └────────────┘
+ never repeated below     │ baseline block, 7 rules       │   └────────────┘
                           │   kept current by the check   │
                           │ project rules                 │   project skills
                           │ upkeep note                   │   rules for some
@@ -98,7 +98,7 @@ It starts with `<!-- baseline:start v2 ... -->` and ends with `<!-- baseline:end
 Every byte outside it stays yours.
 The check reports a block older than the baseline's version, and warns when the file passes 1,200 words, refuses one past 1,500 words, and refuses a path the file names that does not exist.
 
-The six working rules, produced from `rules/rules.json`.
+The seven working rules, produced from `rules/rules.json`.
 The gate fails when this list and that file differ.
 
 <!-- baseline:rules:start -->
@@ -108,6 +108,7 @@ The gate fails when this list and that file differ.
 4. No code file over 1,000 lines.
 5. Keep the README and documents current in the same pull request.
 6. Read VISION.md before judging what is worth building, once it exists.
+7. Write and fix tests by the test rules in `~/.baseline/rules/test-rules.md`.
 <!-- baseline:rules:end -->
 
 ## What you get when you start the skill
@@ -155,6 +156,17 @@ The five searches:
 A line that must stay takes the marker `baseline:allow-<search>`, such as `baseline:allow-test-sleep`.
 `baseline lint --fix` puts each sentence on its own line, indented under its list item.
 
+## Test rules
+
+`rules/test-rules.md` holds the rules for whoever writes or fixes a test, and the seventh working rule points every project to it.
+It asks three things of each test: it answers to six words (intent, fixture, failure, layer, owner and gate), it can fail, and its author saw it fail once.
+
+The program checks the split between unit and integration tests.
+The profile names `unit_tests`, the command that runs only unit tests, and `unit_time_limit`, the seconds it allows one test, at most 60.
+It also names `nightly_label`, the label that sends a test needing a network, a simulator or a real service to the nightly suite.
+Either command or label may be `none: <reason>`.
+A project with a nightly label must name its nightly suite.
+
 ## Gated projects
 
 `rules/rules.json` also lists the gated projects: the projects whose checks the push guard in your dotfiles projects runs before a push from Claude Code.
@@ -188,11 +200,11 @@ To gate a project, add it under `gated_projects` with the commands its CI runs, 
 | `baseline gated [repo]` | The gated projects, or one project's push-guard checks as JSON lines. Exit 1 when it is not gated |
 | `baseline scan [project]` | The secret scanner. Never prints a value. A line that is not a secret takes the marker `baseline:allow-secret`; only you decide that |
 | `baseline size [project]` | The size check: a warning from 900 lines, a failure for a file over 1,000 lines that is new, or any listed file that grew |
-| `baseline readme` | Checks this page's six rules against `rules/rules.json` |
+| `baseline readme` | Checks this page's seven rules against `rules/rules.json` |
 
 Exit codes: 0 ok, 1 a gap or finding, 2 a usage error.
 
-The 18 rules, in `rules/rules.json`, each with an owner, an enforcer and when it applies:
+The 19 rules, in `rules/rules.json`, each with an owner, an enforcer and when it applies:
 
 | # | Rule | Owner | Enforced by | When |
 | --- | --- | --- | --- | --- |
@@ -214,6 +226,7 @@ The 18 rules, in `rules/rules.json`, each with an owner, an enforcer and when it
 | 16 | backpass settings | project | reminder | after 2 sessions |
 | 17 | The gate's lint is `baseline lint`: every step runs, a linter for each language, today's findings listed | baseline | gate | first code |
 | 18 | Only listed npm packages run install scripts | project | check program | first npm package |
+| 19 | Unit tests apart from integration tests: a unit command with a time limit, and a nightly label | project | check program | first tests |
 
 ## Project layout
 
@@ -221,7 +234,8 @@ The 18 rules, in `rules/rules.json`, each with an owner, an enforcer and when it
 skills/baseline/SKILL.md   the agent's contract
 bin/baseline               the program's entry point
 baselinelib/               checks, apply, lint, doctor, fleet, gated, scanner, size check
-rules/rules.json           the rule list, the six working rules, the tool list, the gated projects, the fleet list
+rules/rules.json           the rule list, the seven working rules, the tool list, the gated projects, the fleet list
+rules/test-rules.md        the test rules every project's rule file points to
 hooks/pre-push             the shared hook the project shims point to
 templates/                 the starter AGENTS.md and the hook shim
 tests/                     sample projects and the report each one must print

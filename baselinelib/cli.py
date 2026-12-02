@@ -19,13 +19,13 @@ commands:
   gated [repo]                the gated projects, one per line; with a repo name, its push-guard checks, one JSON list of words per line; exit 1 when it is not gated
   scan [project]              the secret scanner; exit 1 when it finds a suspected secret; never prints the value
   size [project]              the size check: warns from 900 lines; exit 1 for a file over the limit that is new, or any listed file that grew
-  readme [--write]            check the README's six rules against rules/rules.json, or rewrite them
+  readme [--write]            check the README's seven rules against rules/rules.json, or rewrite them
 
 project defaults to the current folder. With no command, baseline shows the project's state.
 exit codes: 0 ok, 1 a gap or finding, 2 a usage error
 """
 SUMMARY = (
-    "rule file: one AGENTS.md per project, with a one-line CLAUDE.md (@AGENTS.md) and a marked block of six working rules that baseline keeps current",
+    "rule file: one AGENTS.md per project, with a one-line CLAUDE.md (@AGENTS.md) and a marked block of seven working rules that baseline keeps current",
     "rule file: rules true everywhere stay in your personal rule file; project-only rules and the upkeep note stay in AGENTS.md",
 )
 LABELS = {checks.PASS: "PASS", checks.GAP: "GAP", checks.WARNING: "WARNING", checks.NOT_YET: "NOT YET"}

@@ -301,6 +301,33 @@ def _nightly_suite(p):
     return status, detail
 
 
+def _is_none(value):
+    return isinstance(value, str) and value.startswith("none")
+
+
+def _test_split(p):
+    if not has_tests(p):
+        return NOT_YET, "no tests yet"
+    profile = p.profile()
+    for key, label in (("unit_tests", "unit test command"), ("nightly_label", "nightly label")):
+        if not profile.get(key):
+            return GAP, "the profile names no %s: add %s to .baseline/profile.json" % (label, key)
+        if not isinstance(profile[key], str):
+            return GAP, "%s in .baseline/profile.json must be text" % key
+    unit, label = profile["unit_tests"], profile["nightly_label"]
+    limit, most = profile.get("unit_time_limit"), p.rules["unit_time_limit_max"]
+    if not _is_none(unit):
+        if isinstance(limit, bool) or not isinstance(limit, (int, float)) or limit <= 0:
+            return GAP, "the profile names no unit time limit: add unit_time_limit, the seconds the unit command allows a test"
+        if limit > most:
+            return GAP, "the unit time limit is %g seconds, over the %d-second most; fake the slow part or label the test integration" % (limit, most)
+    if not _is_none(label) and _is_none(profile.get("nightly_suite")):
+        return GAP, "labeled tests run nightly, so the nightly suite must run them: name it"
+    if _is_none(unit):
+        return PASS, "unit tests: %s; nightly label: %s" % (unit, label)
+    return PASS, "unit tests: %s, %g s a test; nightly label: %s" % (unit, limit, label)
+
+
 def _vision(p):
     if p.exists("VISION.md"):
         return PASS, "VISION.md present"
@@ -319,7 +346,7 @@ CHECKS = {
     "size-limit": _size_limit, "issue-first": _issue_first, "infisical": _infisical,
     "tests-lint": _tests_lint, "quick-check": _quick_check, "test-picker": _test_picker,
     "nightly-suite": _nightly_suite, "vision": _vision, "backpass": _backpass,
-    "lint-steps": _lint_steps, "install-scripts": _install_scripts,
+    "lint-steps": _lint_steps, "install-scripts": _install_scripts, "test-split": _test_split,
 }
 
 

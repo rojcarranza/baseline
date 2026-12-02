@@ -56,8 +56,8 @@ class CheckReports(Sandbox):
     def test_one_line_per_rule_plus_summary(self):
         work = make(self.tmp, "empty")
         lines = baseline(work, "check").stdout.splitlines()
-        self.assertEqual(len([l for l in lines if re.match(r"(PASS|GAP|WARNING|NOT YET)\s+\d+ ", l)]), 18)
-        self.assertEqual(lines[18], "summary: 0 pass, 7 gap, 0 warning, 11 not yet")
+        self.assertEqual(len([l for l in lines if re.match(r"(PASS|GAP|WARNING|NOT YET)\s+\d+ ", l)]), 19)
+        self.assertEqual(lines[19], "summary: 0 pass, 7 gap, 0 warning, 12 not yet")
 
     def test_check_ends_with_success_when_no_gap(self):
         work = make(self.tmp, "docs")
@@ -91,11 +91,11 @@ class CheckReports(Sandbox):
 
     def test_rule_file_over_1200_words_warns(self):
         line = self.rule_file_line("word " * 1200)
-        self.assertEqual(line, "WARNING   2 rule-file-small  AGENTS.md has 1367 words, over the 1200-word warning; prune it")
+        self.assertEqual(line, "WARNING   2 rule-file-small  AGENTS.md has 1378 words, over the 1200-word warning; prune it")
 
     def test_rule_file_over_1500_words_is_a_gap(self):
         line = self.rule_file_line("word " * 1500)
-        self.assertEqual(line, "GAP       2 rule-file-small  AGENTS.md has 1667 words, over the 1500-word ceiling; prune it")
+        self.assertEqual(line, "GAP       2 rule-file-small  AGENTS.md has 1678 words, over the 1500-word ceiling; prune it")
 
     def test_rule_file_naming_a_missing_path_is_a_gap_and_a_real_path_is_not(self):
         line = self.rule_file_line("See `docs/missing.md`, `README.md` and `docs/guide.md`, not `a b/c`, `src/*.go` or `https://x.test/a/b`.\n")
@@ -777,7 +777,7 @@ class SkillShape(unittest.TestCase):
 
     def test_starter_template_matches_the_programs_template(self):
         shown = self.skill.split("```\n# <Project name>")[1].split("```")[0]
-        shown_lines = [l for l in ("# <Project name>" + shown).splitlines() if l != "(six rules, written by the program)"]
+        shown_lines = [l for l in ("# <Project name>" + shown).splitlines() if l != "(seven rules, written by the program)"]
         rendered = block.render(load_rules(), "x").splitlines()
         marker_lines = [rendered[0], rendered[1], rendered[-1]]
         want = []

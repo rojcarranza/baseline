@@ -13,5 +13,7 @@
   "uses_secrets": false,
   "quick_check": "python3 -B -m compileall -q baselinelib bin tests && scripts/gate",
   "test_picker": "none: the whole suite runs in about 17 seconds",
-  "nightly_suite": "none: no CI and no scheduler; the gate runs the whole suite on every push"
+  "nightly_suite": "none: no CI and no scheduler; the gate runs the whole suite on every push",
+  "unit_tests": "none: every test builds a git working copy and runs the program, so all are integration tests",
+  "nightly_label": "none: no test needs a network, a simulator or a real service"
 }
