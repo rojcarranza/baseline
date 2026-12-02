@@ -201,7 +201,7 @@ To gate a project, add it under `gated_projects` with the commands its CI runs, 
 | `baseline gated [repo]` | The gated projects, or one project's push-guard checks as JSON lines. Exit 1 when it is not gated |
 | `baseline scan [project]` | The secret scanner. Never prints a value. A line that is not a secret takes the marker `baseline:allow-secret`; only you decide that |
 | `baseline size [project]` | The size check: a warning from 900 lines, a failure for a file over 1,000 lines that is new, or any listed file that grew |
-| `baseline tests [project]` | The test picker, for a project's gate test entry. Runs only the tests the change reaches, as the profile's `picker` block says; see "The test picker". `--list` prints the choice and runs nothing; `--base=<ref>` names the branch to compare with. Exit 1 when a run fails or the time budget runs out |
+| `baseline tests [project]` | The test picker for a project's gate test entry, which runs only the tests the change reaches (see "The test picker"); `--list` prints the choice and runs nothing, `--base=<ref>` names the branch to compare with, and it exits 1 when a run fails or the time budget runs out |
 | `baseline readme` | Checks this page's seven rules against `rules/rules.json` |
 
 Exit codes: 0 ok, 1 a gap or finding, 2 a usage error.
@@ -233,14 +233,20 @@ The 19 rules, in `rules/rules.json`, each with an owner, an enforcer and when it
 ## The test picker
 
 `baseline tests` is the gate's test entry in a project whose profile names `"test_picker": "baseline tests"`.
-It is a `gates` entry with `after: test`, which `baseline apply` writes, not `commands.test`: crew pushes skip the gate's test step, and `commands.test` with it.
+It is a `gates` entry with `after: test`, not `commands.test`: crew pushes skip the gate's test step, and `commands.test` with it.
+`baseline apply` writes that entry and moves an existing `commands.test` into it, and `baseline check` reports a gap until an entry runs `baseline tests`.
 It compares the branch with the default branch (`origin/HEAD`, then `origin/main`, `origin/master`, `main`, `master`) and adds uncommitted and new files.
+It reads the `picker` block from that default branch, so a change cannot loosen its own gate, and uses the branch's own block only while the default branch has none.
 
 - **Edited tests** run three times in all, then each one alone once, so a test never leans on another test's setup.
-- **Tests that read a changed file** run once. A test reads a file when its text names the file's path, its file name, or its name without the extension as a whole word. A Go test also reads every file of its own package. Imports are not followed further; the nightly full suite catches what this misses.
+- **Tests that read a changed file** run once.
+  A test reads a file when its text names the file's path, its file name, or its name without the extension as a whole word.
+  A Go test also reads every file of its own package.
+  Imports are not followed further; the nightly full suite catches what this misses.
 - **Everything runs** when the change is empty, when it cannot be read, or when it touches shared setup: a build or dependency file such as `package.json`, `go.mod`, `Package.swift` or the Xcode project, a pattern in `picker.shared`, or a file in a test folder that is not itself a test.
 - **iPhone projects** pick by test target and class: the target is the test file's folder ending in `Tests`, the classes are its `XCTestCase` classes and `@Suite` types, and a file with neither, such as one of top-level `@Test` functions, runs its whole target.
-- **The time budget** stops the whole run at `budget_seconds`. The first failure stops the rest, and nothing is retried.
+- **The time budget** stops the whole run at `budget_seconds`.
+  The first failure stops the rest, and nothing is retried.
 
 The profile's `picker` block:
 

@@ -285,7 +285,10 @@ class Apply(Sandbox):
                  "    command: python3 \"$HOME/.no-mistakes/review-gate/review-gate.py\"\n")
         want = original.replace("  lint: python3 scripts/check_links.py --secrets\n",
                                 '  lint: "python3 scripts/check_links.py --secrets && baseline lint ."\n')
-        want = want.replace(entry, "")
+        # Crew pushes skip commands.test with the test step, so it moves into a gates entry with its comment.
+        test = ("  # Checks that every relative Markdown link points at a file that exists.\n"
+                "  test: python3 scripts/check_links.py\n")
+        want = want.replace(test, "").replace(entry, "gates:\n" + test.replace("  test: ", "  - name: tests\n    after: test\n    command: "))
         self.assertNotEqual(want, original)
         self.assertIn(entry, original)
         self.assertEqual((work / ".no-mistakes.yaml").read_text(), want)
@@ -361,8 +364,8 @@ class Apply(Sandbox):
                                "gates:\n  - name: docs-check\n    after: lint\n    command: x\n")
         baseline(work, "apply")
         self.assertEqual((work / ".no-mistakes.yaml").read_text(), (
-            "no_ci: true\ncommands:\n    lint: \"baseline lint .\"\n    test: make test\n"
-            "gates:\n  - name: docs-check\n    after: lint\n    command: x\n"))
+            "no_ci: true\ncommands:\n    lint: \"baseline lint .\"\n"
+            "gates:\n  - name: tests\n    after: test\n    command: make test\n  - name: docs-check\n    after: lint\n    command: x\n"))
 
     def test_a_comment_at_the_left_margin_does_not_end_the_commands_section(self):
         work = make(self.tmp, "docs")

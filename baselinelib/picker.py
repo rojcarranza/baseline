@@ -5,6 +5,7 @@ name without the extension as a whole word. Go tests also reach every file of th
 Imports are never followed further; the nightly full suite catches what this misses.
 """
 import fnmatch
+import json
 import os
 import re
 import shlex
@@ -58,10 +59,40 @@ def _matches(rel, patterns):
     return any(fnmatch.fnmatchcase(rel if "/" in p else name, p) for p in patterns)
 
 
+def _base(root, base):
+    """The first of the named base or the default bases that resolves, or None."""
+    tried = [base] if base else list(BASES)
+    return next((r for r in tried if git(root, "rev-parse", "--verify", "--quiet", r + "^{commit}", check=False).returncode == 0), None), tried
+
+
+def settings_for(project, base):
+    """Return (picker block, where it came from).
+
+    The block comes from the base branch, so a change cannot loosen its own gate by editing its count,
+    patterns or budget; the branch's own block is used only while the base has none.
+    """
+    ref, _ = _base(project.root, base)
+    if ref is not None:
+        shown = git(project.root, "show", "%s:.baseline/profile.json" % ref, check=False)
+        try:
+            block = json.loads(shown.stdout).get("picker") if shown.returncode == 0 else None
+        except (ValueError, AttributeError):
+            block = None
+        if block is not None:
+            found = problems({"picker": block})
+            if found:
+                raise UsageError("the picker block on %s: %s" % (ref, "; ".join(found)))
+            return block, "settings from %s" % ref
+    found = problems(project.profile())
+    if found:
+        raise UsageError("; ".join(found))
+    where = ("%s has no picker block" % ref) if ref else "no base branch resolves"
+    return project.profile()["picker"], "settings from this branch: %s" % where
+
+
 def read_change(root, base):
     """Return (base used, changed paths) or (None, reason) when the change cannot be read."""
-    tried = [base] if base else list(BASES)
-    ref = next((r for r in tried if git(root, "rev-parse", "--verify", "--quiet", r + "^{commit}", check=False).returncode == 0), None)
+    ref, tried = _base(root, base)
     if ref is None:
         return None, "no base branch resolves (tried %s)" % ", ".join(tried)
     fork = git(root, "merge-base", "HEAD", ref, check=False)
@@ -254,10 +285,8 @@ def _count(number, noun):
 
 
 def run(project, base, listing, out):
-    found = problems(project.profile())
-    if found:
-        raise UsageError("; ".join(found))
-    settings = project.profile()["picker"]
+    settings, source = settings_for(project, base)
+    out("tests: " + source)
     lines, runs = plan(project, settings, base)
     for line in lines:
         out(line)

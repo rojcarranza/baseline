@@ -295,6 +295,8 @@ def _test_picker(p):
         found = picker.problems(p.profile())
         if found:
             return GAP, found[0]
+        if not any(g.get("after") == "test" and g.get("command", "").startswith("baseline tests") for g in p.gates()):
+            return GAP, "no gates entry after the test step runs baseline tests, so crew pushes never run it: run baseline apply"
     return status, detail
 
 

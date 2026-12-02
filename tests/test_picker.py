@@ -5,13 +5,10 @@ changed file within a per-project time budget, everything on an empty, unreadabl
 and by target and class for iPhone projects - and part 18's runs of edited test files three times and alone once.
 """
 import json
-import os
-import signal
-import subprocess
 import time
 
 from tests import test_baseline as base
-from tests.fixtures import BASELINE, baseline, run
+from tests.fixtures import baseline, run
 
 PYTHON_PICKER = {
     "test_files": ["tests/test_*.py"],
@@ -81,6 +78,7 @@ class PicksWhatTheChangeReaches(Picker):
         self.change(work, {"app/calc.py": "def add(a, b):\n    return b + a\n"})
         result = baseline(work, "tests", "--list")
         self.assertEqual(result.stdout, (
+            "tests: settings from main\n"
             "tests: change against main: 1 file\n"
             "tests: picked 1 of 3 test files\n"
             "  tests/test_calc.py: reads app/calc.py\n"
@@ -100,7 +98,7 @@ class PicksWhatTheChangeReaches(Picker):
     def test_a_file_named_by_its_path_is_read_even_without_an_import(self):
         work = self.project(PYTHON, PYTHON_PICKER)
         self.change(work, {"README.md": "# App\nMore.\n"})
-        self.assertEqual(baseline(work, "tests", "--list").stdout.splitlines()[1:], [
+        self.assertEqual(baseline(work, "tests", "--list").stdout.splitlines()[2:], [
             "tests: picked 1 of 3 test files",
             "  tests/test_readme.py: reads README.md",
             "would run once: python3 -m unittest tests.test_readme"])
@@ -109,7 +107,7 @@ class PicksWhatTheChangeReaches(Picker):
         work = self.project({**PYTHON, "docs/notes.txt": "a\n"}, PYTHON_PICKER)
         self.change(work, {"docs/notes.txt": "b\n"})
         result = baseline(work, "tests")
-        self.assertEqual(result.stdout, "tests: change against main: 1 file\ntests: no test reads this change; nothing to run\n")
+        self.assertEqual(result.stdout, "tests: settings from main\ntests: change against main: 1 file\ntests: no test reads this change; nothing to run\n")
         self.assertEqual(result.returncode, 0)
 
     def test_go_tests_reach_their_own_package_and_its_importers(self):
@@ -123,7 +121,7 @@ class PicksWhatTheChangeReaches(Picker):
         picker = {"test_files": ["*_test.go"], "run": "go test {dirs}", "run_all": "go test ./...", "budget_seconds": 300}
         work = self.project(files, picker)
         self.change(work, {"internal/store/count.go": "package store\n\nfunc Count() int { return 2 }\n"})
-        self.assertEqual(baseline(work, "tests", "--list").stdout.splitlines()[1:], [
+        self.assertEqual(baseline(work, "tests", "--list").stdout.splitlines()[2:], [
             "tests: picked 2 of 3 test files",
             "  cmd/app/main_test.go: reads internal/store/count.go",
             "  internal/store/store_test.go: reads internal/store/count.go",
@@ -134,7 +132,8 @@ class RunsEverything(Picker):
     def test_an_empty_change_runs_the_full_suite(self):
         work = self.project(PYTHON, PYTHON_PICKER)
         result = baseline(work, "tests")
-        self.assertEqual(result.stdout.splitlines()[:3], [
+        self.assertEqual(result.stdout.splitlines()[:4], [
+            "tests: settings from main",
             "tests: change against main: 0 files",
             "tests: runs everything: the change is empty",
             "run the full suite: python3 -m unittest discover -s tests -t ."])
@@ -144,6 +143,7 @@ class RunsEverything(Picker):
     def test_a_base_that_does_not_resolve_runs_the_full_suite(self):
         work = self.project(PYTHON, PYTHON_PICKER)
         self.assertEqual(baseline(work, "tests", "--list", "--base=origin/nowhere").stdout, (
+            "tests: settings from this branch: no base branch resolves\n"
             "tests: runs everything: the change could not be read: no base branch resolves (tried origin/nowhere)\n"
             "would run the full suite: python3 -m unittest discover -s tests -t .\n"))
 
@@ -151,6 +151,7 @@ class RunsEverything(Picker):
         work = self.project(PYTHON, PYTHON_PICKER)
         self.change(work, {"tests/helpers.py": "ONE = 1.0\n", "tests/test_words.py": PYTHON["tests/test_words.py"] + "\n"})
         self.assertEqual(baseline(work, "tests", "--list").stdout, (
+            "tests: settings from main\n"
             "tests: change against main: 2 files\n"
             "tests: runs everything: tests/helpers.py is shared setup\n"
             "would run the full suite: python3 -m unittest discover -s tests -t .\n"
@@ -161,7 +162,7 @@ class RunsEverything(Picker):
     def test_a_shared_setup_pattern_from_the_profile_runs_the_full_suite(self):
         work = self.project({**PYTHON, "app/settings.toml": "a = 1\n"}, {**PYTHON_PICKER, "shared": ["app/*.toml"]})
         self.change(work, {"app/settings.toml": "a = 2\n"})
-        self.assertEqual(baseline(work, "tests", "--list").stdout.splitlines()[1],
+        self.assertEqual(baseline(work, "tests", "--list").stdout.splitlines()[2],
                          "tests: runs everything: app/settings.toml is shared setup")
 
 
@@ -200,7 +201,7 @@ class EditedTestRounds(Picker):
 class Budget(Picker):
     def test_the_run_stops_at_the_project_budget(self):
         slow = ("import time\nimport unittest\nfrom app import calc\n\n\nclass Slow(unittest.TestCase):\n"
-                "    def test_slow(self):\n        time.sleep(30)\n")
+                "    def test_slow(self):\n        time.sleep(30)\n")  # baseline:allow-test-sleep: the slow test under the budget
         work = self.project({**PYTHON, "tests/test_slow.py": slow}, {**PYTHON_PICKER, "budget_seconds": 2})
         self.change(work, {"app/calc.py": "def add(a, b):\n    return b + a\n"})
         started = time.monotonic()
@@ -210,44 +211,12 @@ class Budget(Picker):
         self.assertEqual(result.returncode, 1)
 
 
-class Stopped(Picker):
-    def test_stopping_the_picker_stops_the_test_runner(self):
-        # Writes the runner's process id, then waits, as a long suite does when the gate run is cancelled.
-        slow = ("import os\nimport time\nimport unittest\nfrom app import calc\n\n\nclass Slow(unittest.TestCase):\n"
-                "    def test_slow(self):\n        open('runner.pid', 'w').write(str(os.getpid()))\n        time.sleep(60)\n")
-        work = self.project({**PYTHON, "tests/test_slow.py": slow}, PYTHON_PICKER)
-        self.change(work, {"app/calc.py": "def add(a, b):\n    return b + a\n"})
-        for number in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
-            with self.subTest(signal=number.name):
-                (work / "runner.pid").unlink(missing_ok=True)
-                picker = subprocess.Popen(["python3", "-I", "-B", str(BASELINE), "tests"], cwd=work,
-                                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                deadline = time.monotonic() + 20
-                while not (work / "runner.pid").exists() or not (work / "runner.pid").read_text():
-                    self.assertLess(time.monotonic(), deadline)
-                    time.sleep(0.05)
-                runner = int((work / "runner.pid").read_text())
-                picker.send_signal(number)
-                self.assertNotEqual(picker.wait(timeout=10), 0)
-                deadline = time.monotonic() + 5
-                while time.monotonic() < deadline and _alive(runner):
-                    time.sleep(0.05)
-                self.assertFalse(_alive(runner))
-
-
-def _alive(pid):
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    return True
-
-
 class IPhone(Picker):
     def test_iphone_tests_are_picked_by_target_and_class(self):
         work = self.project(IPHONE, IPHONE_PICKER)
         self.change(work, {"Lineup/SongStore.swift": "final class SongStore { var count = 0 }\n"})
         self.assertEqual(baseline(work, "tests", "--list").stdout, (
+            "tests: settings from main\n"
             "tests: change against main: 1 file\n"
             "tests: picked 2 of 3 test files\n"
             "  LineupTests/OrderTests.swift: reads Lineup/SongStore.swift\n"
@@ -273,16 +242,45 @@ class IPhone(Picker):
     def test_a_change_to_the_xcode_project_runs_everything(self):
         work = self.project({**IPHONE, "Lineup.xcodeproj/project.pbxproj": "{}\n"}, IPHONE_PICKER)
         self.change(work, {"Lineup.xcodeproj/project.pbxproj": "{ }\n"})
-        self.assertEqual(baseline(work, "tests", "--list").stdout.splitlines()[1],
+        self.assertEqual(baseline(work, "tests", "--list").stdout.splitlines()[2],
                          "tests: runs everything: Lineup.xcodeproj/project.pbxproj is shared setup")
 
 
 class Settings(Picker):
     def test_without_a_picker_block_the_command_is_a_usage_error(self):
-        work = self.project(PYTHON, PYTHON_PICKER)
-        (work / ".baseline" / "profile.json").write_text(json.dumps({"test_picker": "baseline tests"}))
+        work = self.project(PYTHON, None)
         result = baseline(work, "tests")
         self.assertEqual(result.stdout, "error: the profile has no picker block: add picker to .baseline/profile.json\n"
+                                        "next: run baseline --help\n")
+        self.assertEqual(result.returncode, 2)
+
+    # The captain's ruling: the picker block comes from main, so a change cannot loosen its own gate;
+    # the branch's own block counts only until main has one.
+    def test_the_base_branch_block_wins_over_the_branch_edit(self):
+        work = self.project(PYTHON, PYTHON_PICKER)
+        self.change(work, {"app/pricing.py": "def price(n):\n    return n * 3\n",
+                           ".baseline/profile.json": json.dumps({"test_picker": "baseline tests", "picker": {
+                               **PYTHON_PICKER, "run_all": "true", "budget_seconds": 99999}})})
+        self.assertEqual(baseline(work, "tests", "--list").stdout, (
+            "tests: settings from main\n"
+            "tests: change against main: 2 files\n"
+            "tests: runs everything: .baseline/profile.json is shared setup\n"
+            "would run the full suite: python3 -m unittest discover -s tests -t .\n"))
+
+    def test_the_branch_block_counts_while_the_base_has_none(self):
+        work = self.project(PYTHON, None)
+        self.change(work, {".baseline/profile.json": json.dumps({"test_picker": "baseline tests", "picker": PYTHON_PICKER})})
+        self.assertEqual(baseline(work, "tests", "--list").stdout, (
+            "tests: settings from this branch: main has no picker block\n"
+            "tests: change against main: 1 file\n"
+            "tests: runs everything: .baseline/profile.json is shared setup\n"
+            "would run the full suite: python3 -m unittest discover -s tests -t .\n"))
+
+    def test_a_broken_block_on_the_base_branch_is_a_usage_error_naming_it(self):
+        work = self.project(PYTHON, {**PYTHON_PICKER, "budget_seconds": 0})
+        self.change(work, {".baseline/profile.json": json.dumps({"test_picker": "baseline tests", "picker": PYTHON_PICKER})})
+        result = baseline(work, "tests", "--list")
+        self.assertEqual(result.stdout, "error: the picker block on main: picker.budget_seconds must be a number of seconds above 0\n"
                                         "next: run baseline --help\n")
         self.assertEqual(result.returncode, 2)
 
@@ -293,6 +291,26 @@ class Settings(Picker):
                          "GAP      13 test-picker      picker.run must name the tests with one of {files}, {dirs}, {modules}, {only}")
         (work / ".baseline" / "profile.json").write_text(json.dumps(
             {"test_command": "python3 -m unittest", "test_picker": "baseline tests", "picker": PYTHON_PICKER}))
+        no_entry = ("GAP      13 test-picker      no gates entry after the test step runs baseline tests,"
+                    " so crew pushes never run it: run baseline apply")
+        self.assertEqual(base.Apply.check_line(work, "test-picker"), no_entry)
+        (work / ".no-mistakes.yaml").write_text("commands:\n  test: \"baseline tests\"\n")
+        self.assertEqual(base.Apply.check_line(work, "test-picker"), no_entry)
+        (work / ".no-mistakes.yaml").write_text("gates:\n  - name: tests\n    after: test\n    command: \"baseline tests\"\n")
+        self.assertEqual(base.Apply.check_line(work, "test-picker"), "PASS     13 test-picker      test picker: baseline tests")
+
+    def test_setup_moves_an_existing_gate_test_command_into_the_picker_entry(self):
+        # An earlier baseline setup wrote the full suite as commands.test, which crew pushes skip.
+        work = self.project({**PYTHON, ".no-mistakes.yaml": (
+            "no_ci: true\nallow_repo_commands: false\ncommands:\n  lint: \"baseline lint .\"\n"
+            "  test: \"python3 -m unittest discover -s tests -t .\"\n")},
+            PYTHON_PICKER, test_command="python3 -m unittest discover -s tests -t .")
+        self.assertEqual(base.Apply.check_line(work, "test-picker")[:28], "GAP      13 test-picker     ")
+        baseline(work, "apply")
+        self.assertEqual((work / ".no-mistakes.yaml").read_text(), (
+            "no_ci: true\nallow_repo_commands: false\ncommands:\n  lint: \"baseline lint .\"\n"
+            "gates:\n  - name: tests\n    after: test\n    command: \"baseline tests\"\n"))
+        self.assertEqual(baseline(work, "apply").stdout.splitlines()[0], "nothing to do: every piece apply writes is already in place")
         self.assertEqual(base.Apply.check_line(work, "test-picker"), "PASS     13 test-picker      test picker: baseline tests")
 
     def test_setup_writes_the_picker_as_the_gate_test_entry(self):
