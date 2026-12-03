@@ -152,7 +152,7 @@ Today's findings are listed by `baseline apply`, so a new linter starts strict w
 A file may not gain findings, and apply lowers a count when a file has fewer.
 A check that is not on the list yet fails until apply lists it.
 
-Each language needs a step that runs its linter: swift-format or swiftlint for Swift, ruff for Python, golangci-lint for Go, eslint or biome for JavaScript and TypeScript, shellcheck for shell.
+Each language needs a step that runs its linter: swift-format or swiftlint for Swift, ruff for Python, golangci-lint for Go, eslint or biome for JavaScript and TypeScript, checkstyle, spotbugs, pmd or spotless for Java, shellcheck for shell.
 A file generator gets a step that runs it and fails when its output differs from the committed files.
 Where the code has layers, a step checks their imports: golangci-lint's depguard for Go, package targets for Swift.
 
@@ -165,11 +165,11 @@ The six searches:
 | Search | Finds | In |
 | --- | --- | --- |
 | `one-sentence` | A line of prose with more than one sentence | Markdown files, outside code, tables and the baseline's own blocks |
-| `test-asserts` | A test function that asserts nothing | Python, Go, Swift and JavaScript tests |
+| `test-asserts` | A test function that asserts nothing | Python, Go, Swift, Java and JavaScript tests |
 | `test-sleep` | A fixed sleep; a test waits for state instead | All tests |
 | `test-process` | A test that starts a program | Unit tests; UI, end-to-end and integration folders may |
 | `ui-structure` | A control found by its place on screen, not its name or role | UI and end-to-end tests |
-| `test-retry` | A test retry setting, such as pytest reruns, a Jest or Vitest retry count or Xcode's retry on failure; never listed, so each one fails | Tests and test runner settings |
+| `test-retry` | A test retry setting, such as pytest reruns, a Jest or Vitest retry count, Xcode's retry on failure or Surefire's `rerunFailingTestsCount` above 0; never listed, so each one fails | Tests and test runner settings |
 
 A line that must stay takes the marker `baseline:allow-<search>`, such as `baseline:allow-test-sleep`.
 `baseline lint --fix` puts each sentence on its own line, indented under its list item.
@@ -258,9 +258,9 @@ A broken `picker` block on the branch still stops the branch's own run, so it ne
 - **Edited tests** run three times in all, then each one alone once, so a test never leans on another test's setup.
 - **Tests that read a changed file** run once.
   A test reads a file when its text names the file's path, its file name, or its name without the extension as a whole word.
-  A Go test also reads every file of its own package.
+  A Go test also reads every file of its own package, and a Java test named like a class (`OrderServiceTest`, `OrderServiceIT`) reads that class.
   Imports are not followed further; the nightly full suite catches what this misses.
-- **Everything runs** when the change is empty, when it cannot be read, or when it touches shared setup: a build or dependency file such as `package.json`, `go.mod`, `Package.swift` or the Xcode project, a pattern in `picker.shared`, or a file in a test folder that is not itself a test.
+- **Everything runs** when the change is empty, when it cannot be read, or when it touches shared setup: a build or dependency file such as `package.json`, `go.mod`, `Package.swift`, `pom.xml` or the Xcode project, a pattern in `picker.shared`, or a file in a test folder that is not itself a test.
 - **iPhone projects** pick by test target and class: the target is the test file's folder ending in `Tests`, the classes are its `XCTestCase` classes and `@Suite` types, and a file with neither, such as one of top-level `@Test` functions, runs its whole target.
 - **The time budget** stops the whole run at `budget_seconds`.
   The first failure stops the rest, and nothing is retried.
@@ -278,7 +278,7 @@ The profile's `picker` block:
 ```
 
 `test_files` are file patterns, where `*` also crosses folders.
-`run` names the picked tests with `{files}` (paths), `{dirs}` (Go packages such as `./internal/store`), `{modules}` (Python modules) or `{only}` (`-only-testing:Target/Class` for `xcodebuild`).
+`run` names the picked tests with `{files}` (paths), `{dirs}` (Go packages such as `./internal/store`), `{modules}` (Python modules), `{only}` (`-only-testing:Target/Class` for `xcodebuild`) or `{classes}` (comma-separated class names, as Maven's `-Dtest=` takes them).
 `run_all` is the full suite, and `shared` is optional.
 The gate runs `baseline tests` from the computer's `PATH`.
 

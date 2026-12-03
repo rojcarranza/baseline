@@ -20,13 +20,16 @@ SEARCHES = ("one-sentence", "test-asserts", "test-sleep", "test-process", "ui-st
 # A retried test hides its fault, so these findings are never listed: each one fails until it is fixed.
 REFUSED = ("test-retry",)
 # A step's own output names a finding as path:line, the form compilers and linters share.
-LOCATION = re.compile(r"^(?:\./)?([^\s:][^:]*?):(\d+)[:\s]")
+# Maven prefixes a line with [ERROR] or [WARN], writes an absolute path and may give the line as :[12,5].
+LOCATION = re.compile(r"^(?:\./)?([^\s:][^:]*?):\[?(\d+)[:,\s\]]")
+LEVEL = re.compile(r"^\[(?:ERROR|WARN|WARNING|INFO)\]\s+")
 LINTERS = {
     "swift": ((".swift",), ("swift-format", "swiftlint")),
     "python": ((".py",), ("ruff",)),
     "go": ((".go",), ("golangci-lint",)),
     "javascript": ((".ts", ".tsx", ".js", ".jsx", ".mjs"), ("eslint", "biome")),
     "shell": ((".sh", ".bash"), ("shellcheck",)),
+    "java": ((".java",), ("checkstyle", "spotbugs", "pmd", "spotless", "errorprone")),
 }
 
 
@@ -57,6 +60,9 @@ def is_test(rel):
         return name.endswith("_test.go")
     if path.suffix == ".swift":
         return any(p.endswith("Tests") for p in parts)
+    if path.suffix == ".java":
+        # Maven keeps tests under src/test; the name rules also catch tests in other layouts, as surefire does.
+        return "test" in parts or bool(re.search(r"(Tests?|IT|ITCase)\.java$|^Test\w*\.java$", name))
     if path.suffix in (".ts", ".tsx", ".js", ".jsx", ".mjs"):
         return bool(re.search(r"\.(test|spec)\.", name)) or "__tests__" in parts or "e2e" in parts
     return False
@@ -78,12 +84,14 @@ SLEEP = {
     ".py": r"\btime\.sleep\(|\basyncio\.sleep\(",
     ".go": r"\btime\.Sleep\(",
     ".swift": r"(?<![\w.])u?sleep\(|\bThread\.sleep\(|\bTask\.sleep\(",
+    ".java": r"\bThread\.sleep\(|\bTimeUnit\.\w+\.sleep\(",
     "js": r"\bwaitForTimeout\(|\bsetTimeout\(|(?<![\w.])sleep\(",
 }
 PROCESS = {
     ".py": r"\bsubprocess\.|\bos\.(system|popen)\(",
     ".go": r"\bexec\.Command(Context)?\(",
     ".swift": r"\bProcess\(\)",
+    ".java": r"\bnew ProcessBuilder\(|\bRuntime\.getRuntime\(\)\.exec\(",
     "js": r"\bchild_process\b|\b(execSync|execFileSync|spawnSync)\(",
 }
 STRUCTURE = {
@@ -112,10 +120,13 @@ def _line_search(check, table, rel, lines):
 
 # Files that hold a test runner's settings, where a retry count is a test retry and not the product's own.
 TEST_CONFIG = re.compile(r"^((vitest|jest|playwright|cypress|karma)\.config\.\w+|\.mocharc.*|package\.json|pytest\.ini"
-                         r"|pyproject\.toml|setup\.cfg|tox\.ini|.*\.xctestplan|\.no-mistakes\.yaml)$")
+                         r"|pyproject\.toml|setup\.cfg|tox\.ini|.*\.xctestplan|\.no-mistakes\.yaml"
+                         r"|pom\.xml|maven\.config|junit-platform\.properties)$")
 # Switches that mean nothing but a retry: pytest-rerunfailures, flaky, Jest, Mocha, gotestsum and Xcode.
 RETRY_SWITCH = re.compile(r"--reruns\b|pytest-rerunfailures|pytest\.mark\.flaky|^\s*@flaky\b|\bjest\.retryTimes\("
-                          r"|\bthis\.retries\(|--rerun-fails\b|retry-tests-on-failure|retryOnFailure")
+                          r"|\bthis\.retries\(|--rerun-fails\b|retry-tests-on-failure|retryOnFailure"
+                          # Surefire's rerun count (a pom.xml tag or -D switch; 0 is off), and the JUnit retry extensions.
+                          r"|rerunFailingTestsCount\W+[1-9]|@RetryingTest\b|@Retry\b|@Flaky\b|\bRetryRule\b|\bIRetryAnalyzer\b")
 # A nonzero retry count, read only in runner settings and JavaScript tests, as Vitest, Jest, Playwright and Cypress write it.
 RETRY_COUNT = re.compile(r"\bretr(y|ies)\s*[:=]\s*(?!0\b|false\b)[^\s,}]|--retr(y|ies)[= ]+[1-9]")
 
@@ -141,12 +152,14 @@ ASSERTS = {
     ".py": r"\bassert|\bfail\(|\braises\(",
     ".go": r"\.(Error|Errorf|Fatal|Fatalf|Fail|FailNow)\(|\b(assert|require)\.|\.Run\(|\(t[,)]|,\s*t[,)]",
     ".swift": r"\bXCT(Assert\w*|Fail|Unwrap)\b|#expect\b|#require\b",
+    ".java": r"\bassert\w*\(|\bassert\s|\bfail\(|\bverify\w*\(|\.andExpect\(|\bexpect\w*\(|\.(should|isEqualTo|isTrue)\b",
     "js": r"\bexpect\(|\bassert\b",
 }
 TEST_START = {
     ".py": re.compile(r"^(\s*)(?:async\s+)?def (test\w*)\("),
     ".go": re.compile(r"^func (Test\w*)\(\w+ \*testing\.T\)"),
     ".swift": re.compile(r"^\s*(?:@Test\b.*\s)?(?:\w+\s+)*func (test\w*|\w+)\(\)"),
+    ".java": re.compile(r"^\s*(?:@\w+(?:\([^)]*\))?\s+)*(?:(?:public|protected|private|static|final)\s+)*void\s+(\w+)\s*\("),
     "js": re.compile(r"^\s*(?:it|test)(?:\.only|\.skip)?\(\s*(['\"`])(.*?)\1"),
 }
 
@@ -174,6 +187,20 @@ def _indent_body(lines, start, indent):
     return body
 
 
+JUNIT_ANNOTATION = re.compile(r"@(?:Test|ParameterizedTest|RepeatedTest|TestFactory|TestTemplate)\b")
+
+
+def _junit_method(lines, index):
+    """True when the method at lines[index] is a test: a JUnit annotation on its line or the annotation lines above it."""
+    if JUNIT_ANNOTATION.search(lines[index]):
+        return True
+    while index > 0 and lines[index - 1].lstrip().startswith("@"):
+        index -= 1
+        if JUNIT_ANNOTATION.search(lines[index]):
+            return True
+    return False
+
+
 def _no_assert(rel, lines):
     kind = _kind(rel)
     start_re, assert_re = TEST_START.get(kind), ASSERTS.get(kind)
@@ -186,6 +213,8 @@ def _no_assert(rel, lines):
             continue
         if kind == ".swift" and not match.group(1).startswith("test") and "@Test" not in line \
                 and not (number > 1 and "@Test" in lines[number - 2]):
+            continue
+        if kind == ".java" and not _junit_method(lines, number - 1):
             continue
         if kind == ".py":
             body, name = _indent_body(lines, number - 1, len(match.group(1))), match.group(2)
@@ -319,8 +348,10 @@ def run_steps(project):
         if result.returncode == 0:
             continue
         output = (result.stdout + result.stderr).splitlines()
+        prefix = str(project.root) + "/"
         located = [(STEP + name, m.group(1), int(m.group(2)), line.strip()[:120])
-                   for line in output for m in [LOCATION.match(line)] if m and m.group(1) in files]
+                   for line in output for text in [LEVEL.sub("", line.strip()).removeprefix(prefix)]
+                   for m in [LOCATION.match(text)] if m and m.group(1) in files]
         if located:
             found += located
         else:
