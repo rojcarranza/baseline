@@ -5,7 +5,7 @@ GAP       4 push-hook        .githooks/pre-push is not the baseline shim
 PASS      5 agent-no-push    agent deny rule for git push
 PASS      6 no-secrets       .env ignored, scanner in the gate, nothing found
 PASS      7 size-limit       0 files over 900 lines, none new or grown
-PASS      8 issue-first      rule in the block; branch names checked by the push hook
+GAP       8 issue-first      rule in the block, but no hook checks branch names: .githooks/pre-push is not the baseline shim
 NOT YET   9 github-settings  read only when asked: check --github
 NOT YET  10 infisical        no secrets yet
 PASS     11 tests-lint       the gate runs test and lint
@@ -18,5 +18,5 @@ GAP      17 lint-steps       the gate's lint chains python3 scripts/check_links.
 NOT YET  18 install-scripts  no npm packages
 GAP      19 test-split       the profile names no unit test command: add unit_tests to .baseline/profile.json
 PASS     20 auto-fix-off     auto_fix is 0 for every step: a failing check returns to the pusher
-summary: 9 pass, 6 gap, 0 warning, 5 not yet
+summary: 8 pass, 7 gap, 0 warning, 5 not yet
 next: run baseline apply . to write the missing pieces
