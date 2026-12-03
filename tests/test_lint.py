@@ -279,3 +279,50 @@ class GeneratedFolders(base.Sandbox):
                 self.assertEqual((result.stdout, result.returncode), (
                     ("error: generated_folders in .baseline/profile.json must list folder paths inside the project, "
                      "such as [\"docs/design-export\"]\nnext: run baseline --help\n"), 2))
+
+
+JAVA_SLEEPY = ("package com.acme;\n\nimport org.junit.jupiter.api.Test;\n\nclass SlowTest {\n"
+               "    @Test\n    void waits() throws Exception {\n        Thread.sleep(500);\n        assertTrue(true);\n    }\n\n"
+               "    @Test\n    @DisplayName(\"nothing\")\n    void checksNothing() {\n        helper();\n    }\n\n"
+               "    void helper() {\n    }\n}\n")
+
+
+class JavaAndMaven(base.Sandbox):
+    """Intent source: the approved work-baseline plan, piece 1 - lint handles Java and Maven projects."""
+
+    def test_the_searches_read_java_tests_under_src_test(self):
+        work = set_up(self, {})
+        write(work, {
+            "src/test/java/com/acme/SlowTest.java": JAVA_SLEEPY,
+            "src/test/java/com/acme/RunTest.java": "class RunTest {\n    @Test\n    void runs() {\n"
+                                                    "        new ProcessBuilder(\"ls\").start();\n        assertEquals(1, 1);\n    }\n}\n",
+            "src/main/java/com/acme/Thread.java": "class Sleeper { void nap() throws Exception { Thread.sleep(5); } }\n",
+        })
+        self.assertEqual(baseline(work, "lint").stdout.splitlines()[:5], [
+            "fail: test-asserts src/test/java/com/acme/SlowTest.java:14 checksNothing asserts nothing",
+            "fail: test-process src/test/java/com/acme/RunTest.java:4 new ProcessBuilder(\"ls\").start();",
+            "fail: test-sleep src/test/java/com/acme/SlowTest.java:8 Thread.sleep(500);",
+            "fail: test-asserts src/test/java/com/acme/SlowTest.java has 1 findings, 0 listed",
+            "fail: test-process src/test/java/com/acme/RunTest.java has 1 findings, 0 listed"])
+
+    def test_a_surefire_rerun_count_fails_and_zero_is_fine(self):
+        work = set_up(self, {"pom.xml": "<project><build><plugins><plugin><configuration>\n"
+                                        "<rerunFailingTestsCount>0</rerunFailingTestsCount>\n</configuration></plugin></plugins></build></project>\n"})  # baseline:allow-test-retry: sample pom text the search must read
+        self.assertEqual(baseline(work, "lint").returncode, 0)
+        write(work, {"pom.xml": "<project><build><plugins><plugin><configuration>\n"
+                                "<rerunFailingTestsCount>2</rerunFailingTestsCount>\n</configuration></plugin></plugins></build></project>\n"})  # baseline:allow-test-retry: sample pom text the search must read
+        self.assertEqual(baseline(work, "lint").stdout.splitlines()[0],
+                         "fail: test-retry pom.xml:2 <rerunFailingTestsCount>2</rerunFailingTestsCount>")  # baseline:allow-test-retry: sample pom text the search must read
+
+    def test_a_maven_step_failure_is_placed_in_its_java_file(self):
+        work = set_up(self, {"src/main/java/com/acme/App.java": "package com.acme;\nclass App {}\n"})
+        step = "echo \"[WARN] %s/src/main/java/com/acme/App.java:[2,7] bad name\"; exit 1" % work
+        commit(work, {".baseline/profile.json": json.dumps({"test_command": "mvn -B test", "lint_steps": {"checkstyle": step}})})
+        out = baseline(work, "lint").stdout.splitlines()[0]
+        self.assertEqual(out, "fail: step:checkstyle [WARN] %s/src/main/java/com/acme/App.java:[2,7] bad name"
+                         % work)
+
+    def test_java_code_needs_a_java_linter_step(self):
+        work = set_up(self, {"src/main/java/com/acme/App.java": "package com.acme;\nclass App {}\n"})
+        self.assertEqual(base.Apply.check_line(work, "lint-steps"),
+                         "GAP      17 lint-steps       no lint step runs a linter for go (golangci-lint), java (checkstyle or spotbugs or pmd or spotless or errorprone)")

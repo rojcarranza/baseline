@@ -211,6 +211,58 @@ class Budget(Picker):
         self.assertEqual(result.returncode, 1)
 
 
+MAVEN = {
+    "pom.xml": "<project><modelVersion>4.0.0</modelVersion></project>\n",
+    "src/main/java/com/acme/OrderService.java": "package com.acme;\npublic class OrderService {}\n",
+    "src/main/java/com/acme/Pricing.java": "package com.acme;\npublic class Pricing {}\n",
+    "src/main/java/com/acme/Mailer.java": "package com.acme;\npublic class Mailer {}\n",
+    "src/test/java/com/acme/OrderServiceTest.java": ("package com.acme;\n\nclass OrderServiceTest {\n    @Test\n"
+                                                     "    void places() { assertNotNull(new Object()); }\n}\n"),
+    "src/test/java/com/acme/CheckoutTest.java": ("package com.acme;\n\nclass CheckoutTest {\n    @Test\n"
+                                                 "    void prices() { assertNotNull(new Pricing()); }\n}\n"),
+    "src/test/java/com/acme/MailerTest.java": ("package com.acme;\n\nclass MailerTest {\n    @Test\n"
+                                               "    void sends() { assertNotNull(new Mailer()); }\n}\n"),
+}
+MAVEN_PICKER = {
+    "test_files": ["src/test/java/*Test.java"],
+    "run": "mvn -B test -Dtest={classes}",
+    "run_all": "mvn -B test",
+    "budget_seconds": 600,
+}
+
+
+class Maven(Picker):
+    """Intent source: the approved work-baseline plan, piece 1 - the test picker handles Java and Maven projects."""
+
+    def test_a_class_change_picks_the_test_named_for_it_and_the_tests_that_name_it(self):
+        work = self.project(MAVEN, MAVEN_PICKER)
+        self.change(work, {"src/main/java/com/acme/OrderService.java": "package com.acme;\npublic class OrderService { int n; }\n"})
+        self.assertEqual(baseline(work, "tests", "--list").stdout, (
+            "tests: settings from main\n"
+            "tests: change against main: 1 file\n"
+            "tests: picked 1 of 3 test files\n"
+            "  src/test/java/com/acme/OrderServiceTest.java: reads src/main/java/com/acme/OrderService.java\n"
+            "would run once: mvn -B test -Dtest=OrderServiceTest\n"))
+        self.change(work, {"src/main/java/com/acme/Pricing.java": "package com.acme;\npublic class Pricing { int n; }\n"})
+        self.assertEqual(baseline(work, "tests", "--list").stdout.splitlines()[-1],
+                         "would run once: mvn -B test -Dtest=CheckoutTest,OrderServiceTest")
+
+    def test_an_edited_test_runs_three_rounds_then_alone_by_class(self):
+        work = self.project(MAVEN, MAVEN_PICKER)
+        self.change(work, {"src/test/java/com/acme/MailerTest.java": MAVEN["src/test/java/com/acme/MailerTest.java"] + "\n"})
+        self.assertEqual(baseline(work, "tests", "--list").stdout.splitlines()[-4:], [
+            "would run round 1 of 3, edited and reading tests: mvn -B test -Dtest=MailerTest",
+            "would run round 2 of 3, edited tests: mvn -B test -Dtest=MailerTest",
+            "would run round 3 of 3, edited tests: mvn -B test -Dtest=MailerTest",
+            "would run alone, src/test/java/com/acme/MailerTest.java: mvn -B test -Dtest=MailerTest"])
+
+    def test_a_change_to_the_pom_runs_everything(self):
+        work = self.project(MAVEN, MAVEN_PICKER)
+        self.change(work, {"pom.xml": "<project><modelVersion>4.0.0</modelVersion><version>2</version></project>\n"})
+        self.assertEqual(baseline(work, "tests", "--list").stdout.splitlines()[2:],
+                         ["tests: runs everything: pom.xml is shared setup", "would run the full suite: mvn -B test"])
+
+
 class IPhone(Picker):
     def test_iphone_tests_are_picked_by_target_and_class(self):
         work = self.project(IPHONE, IPHONE_PICKER)
@@ -297,7 +349,7 @@ class Settings(Picker):
         work = self.project(PYTHON, {**PYTHON_PICKER, "run": "python3 -m unittest", "budget_seconds": 0},
                             test_command="python3 -m unittest")
         self.assertEqual(base.Apply.check_line(work, "test-picker"),
-                         "GAP      13 test-picker      picker.run must name the tests with one of {files}, {dirs}, {modules}, {only}")
+                         "GAP      13 test-picker      picker.run must name the tests with one of {files}, {dirs}, {modules}, {only}, {classes}")
         (work / ".baseline" / "profile.json").write_text(json.dumps(
             {"test_command": "python3 -m unittest", "test_picker": "baseline tests", "picker": PYTHON_PICKER}))
         no_entry = ("GAP      13 test-picker      no gates entry after the test step runs baseline tests,"

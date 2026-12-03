@@ -1,7 +1,7 @@
 """The test picker: run only the tests a change reaches, inside the project's time budget.
 
 A test reaches a changed file when its text names that file: its path, its file name, or its
-name without the extension as a whole word. Go tests also reach every file of their own package.
+name without the extension as a whole word. Go tests also reach every file of their own package, and a Java test named like a class (OrderServiceTest, OrderServiceIT) reaches it.
 Imports are never followed further; the nightly full suite catches what this misses.
 """
 import fnmatch
@@ -24,11 +24,11 @@ SHARED = (
     "vitest.config.*", "vite.config.*", "jest.config.*", "playwright.config.*", "go.mod", "go.sum",
     "Package.swift", "Package.resolved", "*.xcodeproj/*", "*.xcworkspace/*", "*.xctestplan",
     "pyproject.toml", "setup.cfg", "setup.py", "requirements*.txt", "conftest.py", "Makefile",
-    "Cargo.toml", "Cargo.lock", ".baseline/profile.json", ".no-mistakes.yaml",
+    "Cargo.toml", "Cargo.lock", "pom.xml", ".mvn/*", "maven.config", "junit-platform.properties", ".baseline/profile.json", ".no-mistakes.yaml",
 )
 # A file in one of these folders that is not itself a test is a helper or fixture other tests share.
 TEST_FOLDERS = {"tests", "test", "__tests__", "spec", "specs", "testdata", "fixtures", "__fixtures__", "__mocks__", "e2e"}
-PLACEHOLDERS = ("{files}", "{dirs}", "{modules}", "{only}")
+PLACEHOLDERS = ("{files}", "{dirs}", "{modules}", "{only}", "{classes}")
 EDITED_ROUNDS = 3
 
 
@@ -127,6 +127,11 @@ def _names(rel):
     return (rel, path.name), words
 
 
+def _java_stem(test):
+    """The class a Java test is named for: OrderServiceTest, OrderServiceTests and OrderServiceIT give OrderService."""
+    return re.sub(r"(Tests?|ITCase|IT)$", "", PurePosixPath(test).stem)
+
+
 def _reads(test, text, changed):
     """The first changed file this test names, or None."""
     for rel in changed:
@@ -134,6 +139,8 @@ def _reads(test, text, changed):
             folder = str(PurePosixPath(rel).parent)
             if str(PurePosixPath(test).parent) == folder or (folder != "." and folder in text):
                 return rel
+        if rel.endswith(".java") and test.endswith(".java") and _java_stem(test) == PurePosixPath(rel).stem:
+            return rel
         subs, words = _names(rel)
         if any(s in text for s in subs) or any(re.search(r"(?<![\w$])%s(?![\w$])" % re.escape(w), text) for w in words):
             return rel
@@ -186,7 +193,7 @@ def _target(rel):
 
 
 def fill(root, template, files):
-    """Put the picked tests into a command: paths, Go packages, Python modules or Xcode -only-testing arguments."""
+    """Put the picked tests into a command: paths, Go packages, Python modules, Xcode -only-testing arguments or Java class names."""
     def only():
         args = []
         for rel in files:
@@ -204,6 +211,8 @@ def fill(root, template, files):
         "{dirs}": lambda: sorted({"./" + str(PurePosixPath(f).parent) if "/" in f else "." for f in files}),
         "{modules}": lambda: [str(PurePosixPath(f).with_suffix("")).replace("/", ".") for f in files],
         "{only}": only,
+        # Surefire's -Dtest takes one comma-separated list of class names.
+        "{classes}": lambda: [",".join(PurePosixPath(f).stem for f in files)],
     }
     for placeholder, value in values.items():
         if placeholder in template:

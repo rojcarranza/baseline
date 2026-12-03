@@ -75,12 +75,12 @@ Run `baseline help` for the current commands and options.
 
 Read before you change anything.
 
-1. **Languages.** Read the file extensions and the build files: Package.swift, go.mod, pyproject.toml, package.json, shell scripts.
+1. **Languages.** Read the file extensions and the build files: Package.swift, go.mod, pom.xml, pyproject.toml, package.json, shell scripts.
    A folder whose files a tool writes and no person edits, such as a design tool's export, is not the project's own code: name it in `generated_folders` and tell the owner.
    When its files do not show that a tool wrote them, ask the owner.
 2. **Tests and lint.** Read the build files, the scripts folder, the README and any CI workflow. Find the command that runs the tests and each command that runs lint. Prefer the commands the project's own CI runs.
    Each lint command becomes one named lint step in the profile.
-   Each language needs a step that runs its linter: swift-format or swiftlint for Swift, ruff for Python, golangci-lint for Go, eslint or biome for JavaScript and TypeScript, shellcheck for shell.
+   Each language needs a step that runs its linter: swift-format or swiftlint for Swift, ruff for Python, golangci-lint for Go, eslint or biome for JavaScript and TypeScript, checkstyle, spotbugs, pmd or spotless for Java (a Maven goal such as `mvn -B checkstyle:check` counts), shellcheck for shell.
    A file generator gets a step that runs it and fails when its output differs from the committed files.
    Where the code has layers, a step checks their imports: depguard in golangci-lint for Go, package targets for Swift.
 3. **Gate.** Read .no-mistakes.yaml if it exists. Note its commands, its gates entries (test suites stay; a PR-Agent review entry goes, because the gate runs no AI step) and whether the project has CI workflows. The program writes `auto_fix` at 0 for rebase, lint, test, document, ci and review: a failing check returns to the pusher, and the gate never commits fixes. The zeros do not stop the docs pass's first-run edits or the lint step's own safe fixes in a project with no lint command; tell the owner so.
@@ -214,7 +214,7 @@ Write `.baseline/profile.json`. The program reads it. Leave out any key you cann
 - `unit_tests`, `unit_time_limit` and `nightly_label`: the command that runs only unit tests, the seconds it allows one test (at most 60; 5 where the runner can limit a single test), and the label that sends a test to the nightly suite. `none: <reason>` is allowed for `unit_tests` and `nightly_label`.
 - `picker`: what `baseline tests` needs.
   `test_files` are the test file patterns, where `*` also crosses folders.
-  `run` runs the picked tests and names them with `{files}`, `{dirs}` (Go packages), `{modules}` (Python modules) or `{only}` (iPhone targets and classes).
+  `run` runs the picked tests and names them with `{files}`, `{dirs}` (Go packages), `{modules}` (Python modules), `{only}` (iPhone targets and classes) or `{classes}` (Java class names for Maven's `-Dtest=`).
   `run_all` is the full suite.
   `budget_seconds` is the most the gate's test entry may take: measure the full suite and leave room.
   The picker reads this block from the default branch, so a change to it takes effect once it merges.
