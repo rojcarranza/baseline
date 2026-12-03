@@ -232,7 +232,7 @@ The 20 rules, in `rules/rules.json`, each with an owner, an enforcer and when it
 | 5 | The agent may not push directly | project | Claude Code | day 0 |
 | 6 | Secrets never committed | baseline | gate | day 0 |
 | 7 | No code file over 1,000 lines, a warning from 900 | baseline | gate | day 0 |
-| 8 | Issue first, named branches | computer | guard, branch check on push | day 0 |
+| 8 | Issue first, named branches: passes only where the baseline push hook runs | computer | guard, branch check by the baseline push hook | day 0 |
 | 9 | GitHub settings: delete merged branches; public projects protect main | github | check reads; a change asks you | day 0 |
 | 10 | Secrets live in Infisical | project | check program | first secret |
 | 11 | Tests and lint in the gate | baseline | gate | first code |

@@ -86,17 +86,25 @@ def _gate_settings(p):
     return PASS, ".no-mistakes.yaml has commands and no PR-Agent gate entry, no_ci matches"
 
 
-def _push_hook(p):
+def shim_problem(p):
+    """Why the shared baseline hook would not run on a push from this working copy, or None when it would."""
     hook = p.root / ".githooks" / "pre-push"
     if not hook.is_file():
-        return GAP, ".githooks/pre-push missing"
+        return ".githooks/pre-push missing"
     if not os.access(hook, os.X_OK):
-        return GAP, ".githooks/pre-push is not executable"
+        return ".githooks/pre-push is not executable"
     if "baseline" not in hook.read_text():
-        return GAP, ".githooks/pre-push is not the baseline shim"
+        return ".githooks/pre-push is not the baseline shim"
     path = git(p.root, "config", "--local", "core.hooksPath", check=False).stdout.strip()
     if path != ".githooks":
-        return GAP, "core.hooksPath is not .githooks in this working copy"
+        return "core.hooksPath is not .githooks in this working copy"
+    return None
+
+
+def _push_hook(p):
+    problem = shim_problem(p)
+    if problem:
+        return GAP, problem
     return PASS, ".githooks/pre-push set in this working copy"
 
 
@@ -144,9 +152,13 @@ def _size_limit(p):
 
 def _issue_first(p):
     found = block.find(p.read("AGENTS.md"))
-    if found and "Find or create the issue first" in found[1]:
-        return PASS, "rule in the block; branch names checked by the push hook"
-    return GAP, "the issue and branch rule is not in the baseline block"
+    if not (found and "Find or create the issue first" in found[1]):
+        return GAP, "the issue and branch rule is not in the baseline block"
+    # Only the shared baseline hook checks branch names, so the rule holds only where that hook runs.
+    problem = shim_problem(p)
+    if problem:
+        return GAP, "rule in the block, but no hook checks branch names: %s" % problem
+    return PASS, "rule in the block; branch names checked by the push hook"
 
 
 def _gh(path, *extra):
