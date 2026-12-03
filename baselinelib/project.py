@@ -8,7 +8,7 @@ HOME = Path(__file__).resolve().parent.parent
 
 CODE_EXTENSIONS = {
     ".swift", ".go", ".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".sh", ".bash", ".nix",
-    ".rs", ".kt", ".java", ".c", ".h", ".cc", ".cpp", ".m", ".rb",
+    ".rs", ".kt", ".java", ".c", ".h", ".cc", ".cpp", ".m", ".rb", ".lua",
 }
 # Dependency, build and bundle output never counts as project-written code.
 SKIPPED_PARTS = {"node_modules", "vendor", "dist", "build", "Pods", ".build", "DerivedData", "third_party"}

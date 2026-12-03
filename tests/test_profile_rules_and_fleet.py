@@ -1,4 +1,4 @@
-"""Tests for the 900-line warning line, the quick-check, test-picker and nightly-suite rules, and the fleet command."""
+"""Tests for the 900-line warning line, Lua counted as code, the quick-check, test-picker and nightly-suite rules, and the fleet command."""
 import json
 import os
 import shutil
@@ -36,6 +36,31 @@ class SizeWarningLine(base.Sandbox):
         run(work, "git", "commit", "-qm", "chore: a long file")
         baseline(work, "apply")
         self.assertIn("mid.go\t950\n", (work / ".baseline-long-files").read_text())
+
+
+class LuaIsCode(base.Sandbox):
+    """Intent: the owner's ask to count Lua files as code, so size-check copies that already do stop drifting from it.
+
+    The paths follow a config project that keeps its Neovim and WezTerm settings, both written in Lua, under home/.config.
+    """
+
+    def test_the_size_check_counts_lua_files(self):
+        work = make(self.tmp, "docs")
+        nvim = work / "home" / ".config" / "nvim" / "lua" / "plugins" / "finder.lua"
+        nvim.parent.mkdir(parents=True)
+        nvim.write_text("local map = vim.keymap.set\n" + "".join(
+            "map('n', '<leader>p%d', function() require('telescope.builtin').find_files() end)\n" % i for i in range(1000)))
+        wezterm = work / "home" / ".config" / "wezterm" / "wezterm.lua"
+        wezterm.parent.mkdir(parents=True)
+        wezterm.write_text("local wezterm = require('wezterm')\nlocal config = wezterm.config_builder()\n" + "".join(
+            "config.keys[#config.keys + 1] = { key = '%d', mods = 'CTRL|ALT' }\n" % (i % 10) for i in range(947)) + "return config\n")
+        result = baseline(work, "size")
+        self.assertEqual(result.stdout, (
+            "fail: home/.config/nvim/lua/plugins/finder.lua has 1001 lines and is not on the list\n"
+            "note: home/.config/wezterm/wezterm.lua has 950 lines, past the 900-line warning line; split it before it reaches 1000\n"
+            "size: 2 files over 900 lines, 1 problems\n"
+            "next: split the file; listed files may shrink but never grow\n"))
+        self.assertEqual(result.returncode, 1)
 
 
 class QuickCheckNightlyAndFleet(base.Sandbox):
