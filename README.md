@@ -264,6 +264,8 @@ A broken `picker` block on the branch still stops the branch's own run, so it ne
 - **iPhone projects** pick by test target and class: the target is the test file's folder ending in `Tests`, the classes are its `XCTestCase` classes and `@Suite` types, and a file with neither, such as one of top-level `@Test` functions, runs its whole target.
 - **The time budget** stops the whole run at `budget_seconds`.
   The first failure stops the rest, and nothing is retried.
+- **On Windows** it runs from Git Bash: the commands run with the `sh` on `PATH`, and the budget ends every process a run started.
+  It runs the profile's commands as written and never swaps `python3` for `python`, so a profile used on Windows names a Python that Git Bash finds.
 
 The profile's `picker` block:
 

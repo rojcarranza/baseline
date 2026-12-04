@@ -155,6 +155,8 @@ This section will hold one diagram per state machine when one exists.
   The gate never commits a fix on its own, so a failing check returns to whoever pushed.
 - **The picker reads its rules from the default branch.**
   A change cannot loosen its own gate.
+- **On Windows the picker holds each run in a job object.**
+  Windows has no process groups; a job ends every process the run started, even when the picker itself is killed.
 - **Diagrams are Mermaid in Markdown.**
   GitHub draws them from text, pull requests diff them line by line, and nothing needs installing.
   Each stays under about ten boxes.
