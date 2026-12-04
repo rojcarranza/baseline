@@ -9,6 +9,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import signal
 import subprocess
 import sys
@@ -30,6 +31,8 @@ SHARED = (
 TEST_FOLDERS = {"tests", "test", "__tests__", "spec", "specs", "testdata", "fixtures", "__fixtures__", "__mocks__", "e2e"}
 PLACEHOLDERS = ("{files}", "{dirs}", "{modules}", "{only}", "{classes}")
 EDITED_ROUNDS = 3
+# Windows Python has no SIGHUP, no process groups and no /bin/sh, so runs there take their own path.
+WINDOWS = os.name == "nt"
 
 
 def problems(profile):
@@ -253,9 +256,10 @@ def plan(project, settings, base):
 def execute(root, runs, budget, out):
     """Run in order; stop at the first failure or at the budget. Nothing is retried."""
     start = time.monotonic()
+    shell = _shell()
     # A cancelled gate run stops this program with SIGTERM or SIGHUP; exiting through Python runs the
     # finally below, so the runner does not outlive the working copy the gate then removes.
-    handlers = {s: signal.signal(s, _exit_on) for s in (signal.SIGTERM, signal.SIGHUP)}
+    handlers = {s: signal.signal(s, _exit_on) for s in _stop_signals()}
     try:
         for label, command in runs:
             out("run %s: %s" % (label, command))
@@ -264,15 +268,14 @@ def execute(root, runs, budget, out):
                 out("fail: the %g-second budget ran out before %s" % (budget, label))
                 return 1
             sys.stdout.flush()
-            # Its own session, so one kill ends the runner's children too, and Ctrl-C reaches only this program.
-            process = subprocess.Popen(["/bin/sh", "-c", command], cwd=str(root), stdin=subprocess.DEVNULL, start_new_session=True)
+            process, stop = _start([shell, "-c", command], root)
             try:
                 code = process.wait(timeout=left)
             except subprocess.TimeoutExpired:
                 out("fail: stopped %s at the %g-second budget" % (label, budget))
                 return 1
             finally:
-                _kill_group(process)
+                stop()
             if code != 0:
                 out("fail: %s exited %d; later runs are skipped and nothing is retried" % (label, code))
                 return 1
@@ -283,8 +286,32 @@ def execute(root, runs, budget, out):
     return 0
 
 
+def _shell():
+    """The sh that runs the profile's commands: /bin/sh, or on Windows the one Git Bash puts on PATH."""
+    if not WINDOWS:
+        return "/bin/sh"
+    found = shutil.which("sh")
+    if found is None:
+        raise UsageError("no sh on PATH to run the tests with: run baseline tests from Git Bash")
+    return found
+
+
+def _stop_signals():
+    """The signals that stop a cancelled run: SIGTERM, and SIGHUP where the platform has it."""
+    return [getattr(signal, name) for name in ("SIGTERM", "SIGHUP") if hasattr(signal, name)]
+
+
 def _exit_on(number, frame):
     raise SystemExit(128 + number)
+
+
+def _start(argv, root):
+    """Start a run; return (process, stop), where stop() ends it and every process it started."""
+    if WINDOWS:
+        return _start_in_job(argv, root)
+    # Its own session, so one kill ends the runner's children too, and Ctrl-C reaches only this program.
+    process = subprocess.Popen(argv, cwd=str(root), stdin=subprocess.DEVNULL, start_new_session=True)
+    return process, lambda: _kill_group(process)
 
 
 def _kill_group(process):
@@ -293,6 +320,78 @@ def _kill_group(process):
     except (ProcessLookupError, PermissionError):
         pass
     process.wait()
+
+
+def _start_in_job(argv, root):
+    """Start a run inside a new Windows job object, which holds every process the run starts.
+
+    The process starts suspended and joins the job before its first instruction, so nothing it starts
+    escapes the job. The job ends its processes when its last handle closes, so a picker that is
+    killed outright, which is how Windows cancels a program, takes its runner with it.
+    """
+    import ctypes
+    from ctypes import wintypes
+
+    CREATE_SUSPENDED, KILL_ON_JOB_CLOSE, EXTENDED_LIMIT_INFORMATION = 0x4, 0x2000, 9
+    TERMINATE, SET_QUOTA, SUSPEND_RESUME = 0x0001, 0x0100, 0x0800
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    for name, result, args in (
+        ("CreateJobObjectW", wintypes.HANDLE, (ctypes.c_void_p, wintypes.LPCWSTR)),
+        ("SetInformationJobObject", wintypes.BOOL, (wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD)),
+        ("OpenProcess", wintypes.HANDLE, (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)),
+        ("AssignProcessToJobObject", wintypes.BOOL, (wintypes.HANDLE, wintypes.HANDLE)),
+        ("TerminateJobObject", wintypes.BOOL, (wintypes.HANDLE, wintypes.UINT)),
+        ("CloseHandle", wintypes.BOOL, (wintypes.HANDLE,)),
+    ):
+        function = getattr(kernel32, name)
+        function.restype, function.argtypes = result, args
+    # subprocess closes the new process's thread handle, so the whole process is resumed through ntdll.
+    resume = ctypes.WinDLL("ntdll").NtResumeProcess
+    resume.restype, resume.argtypes = ctypes.c_long, (wintypes.HANDLE,)
+
+    class Limits(ctypes.Structure):
+        # JOBOBJECT_EXTENDED_LIMIT_INFORMATION with its basic limits and I/O counters laid out flat.
+        _fields_ = [(name, ctypes.c_int64) for name in ("PerProcessUserTimeLimit", "PerJobUserTimeLimit")] + [
+            ("LimitFlags", ctypes.c_uint32), ("MinimumWorkingSetSize", ctypes.c_size_t),
+            ("MaximumWorkingSetSize", ctypes.c_size_t), ("ActiveProcessLimit", ctypes.c_uint32),
+            ("Affinity", ctypes.c_size_t), ("PriorityClass", ctypes.c_uint32), ("SchedulingClass", ctypes.c_uint32),
+        ] + [(name, ctypes.c_uint64) for name in ("ReadOperations", "WriteOperations", "OtherOperations",
+                                                  "ReadBytes", "WriteBytes", "OtherBytes")] + [
+            (name, ctypes.c_size_t) for name in ("ProcessMemoryLimit", "JobMemoryLimit",
+                                                 "PeakProcessMemoryUsed", "PeakJobMemoryUsed")]
+
+    job = kernel32.CreateJobObjectW(None, None)
+    if not job:
+        raise ctypes.WinError(ctypes.get_last_error())
+    limits = Limits(LimitFlags=KILL_ON_JOB_CLOSE)
+    if not kernel32.SetInformationJobObject(job, EXTENDED_LIMIT_INFORMATION, ctypes.byref(limits), ctypes.sizeof(limits)):
+        error = ctypes.get_last_error()
+        kernel32.CloseHandle(job)
+        raise ctypes.WinError(error)
+    process = subprocess.Popen(argv, cwd=str(root), stdin=subprocess.DEVNULL, creationflags=CREATE_SUSPENDED)
+    handle = kernel32.OpenProcess(TERMINATE | SET_QUOTA | SUSPEND_RESUME, False, process.pid)
+    try:
+        if not handle or not kernel32.AssignProcessToJobObject(job, handle):
+            raise ctypes.WinError(ctypes.get_last_error())
+        status = resume(handle)
+        if status:
+            raise OSError("NtResumeProcess failed with status 0x%08x" % (status & 0xFFFFFFFF))
+    except BaseException:
+        # A process that never joined or never resumed would wait suspended forever.
+        process.kill()
+        process.wait()
+        kernel32.CloseHandle(job)
+        raise
+    finally:
+        if handle:
+            kernel32.CloseHandle(handle)
+
+    def stop():
+        if not kernel32.TerminateJobObject(job, 1):
+            process.kill()
+        process.wait()
+        kernel32.CloseHandle(job)
+    return process, stop
 
 
 def _count(number, noun):

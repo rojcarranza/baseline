@@ -5,10 +5,14 @@ changed file within a per-project time budget, everything on an empty, unreadabl
 and by target and class for iPhone projects - and part 18's runs of edited test files three times and alone once.
 """
 import json
+import os
 import time
+from unittest import mock
 
+from baselinelib import picker
+from baselinelib.project import UsageError
 from tests import test_baseline as base
-from tests.fixtures import baseline, run
+from tests.fixtures import BASELINE, baseline, run
 
 PYTHON_PICKER = {
     "test_files": ["tests/test_*.py"],
@@ -196,6 +200,46 @@ class EditedTestRounds(Picker):
         self.assertNotIn("run round 3", result.stdout)
         self.assertEqual((work / "runs.txt").read_text(), "xx")
         self.assertEqual(result.returncode, 1)
+
+
+# Windows Python's signal module has no SIGHUP; this takes it away before the program loads.
+WITHOUT_SIGHUP = ("import runpy, signal, sys\ndel signal.SIGHUP\nsys.argv[0] = %r\n"
+                  "runpy.run_path(sys.argv[0], run_name='__main__')\n" % str(BASELINE))
+
+
+class WindowsPython(Picker):
+    """Intent: the owner's ask that baseline tests runs the picked tests on Windows Python from Git Bash,
+    which has no SIGHUP and no /bin/sh, while a Linux run behaves as before."""
+
+    def test_a_python_without_sighup_runs_the_picked_tests(self):
+        work = self.project(PYTHON, PYTHON_PICKER)
+        self.change(work, {"app/calc.py": "def add(a, b):\n    return b + a\n"})
+        result = run(work, "python3", "-I", "-B", "-c", WITHOUT_SIGHUP, "tests")
+        lines = result.stdout.splitlines()
+        self.assertEqual(lines[:-1], [
+            "tests: settings from main",
+            "tests: change against main: 1 file",
+            "tests: picked 1 of 3 test files",
+            "  tests/test_calc.py: reads app/calc.py",
+            "run once: python3 -m unittest tests.test_calc"])
+        self.assertRegex(lines[-1], r"^tests: 1 run passed in \d+ of 60 seconds$")
+        self.assertIn("Ran 1 test", result.stderr)
+        self.assertEqual(result.returncode, 0)
+
+    def test_windows_runs_with_the_sh_on_path_and_linux_keeps_bin_sh(self):
+        git_bash = self.tmp / "Git" / "usr" / "bin"
+        git_bash.mkdir(parents=True)
+        (git_bash / "sh").symlink_to("/bin/sh")
+        with mock.patch.dict(os.environ, {"PATH": str(git_bash)}):
+            with mock.patch.object(picker, "WINDOWS", True):
+                self.assertEqual(picker._shell(), str(git_bash / "sh"))
+            self.assertEqual(picker._shell(), "/bin/sh")
+
+    def test_windows_without_an_sh_on_path_is_a_usage_error_naming_git_bash(self):
+        with mock.patch.dict(os.environ, {"PATH": str(self.tmp)}), mock.patch.object(picker, "WINDOWS", True), \
+                self.assertRaises(UsageError) as raised:
+            picker._shell()
+        self.assertEqual(str(raised.exception), "no sh on PATH to run the tests with: run baseline tests from Git Bash")
 
 
 class Budget(Picker):
