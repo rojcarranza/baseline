@@ -282,7 +282,7 @@ class Apply(Sandbox):
         self.assertEqual(baseline(work, "apply").stdout.splitlines()[0], "nothing to do: every piece apply writes is already in place")
 
     def test_apply_narrows_its_old_push_deny_and_keeps_the_projects_entries(self):
-        """Intent: the BASE-11 plan's push_guard answer (narrow): deny only pushes that skip the hook.
+        """Intent: the owner's choice for the agent's push rule: deny only pushes that skip the push hook.
 
         Apply removes only its former Bash(git push:*), keeps a project's own entries, and rule 5 gaps until it does.
         """
