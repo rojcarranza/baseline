@@ -310,7 +310,9 @@ class GeneratedFolders(base.Sandbox):
     """Intent: the owner chose to exempt a design tool's generated JavaScript rather than lint it, so a folder the
     profile names in generated_folders is skipped by the size limit, the lint searches and the linter-per-language check."""
 
-    STEPS = (("swift-format", "xcrun swift-format lint -s -r Sources"),)
+    # A stand-in that runs on every computer: apply lists only a step that ran, and xcrun swift-format runs
+    # only on a Mac. The language check reads only that the step's command names swift-format.
+    STEPS = (("swift-format", "echo swift-format lint -s -r Sources"),)
 
     def exported(self, named, files, steps=None):
         """A Swift app set up on main, then the export committed, its folder named as generated or not."""
