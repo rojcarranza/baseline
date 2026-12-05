@@ -19,6 +19,35 @@ class UsageError(Exception):
     """A clear error the program reports with exit code 2."""
 
 
+def gates_section(lines):
+    """Where the gates key of .no-mistakes.yaml sits in lines: (start, end, entries), or None with no gates key.
+    entries holds each block list entry's lines, comment lines kept; it is None when gates is written inline."""
+    start = next((i for i, l in enumerate(lines) if l.startswith("gates:")), None)
+    if start is None:
+        return None
+    end = next((i for i in range(start + 1, len(lines)) if lines[i][:1] not in (" ", "\t", "", "#", "-")), len(lines))
+    if lines[start].split("#")[0].strip() != "gates:":
+        return start, end, None
+    entries, current = [], None
+    for line in lines[start + 1:end]:
+        if line.lstrip().startswith("- "):
+            current = []
+            entries.append(current)
+        if current is not None:
+            current.append(line)
+        else:
+            entries.append([line])
+    return start, end, entries
+
+
+def runs_pr_agent(lines):
+    """True when lines, comments left out, run the PR-Agent review: they name pr-agent or call review-gate.py.
+    The bare review-gate folder name is not enough: a suite that tests that script reads the folder,
+    and it is a test gate that stays."""
+    live = "\n".join(l for l in lines if not l.lstrip().startswith("#"))
+    return "pr-agent" in live or "review-gate.py" in live
+
+
 def load_rules():
     return json.loads((HOME / "rules" / "rules.json").read_text())
 
@@ -143,9 +172,13 @@ class Project:
         return entries
 
     def has_pr_agent_gate(self):
-        """True when a non-comment line of .no-mistakes.yaml names PR-Agent or calls the review-gate script, in any list style."""
-        return any(("pr-agent" in l or "review-gate" in l) and not l.lstrip().startswith("#")
-                   for l in self.gate_text().splitlines())
+        """True when a gates entry of .no-mistakes.yaml runs the PR-Agent review, in any list style."""
+        lines = self.gate_text().splitlines()
+        found = gates_section(lines)
+        if found is None:
+            return False
+        start, end, entries = found
+        return runs_pr_agent(lines[start:end]) if entries is None else any(runs_pr_agent(e) for e in entries)
 
     def gate_text(self):
         return self.read(".no-mistakes.yaml") or ""

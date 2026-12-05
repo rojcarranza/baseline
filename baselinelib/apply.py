@@ -6,7 +6,7 @@ import stat
 import subprocess
 
 from . import block, checks, lint, size
-from .project import HOME, Project, UsageError, git
+from .project import HOME, Project, UsageError, gates_section, git, runs_pr_agent
 
 BRANCH = "chore/baseline-setup"
 DENY = "Bash(git push:*)"
@@ -207,22 +207,12 @@ def _commands_indent(lines, start):
 
 def _drop_pr_agent(lines, notes):
     """Remove the gates entries that run PR-Agent; the gates key goes too when no entry is left."""
-    start = next((i for i, l in enumerate(lines) if l.startswith("gates:")), None)
-    if start is None or lines[start].split("#")[0].strip() != "gates:":
+    found = gates_section(lines)
+    if found is None or found[2] is None:
         notes.append("the PR-Agent entry is not a block list entry under gates; remove it by hand, then run apply again")
         return lines
-    end = next((i for i in range(start + 1, len(lines)) if lines[i][:1] not in (" ", "\t", "", "#", "-")), len(lines))
-    entries, current = [], None
-    for line in lines[start + 1:end]:
-        if line.lstrip().startswith("- "):
-            current = []
-            entries.append(current)
-        if current is not None:
-            current.append(line)
-        else:
-            entries.append([line])
-    live = ["\n".join(l for l in e if not l.lstrip().startswith("#")) for e in entries]
-    kept = [e for e, text in zip(entries, live) if not any(w in text for w in ("pr-agent", "review-gate"))]
+    start, end, entries = found
+    kept = [e for e in entries if not runs_pr_agent(e)]
     if not any(l.lstrip().startswith("- ") for e in kept for l in e):
         return lines[:start] + lines[end:]
     return lines[:start + 1] + [l for e in kept for l in e] + lines[end:]
