@@ -23,6 +23,7 @@ CREW = """# app - instructions for agents
 no-mistakes axi run --skip pr,document,ci,test,intent,review,push --intent-file <file> --wait 9m   # the gate for crew pushes; a plain `git push no-mistakes` pauses at an approval question, so use this, then `git push origin <branch>`
 ```
 People push with `git push -o no-mistakes.skip=pr,document,ci,test,intent,review,push no-mistakes <branch>`, then `git push origin <branch>`.
+Once the gate run passes, push the same commit with `git push origin <branch>`.
 - Run the quick check, then push once through the gate: no-mistakes.
 """
 
