@@ -113,10 +113,20 @@ def workflow_events(text):
     return events or None
 
 
+# The events that give a pull request checks for the gate's CI step to wait for. A workflow on any other event,
+# such as a manual start, a schedule or an issue comment, runs apart from the pull request.
+CI_EVENTS = {"push", "pull_request", "pull_request_target", "merge_group"}
+
+
 def ci_workflows(p):
-    """Workflow files that run on any event but a manual start; a file whose events baseline cannot read counts."""
-    return [f for f in p.files() if f.startswith(".github/workflows/") and f.endswith((".yml", ".yaml"))
-            and set(workflow_events(p.read(f) or "") or ()) != {"workflow_dispatch"}]
+    """Workflow files that run on a push or a pull request; a file whose events baseline cannot read counts."""
+    found = []
+    for f in p.files():
+        if f.startswith(".github/workflows/") and f.endswith((".yml", ".yaml")):
+            events = workflow_events(p.read(f) or "")
+            if events is None or CI_EVENTS.intersection(events):
+                found.append(f)
+    return found
 
 
 def _gate_settings(p):
