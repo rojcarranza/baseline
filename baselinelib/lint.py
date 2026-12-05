@@ -21,6 +21,8 @@ SEARCHES = ("one-sentence", "test-asserts", "test-sleep", "test-process", "ui-st
 REFUSED = ("test-retry",)
 # A step's own output names a finding as path:line, the form compilers and linters share.
 # Maven prefixes a line with [ERROR] or [WARN], writes an absolute path and may give the line as :[12,5].
+# Maven's absolute path is the physical one, even when the shell reached the project through a symlink,
+# so removing the resolved root leaves the path relative to the project.
 LOCATION = re.compile(r"^(?:\./)?([^\s:][^:]*?):\[?(\d+)[:,\s\]]")
 LEVEL = re.compile(r"^\[(?:ERROR|WARN|WARNING|INFO)\]\s+")
 LINTERS = {
@@ -351,7 +353,9 @@ def run_steps(project):
             continue
         output = (result.stdout + result.stderr).splitlines()
         prefix = str(project.root) + "/"
-        located = [(STEP + name, m.group(1), int(m.group(2)), line.strip()[:120])
+        # A finding shows the line from its project-relative path on: Maven's level and absolute path
+        # in front would push the file and line past the 120-character cut.
+        located = [(STEP + name, m.group(1), int(m.group(2)), text[:120])
                    for line in output for text in [LEVEL.sub("", line.strip()).removeprefix(prefix)]
                    for m in [LOCATION.match(text)] if m and m.group(1) in files]
         if located:

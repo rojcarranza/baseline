@@ -398,12 +398,13 @@ class JavaAndMaven(base.Sandbox):
                          "fail: test-retry pom.xml:2 <rerunFailingTestsCount>2</rerunFailingTestsCount>")  # baseline:allow-test-retry: sample pom text the search must read
 
     def test_a_maven_step_failure_is_placed_in_its_java_file(self):
-        work = set_up(self, {"src/main/java/com/acme/App.java": "package com.acme;\nclass App {}\n"})
-        step = "echo \"[WARN] %s/src/main/java/com/acme/App.java:[2,7] bad name\"; exit 1" % work
-        commit(work, {".baseline/profile.json": json.dumps({"test_command": "mvn -B test", "lint_steps": {"checkstyle": step}})})
+        # The step prints the line maven-compiler-plugin 3.14.1 printed for this App.java. Maven names the file
+        # by its physical path, so the sample resolves its temp folder, which macOS keeps behind the /var symlink.
+        work = set_up(self, {"src/main/java/com/acme/App.java": "package com.acme;\nclass App { Missing m; }\n"})
+        step = "echo \"[ERROR] %s/src/main/java/com/acme/App.java:[2,13] cannot find symbol\"; exit 1" % work.resolve()
+        commit(work, {".baseline/profile.json": json.dumps({"test_command": "mvn -B test", "lint_steps": {"compile": step}})})
         out = baseline(work, "lint").stdout.splitlines()[0]
-        self.assertEqual(out, "fail: step:checkstyle [WARN] %s/src/main/java/com/acme/App.java:[2,7] bad name"
-                         % work)
+        self.assertEqual(out, "fail: step:compile src/main/java/com/acme/App.java:[2,13] cannot find symbol")
 
     def test_java_code_needs_a_java_linter_step(self):
         work = set_up(self, {"src/main/java/com/acme/App.java": "package com.acme;\nclass App {}\n"})
