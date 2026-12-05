@@ -175,6 +175,34 @@ class Fixer(base.Sandbox):
                                                            "  Second part.\n```\nkeep. This\n```\nSee `a. B` once.\n")
         self.assertEqual(result.returncode, 0)
 
+    def test_fix_leaves_a_doc_within_its_listed_count_as_it_is(self):
+        """Intent source: a bug where lint --fix, run to fix one new doc, also rewrote every doc whose findings were listed."""
+        listed = "# Layout\n- skills/baseline: the agent's contract. Keep it under 500 lines and free of command options.\n"
+        work = set_up(self, {"docs/layout.md": listed})
+        write(work, {"ARCHITECTURE.md": "# Architecture\nThe skill holds the judgment. The program holds everything fixed.\n"})
+        result = baseline(work, "lint", "--fix")
+        self.assertEqual((result.stdout, result.returncode), (
+            "fixed: ARCHITECTURE.md\nlint: 0 steps and 6 searches run, size and scan included, 0 failures\n", 0))
+        self.assertEqual((work / "docs" / "layout.md").read_text(), listed)
+        self.assertEqual((work / "ARCHITECTURE.md").read_text(),
+                         "# Architecture\nThe skill holds the judgment.\nThe program holds everything fixed.\n")
+
+    def test_a_list_number_of_two_digits_ends_no_sentence(self):
+        """Intent source: a bug where the number of list item 10 or later counted as a sentence and the fixer split after it."""
+        work = set_up(self, {})
+        write(work, {"docs/steps.md": "# Steps\n10. **Stop and tell.** Use the list at the end of this file.\n"
+                                      "11. Write the profile (see \"The profile\").\n"})
+        self.assertEqual(baseline(work, "lint").stdout, (
+            "fail: one-sentence docs/steps.md:2 2 sentences on one line\n"
+            "fail: one-sentence docs/steps.md has 1 findings, 0 listed\n"
+            "lint: 0 steps and 6 searches run, size and scan included, 1 failures\n"
+            "next: fix each failure; baseline lint --fix splits doc lines with more than one sentence; "
+            "a line that must stay takes the marker baseline:allow-<check>\n"))
+        baseline(work, "lint", "--fix")
+        self.assertEqual((work / "docs" / "steps.md").read_text(), "# Steps\n10. **Stop and tell.**\n"
+                                                                    "    Use the list at the end of this file.\n"
+                                                                    "11. Write the profile (see \"The profile\").\n")
+
 
 class Rules(base.Sandbox):
     def test_a_moved_claude_md_keeps_its_findings_listed_under_agents_md(self):
