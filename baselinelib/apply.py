@@ -249,7 +249,12 @@ def _extend_lint(p, lines, notes):
             # A segment the profile already names as a lint step runs inside baseline lint, so it leaves the line.
             steps = p.profile().get("lint_steps")
             named = set(steps.values()) if isinstance(steps, dict) else set()
-            new = " && ".join([seg for seg in checks.own_lint_segments(value) if seg not in named] + [GATE_LINT])
+            own = checks.own_lint_segments(value)
+            # A segment that already runs baseline lint stays as written: baseline's own gate puts the branch's
+            # program first on PATH, and dropping that prefix would lint with whichever copy the gate finds first.
+            kept = [seg for seg in (s.strip() for s in value.split("&&"))
+                    if "baseline lint" in seg or (seg in own and seg not in named)]
+            new = " && ".join(kept if any("baseline lint" in seg for seg in kept) else kept + [GATE_LINT])
             if new != value or not stripped[5:].strip().startswith('"'):
                 lines[i] = lines[i][:len(lines[i]) - len(lines[i].lstrip())] + "lint: " + json.dumps(new)
             return lines
