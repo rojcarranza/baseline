@@ -166,8 +166,7 @@ def shim_problem(p):
 def gate_hooks(p):
     """The hooks folder of the gate behind the no-mistakes remote, or None when that remote is missing or not a local path."""
     url = git(p.root, "config", "--get", "remote.no-mistakes.url", check=False).stdout.strip()
-    if url.startswith("file://"):
-        url = url[len("file://"):]
+    url = url.removeprefix("file://")
     # A gate is a repository on this computer; a URL or host:path form names no folder apply can write to.
     if not url or "://" in url or (":" in url.split("/")[0] and not os.path.isabs(url)):
         return None
