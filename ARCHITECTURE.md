@@ -54,7 +54,7 @@ flowchart TB
 | Skill | `skills/baseline/SKILL.md` | Tells the agent what to read, ask and stop on. Names no command options. |
 | Entry point | `bin/baseline`, `baselinelib/cli.py` | Parses the command, sends it to a module, never asks a question. |
 | Checks | `baselinelib/checks.py`, `block.py`, `project.py` | One result per rule: pass, gap, warning or not yet. Changes nothing. |
-| Apply | `baselinelib/apply.py` | Writes the missing pieces on `chore/baseline-setup`. A second run changes nothing. |
+| Apply | `baselinelib/apply.py` | Writes and commits the missing pieces on the current branch; from the default branch or a detached head, on a new `chore/baseline-setup`. A second run changes nothing. |
 | Lint, size, scan | `baselinelib/lint.py`, `size.py`, `scan.py` | The gate's lint: project steps, six searches, the size check and the secret scanner. |
 | Test picker | `baselinelib/picker.py` | Runs only the tests a change reaches. |
 | Per-computer | `baselinelib/doctor.py`, `fleet.py`, `gated.py` | Tools present or missing, the weekly audit, the push guard's check list. |
@@ -81,7 +81,7 @@ sequenceDiagram
     Skill->>Prog: check
     Prog-->>Skill: one line per rule
     Skill->>Prog: apply
-    Prog->>Proj: write pieces on chore/baseline-setup
+    Prog->>Proj: commit pieces on the task branch
     Skill->>Proj: tailor commands and facts
     Skill-->>Owner: hand over, one pull request through the gate
 ```

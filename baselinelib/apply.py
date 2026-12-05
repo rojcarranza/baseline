@@ -1,4 +1,4 @@
-"""apply: write the missing pieces on a new branch and stop before pushing. A second run changes nothing."""
+"""apply: write the missing pieces, commit them on a task branch and stop before pushing. A second run changes nothing."""
 import json
 import os
 import re
@@ -314,6 +314,34 @@ def commit(p, message):
         raise UsageError("git commit failed: %s" % result.stderr.strip())
 
 
+def _has_branch(p, ref):
+    return git(p.root, "show-ref", "--verify", "--quiet", ref, check=False).returncode == 0
+
+
+def _default_branch(p):
+    """The branch origin/HEAD names, else main, else master, else None."""
+    named = git(p.root, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD", check=False).stdout.strip()
+    if named.startswith("origin/"):
+        return named[len("origin/"):]
+    return next((b for b in ("main", "master")
+                 if _has_branch(p, "refs/heads/" + b) or _has_branch(p, "refs/remotes/origin/" + b)), None)
+
+
+def _work_branch(p):
+    """The branch apply commits on, switching to a new BRANCH only from the default branch or a detached head.
+
+    A crew's linked worktrees each sit on their own task branch; one shared BRANCH would move a task's
+    work off its branch, and a second worktree could not create it again.
+    """
+    current = git(p.root, "symbolic-ref", "--quiet", "--short", "HEAD", check=False).stdout.strip()
+    if current and current != _default_branch(p):
+        return current
+    if _has_branch(p, "refs/heads/" + BRANCH):
+        raise UsageError("branch %s already exists; switch to it or delete it, then run apply again" % BRANCH)
+    git(p.root, "switch", "-c", BRANCH)
+    return BRANCH
+
+
 def run(p, out):
     dirty = _tree_is_clean(p)
     if dirty:
@@ -327,11 +355,7 @@ def run(p, out):
         git(p.root, "config", "--local", "core.hooksPath", ".githooks")
         out("set core.hooksPath to .githooks in this working copy; no files changed")
     else:
-        current = git(p.root, "rev-parse", "--abbrev-ref", "HEAD", check=False).stdout.strip()
-        if current != BRANCH:
-            if git(p.root, "show-ref", "--verify", "--quiet", "refs/heads/" + BRANCH, check=False).returncode == 0:
-                raise UsageError("branch %s already exists; switch to it or delete it, then run apply again" % BRANCH)
-            git(p.root, "switch", "-c", BRANCH)
+        branch = _work_branch(p)
         if "AGENTS.md" in changes and p.read("AGENTS.md") is None and p.exists("CLAUDE.md") \
                 and p.read("CLAUDE.md").strip() != "@AGENTS.md":
             # A separate rename commit lets history follow CLAUDE.md into AGENTS.md.
@@ -350,7 +374,7 @@ def run(p, out):
             tracked = sorted(changes) + ([".baseline/profile.json"] if p.exists(".baseline/profile.json") else [])
             git(p.root, "add", "--", *tracked)
             commit(p, "chore: set up baseline")
-            out("committed on %s; nothing was pushed" % BRANCH)
+            out("committed on %s; nothing was pushed" % branch)
     for note in notes:
         out("needs you: " + note)
     gaps = [r for r in checks.run(p) if r[2] == checks.GAP]
