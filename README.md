@@ -151,6 +151,8 @@ flowchart LR
 Today's findings are listed by `baseline apply`, so a new linter starts strict without a mass fix first.
 A file may not gain findings, and apply lowers a count when a file has fewer.
 A check that is not on the list yet fails until apply lists it.
+A step that exits without naming a file and line, such as a linter not installed on this computer, counted nothing.
+Apply then keeps that step's listed findings as they were, and leaves a step not yet listed off the list until it runs.
 
 Each language needs a step that runs its linter: swift-format or swiftlint for Swift, ruff for Python, golangci-lint for Go, eslint or biome for JavaScript and TypeScript, checkstyle, spotbugs, pmd or spotless for Java, shellcheck for shell.
 A file generator gets a step that runs it and fails when its output differs from the committed files.

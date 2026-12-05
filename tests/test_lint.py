@@ -7,6 +7,7 @@ and no test sleeps (L9, L10), UI tests find controls by name (L10), install scri
 packages (L12). Each expected report is typed by hand.
 """
 import json
+import shutil
 
 from tests import test_baseline as base
 from tests.fixtures import baseline, make, run
@@ -117,6 +118,60 @@ class ListedFindings(base.Sandbox):
     @staticmethod
     def check_line(work):
         return base.Apply.check_line(work, "lint-steps")
+
+
+class MissingLinter(base.Sandbox):
+    """Intent: issue #31, apply on a computer without one of the project's linters dropped that step's listed
+    findings, so each one failed as new where the linter runs. A step that exits without naming a file and line
+    counted nothing, so its entries stay as they were."""
+
+    def without_linters(self):
+        """A PATH with only the programs baseline needs, as on a computer where shellcheck is not installed."""
+        folder = self.tmp / "no-linters"
+        folder.mkdir()
+        for tool in ("git", "python3", "sh"):
+            (folder / tool).symlink_to(shutil.which(tool))
+        return {"PATH": str(folder)}
+
+    def test_apply_keeps_the_steps_listed_findings_and_still_lowers_the_rest(self):
+        work = set_up(self, {"run.sh": ListedFindings.SCRIPT, "docs/guide.md": "# Guide\nRun it. Then test it.\n"},
+                      dict(ListedFindings.STEPS), "docs")
+        commit(work, {"docs/guide.md": "# Guide\nRun it.\nThen test it.\n"})
+        run(work, "git", "branch", "-qD", "chore/baseline-setup")
+        result = baseline(work, "apply", env=self.without_linters())
+        self.assertEqual(result.stdout.splitlines()[:3], [
+            "wrote .baseline-lint-known",
+            "committed on chore/baseline-setup; nothing was pushed",
+            ("needs you: lint step shellcheck exited 127 without naming a file and line, "
+             "so its entries on .baseline-lint-known stay as they were; fix it, then run apply again")])
+        self.assertEqual((work / ".baseline-lint-known").read_text(),
+                         HEADER + "one-sentence\nstep:shellcheck\nstep:shellcheck\trun.sh\t1\n"
+                         + "test-asserts\ntest-process\ntest-retry\ntest-sleep\nui-structure\n")
+        self.assertEqual(baseline(work, "lint").stdout, "lint: 1 steps and 6 searches run, size and scan included, 0 failures\n")
+
+    def test_lint_names_the_step_and_asks_no_apply_to_lower_its_findings(self):
+        work = set_up(self, {"run.sh": ListedFindings.SCRIPT}, dict(ListedFindings.STEPS), "docs")
+        result = baseline(work, "lint", env=self.without_linters())
+        # The indented lines are the shell's own words for a missing program, which differ between shells.
+        self.assertEqual([l for l in result.stdout.splitlines() if not l.startswith("  ")], [
+            "fail: step shellcheck exited 127 without naming a file and line",
+            "lint: 1 steps and 6 searches run, size and scan included, 1 failures",
+            ("next: fix each failure; baseline lint --fix splits doc lines with more than one sentence; "
+             "a line that must stay takes the marker baseline:allow-<check>")])
+        self.assertEqual(result.returncode, 1)
+
+    def test_apply_leaves_a_step_not_yet_listed_off_the_list(self):
+        work = set_up(self, {"run.sh": ListedFindings.SCRIPT}, sample="docs")
+        commit(work, {".baseline/profile.json": json.dumps({"lint_steps": dict(ListedFindings.STEPS)})})
+        run(work, "git", "branch", "-qD", "chore/baseline-setup")
+        result = baseline(work, "apply", env=self.without_linters())
+        self.assertEqual([l for l in result.stdout.splitlines() if "shellcheck" in l], [
+            ("needs you: lint step shellcheck exited 127 without naming a file and line, "
+             "so its entries on .baseline-lint-known stay as they were; fix it, then run apply again"),
+            ("gap remains: lint-steps - step:shellcheck not on .baseline-lint-known yet: "
+             "run baseline apply . to list today's findings")])
+        self.assertEqual((work / ".baseline-lint-known").read_text(),
+                         HEADER + "one-sentence\ntest-asserts\ntest-process\ntest-retry\ntest-sleep\nui-structure\n")
 
 
 class Searches(base.Sandbox):

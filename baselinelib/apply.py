@@ -282,8 +282,9 @@ def _lint_list(p, changes, notes):
     found, broken = lint.run_steps(p)
     found += lint.search(p, changes)
     for name, code, _ in broken:
-        notes.append("lint step %s exited %d without naming a file and line; fix it, then run apply again" % (name, code))
-    new = lint.updated_list(p, found)
+        notes.append("lint step %s exited %d without naming a file and line, so its entries on %s stay as they were; "
+                     "fix it, then run apply again" % (name, code, lint.LIST_FILE))
+    new = lint.updated_list(p, found, broken)
     return {} if new == p.read(lint.LIST_FILE) else {lint.LIST_FILE: new}
 
 
