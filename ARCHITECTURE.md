@@ -54,7 +54,7 @@ flowchart TB
 | Skill | `skills/baseline/SKILL.md` | Tells the agent what to read, ask and stop on. Names no command options. |
 | Entry point | `bin/baseline`, `baselinelib/cli.py` | Parses the command, sends it to a module, never asks a question. |
 | Checks | `baselinelib/checks.py`, `block.py`, `project.py` | One result per rule: pass, gap, warning or not yet. Changes nothing. |
-| Apply | `baselinelib/apply.py` | Writes and commits the missing pieces on the current branch; from the default branch or a detached head, on a new `chore/baseline-setup`. A second run changes nothing. |
+| Apply | `baselinelib/apply.py` | Writes and commits the missing pieces on the current branch; from the default branch or a detached head, on a new `chore/baseline-setup`. Puts the hook's shim in the gate's own hooks folder. A second run changes nothing. |
 | Lint, size, scan | `baselinelib/lint.py`, `size.py`, `scan.py` | The gate's lint: project steps, six searches, the size check and the secret scanner. |
 | Test picker | `baselinelib/picker.py` | Runs only the tests a change reaches. |
 | Per-computer | `baselinelib/doctor.py`, `fleet.py`, `gated.py` | Tools present or missing, the weekly audit, the push guard's check list. |
@@ -90,7 +90,12 @@ sequenceDiagram
 
 ```mermaid
 flowchart TD
-    push[git push] --> remote{which remote?}
+    push[git push] --> agent{NO_MISTAKES_GATE set?}
+    agent -->|yes| refuse
+    agent -->|no| where{in a gate<br/>run worktree?}
+    where -->|yes, push to a URL| step[the gate's push step<br/>reaches the project]
+    where -->|yes, to a named remote| refuse
+    where -->|no| remote{which remote?}
     remote -->|other| refuse[refused]
     remote -->|no-mistakes| name{branch named<br/>type/topic?}
     remote -->|origin| name

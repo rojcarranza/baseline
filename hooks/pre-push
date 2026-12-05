@@ -1,11 +1,28 @@
 #!/bin/sh
-# Shared pre-push hook. Git passes the remote name as $1 and one line per ref on stdin.
+# Shared pre-push hook. Git passes the remote name as $1, its URL as $2 and one line per ref on stdin.
 # A push to the gate's remote, no-mistakes, is the gate's own and only has its branch name checked.
 # A push to origin is the crew flow: the gate runs as a check only, with intent, review and push
 # skipped, then the same commit goes to origin. origin takes a branch only when the gate's newest
 # run for it finished at that exact commit with its lint and gate steps run and passed. The test
 # step may be skipped: it is only the AI test agent, and the test commands are gate steps, which a
 # skip never skips.
+# The gate sets NO_MISTAKES_GATE for every agent it starts. A gate agent never pushes: the gate pushes
+# the branch itself once every step passes.
+if [ -n "${NO_MISTAKES_GATE:-}" ]; then
+  echo "baseline: push to '$1' refused from a no-mistakes gate agent. The gate pushes the branch itself once every step passes." >&2
+  exit 1
+fi
+# The gate's run worktrees share its repository and take their hooks from its hooks folder, where
+# baseline apply puts this hook's shim. Only the gate's push step pushes from there, and it pushes to
+# a URL, never to a named remote, so git passes that URL as both $1 and $2.
+common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || :)
+case "$common" in
+  */.no-mistakes/repos/*.git)
+    [ -n "$1" ] && [ "$1" = "$2" ] && exit 0
+    echo "baseline: push to '$1' refused from a no-mistakes run worktree. Only the gate's push step pushes from here." >&2
+    exit 1
+    ;;
+esac
 case "$1" in
   no-mistakes | origin) remote="$1" ;;
   *)
