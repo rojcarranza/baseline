@@ -54,7 +54,7 @@
   "tools": ["no-mistakes", "backpass", "kun", "lavish-axi", "quota-axi", "chrome-devtools-axi", "gh-axi", "vision", "treehouse", "tasks-axi"],
   "skill_tools": ["kun", "vision"],
   "gated_projects": {
-    "agent-skills": {"checks": [
+    "agent-skills-work": {"checks": [
       ["python3", "-m", "unittest", "test_install", "test_skills"],
       ["python3", "tools/sync_shared.py", "--check"]]},
     "ai-account-switcher": {"checks": [
@@ -78,7 +78,7 @@
   "rule_file_max_words": 1500,
   "rule_file_warn_words": 1200,
   "unit_time_limit_max": 60,
-  "fleet_projects": ["agent-skills", "ai-account-switcher", "bam", "baseline", "cali", "dotfiles", "dotfiles-linux",
+  "fleet_projects": ["agent-skills-work", "ai-account-switcher", "bam", "baseline", "cali", "dotfiles", "dotfiles-linux",
     "forge-lab", "headless-runner", "loont", "loont-backend", "praiselineup", "praiselineup-backend",
     "purity-armor", "purity-armor-backend"]
 }
