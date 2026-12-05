@@ -89,7 +89,7 @@ def _gate(p, notes):
         test = picker
     if text is None:
         lines = ["# Gate settings, read from the default branch. Project commands stay off."]
-        if not checks.has_workflows(p):
+        if not checks.ci_workflows(p):
             lines.append("no_ci: true")
         lines += ["allow_repo_commands: false", "commands:"]
         lines.append("  lint: " + json.dumps(GATE_LINT))
@@ -116,7 +116,7 @@ def _gate(p, notes):
         notes.append("the profile names baseline tests, but the gate's after: test entry runs something else; point it at baseline tests")
     if p.has_pr_agent_gate():
         lines = _drop_pr_agent(lines, notes)
-    if not checks.has_workflows(p) and not any(l.strip() == "no_ci: true" for l in lines):
+    if not checks.ci_workflows(p) and not any(l.strip() == "no_ci: true" for l in lines):
         lines.append("no_ci: true")
     lines = _zero_auto_fix(p, lines, notes)
     new = "\n".join(lines) + "\n"

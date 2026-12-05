@@ -64,8 +64,59 @@ def _rule_file_small(p):
     return PASS, "AGENTS.md has %d words and every path it names exists" % words
 
 
-def has_workflows(p):
-    return any(f.startswith(".github/workflows/") for f in p.files())
+ON_KEY_RE = re.compile(r"""^(?:on|"on"|'on')\s*:(.*)$""")
+
+
+def _uncomment(line):
+    return re.sub(r"(^|\s)#.*$", "", line).rstrip()
+
+
+def _flow_items(body):
+    """The top-level names in the inside of a [list] or {map}: an item's text before its first colon."""
+    names, depth, part = [], 0, ""
+    for ch in body + ",":
+        depth += (ch in "[{") - (ch in "]}")
+        if ch == "," and depth == 0:
+            names.append(part.split(":")[0].strip().strip("'\""))
+            part = ""
+        else:
+            part += ch
+    return [n for n in names if n]
+
+
+def workflow_events(text):
+    """The events under a workflow's top-level on: key, in its word, [list], {map} or block form; None when unread."""
+    lines = text.splitlines()
+    start = next((i for i, l in enumerate(lines) if ON_KEY_RE.match(l)), None)
+    if start is None:
+        return None
+    inline = _uncomment(ON_KEY_RE.match(lines[start]).group(1)).strip()
+    if inline[:1] in ("[", "{"):
+        return _flow_items(inline[1:-1]) if inline[-1:] == {"[": "]", "{": "}"}[inline[0]] else None
+    if inline:
+        return [inline.strip("'\"")]
+    events, indent = [], None
+    for line in lines[start + 1:]:
+        body = _uncomment(line)
+        if not body.strip():
+            continue
+        depth = len(body) - len(body.lstrip())
+        # YAML lets a list under a key start at the key's own column; any other column-0 line is the next key.
+        if depth == 0 and not (body.startswith("-") and indent in (None, 0)):
+            break
+        indent = depth if indent is None else indent
+        if depth < indent:
+            break
+        if depth == indent:
+            item = body.strip()
+            events.append((item[1:] if item.startswith("-") else item.split(":")[0]).strip().strip("'\""))
+    return events or None
+
+
+def ci_workflows(p):
+    """Workflow files that run on any event but a manual start; a file whose events baseline cannot read counts."""
+    return [f for f in p.files() if f.startswith(".github/workflows/") and f.endswith((".yml", ".yaml"))
+            and set(workflow_events(p.read(f) or "") or ()) != {"workflow_dispatch"}]
 
 
 def _gate_settings(p):
@@ -79,9 +130,10 @@ def _gate_settings(p):
     if p.has_pr_agent_gate():
         return GAP, "remove the PR-Agent review gate entry from gates: the gate runs no AI review"
     declared = any(line.strip() == "no_ci: true" for line in text.splitlines())
-    if declared and has_workflows(p):
-        return GAP, "no_ci is true but the project has CI workflows"
-    if not declared and not has_workflows(p):
+    ci = ci_workflows(p)
+    if declared and ci:
+        return GAP, "no_ci is true but the project has CI workflows: %s" % ", ".join(ci)
+    if not declared and not ci:
         return GAP, "no CI workflows and no_ci: true is not declared"
     return PASS, ".no-mistakes.yaml has commands and no PR-Agent gate entry, no_ci matches"
 

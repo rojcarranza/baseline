@@ -1,8 +1,13 @@
-"""Rule 3, gate settings, on dotfiles' own gate: only a gates entry that runs the PR-Agent review is the PR-Agent entry.
+"""Rule 3, gate settings: only a gates entry that runs the PR-Agent review is the PR-Agent entry, and only a
+workflow that runs on something besides a manual start is CI.
 
-Intent source: the bug where apply dropped dotfiles' review-gate-tests suite as a PR-Agent entry and check asked
-for it to go. Each expected report and file is typed by hand.
+Intent sources: the bug where apply dropped dotfiles' review-gate-tests suite as a PR-Agent entry and check asked
+for it to go; issue #33, a project whose only workflow runs on workflow_dispatch got a no_ci gap.
+Each expected report and file is typed by hand. MANUAL is modeled on that project's workflow.
 """
+import unittest
+
+from baselinelib.checks import workflow_events
 from tests import test_baseline as base
 from tests.fixtures import baseline, make, run
 
@@ -15,6 +20,24 @@ DOTFILES_SUITES = (
     "    command: python3 -m unittest discover -s home/no-mistakes/keep-awake -p 'test_*.py'\n")
 GATE = 'no_ci: true\ncommands:\n  lint: "baseline lint ."\n'
 PASS_GATE = "PASS      3 gate-settings    .no-mistakes.yaml has commands and no PR-Agent gate entry, no_ci matches"
+MANUAL = (
+    "name: check\n"
+    "# Started by hand on the computer to check.\n"
+    "on:\n"
+    "  workflow_dispatch:\n"
+    "    inputs:\n"
+    "      computer:\n"
+    "        description: The computer to check\n"
+    "        required: true\n"
+    "        type: string\n"
+    "jobs:\n"
+    "  verify:\n"
+    "    runs-on: ${{ inputs.computer }}\n"
+    "    steps:\n"
+    "      - uses: actions/checkout@v4\n"
+    "      - run: ./verify.sh\n"
+)
+WORKFLOW_GATE = "allow_repo_commands: false\ncommands:\n  lint: \"baseline lint .\"\n" + base.AUTO_FIX
 
 
 def commit_all(work):
@@ -39,3 +62,60 @@ class PrAgentEntry(base.Sandbox):
             + "test:\n  instructions: |\n    Never run review-gate.py: it sends the diff to pr-agent.\n" + base.AUTO_FIX)
         commit_all(work)
         self.assertEqual(base.Apply.check_line(work, "gate-settings"), PASS_GATE)
+
+
+class CiWorkflows(base.Sandbox):
+    def project(self, workflows, gate):
+        work = make(self.tmp, "docs")
+        for name, text in workflows.items():
+            path = work / ".github" / "workflows" / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+        (work / ".no-mistakes.yaml").write_text(gate)
+        commit_all(work)
+        return work
+
+    def test_manual_only_workflows_with_no_ci_pass_and_other_files_there_are_not_workflows(self):
+        work = self.project({"check.yml": MANUAL, "README.md": "# Workflows\nEach one is started by hand.\n"},
+                            "no_ci: true\n" + WORKFLOW_GATE)
+        self.assertEqual(base.Apply.check_line(work, "gate-settings"), PASS_GATE)
+
+    def test_a_workflow_that_also_runs_on_push_or_cannot_be_read_is_ci_and_is_named(self):
+        # build.yml runs on push and pull_request, but its flow list spans two lines, which the reader does not read.
+        build = "name: build\non: [push,\n  pull_request]\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: make test\n"
+        work = self.project({"check.yml": MANUAL, "build.yml": build,
+                             "ci.yml": MANUAL.replace("on:\n", "on:\n  push:\n    branches: [main]\n")},
+                            "no_ci: true\n" + WORKFLOW_GATE)
+        self.assertEqual(base.Apply.check_line(work, "gate-settings"), "GAP       3 gate-settings    "
+                         "no_ci is true but the project has CI workflows: .github/workflows/build.yml, .github/workflows/ci.yml")
+
+    def test_manual_only_without_no_ci_is_a_gap_that_apply_closes(self):
+        work = self.project({"check.yml": MANUAL}, WORKFLOW_GATE)
+        self.assertEqual(base.Apply.check_line(work, "gate-settings"),
+                         "GAP       3 gate-settings    no CI workflows and no_ci: true is not declared")
+        baseline(work, "apply")
+        self.assertEqual((work / ".no-mistakes.yaml").read_text(), WORKFLOW_GATE + "no_ci: true\n")
+        self.assertEqual(base.Apply.check_line(work, "gate-settings"), PASS_GATE)
+
+
+class WorkflowEvents(unittest.TestCase):
+    def test_each_way_of_writing_on_gives_its_events(self):
+        cases = {
+            "on: workflow_dispatch # by hand\n": ["workflow_dispatch"],
+            "on: [push, workflow_dispatch]\n": ["push", "workflow_dispatch"],
+            "on: {workflow_dispatch: {inputs: {a: {type: string}}}, push: {}}\n": ["workflow_dispatch", "push"],
+            "\"on\":\n  workflow_dispatch:\n": ["workflow_dispatch"],
+            "on:\n  # nightly too\n  workflow_dispatch:\n  schedule:\n    - cron: '0 3 * * *'\njobs: {}\n":
+                ["workflow_dispatch", "schedule"],
+            "on:\n  - workflow_dispatch\n  - pull_request\n": ["workflow_dispatch", "pull_request"],
+            "on:\n- workflow_dispatch\njobs: {}\n": ["workflow_dispatch"],
+            MANUAL: ["workflow_dispatch"],
+        }
+        for text, events in cases.items():
+            with self.subTest(text=text):
+                self.assertEqual(workflow_events(text), events)
+
+    def test_a_workflow_whose_events_cannot_be_read_gives_none(self):
+        for text in ("name: check\n", "on: {workflow_dispatch:\n", "on:\njobs: {}\n"):
+            with self.subTest(text=text):
+                self.assertIsNone(workflow_events(text))
