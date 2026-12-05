@@ -49,11 +49,13 @@ while read -r _ local_sha remote_ref _; do
     continue
   fi
   # The newest run comes first; its fields sit two spaces in and its step rows four,
-  # so the older runs' rows below are not read.
+  # so the older runs' rows below are not read. The gate prints a value that reads like a
+  # number in double quotes, such as a commit id starting with 0 and a digit, so head_sha
+  # drops them before the comparison.
   verdict=$(printf '%s\n' "$run" | awk -v sha="$local_sha" '
     /^  status: /   { st = $2 }
     /^  outcome: /  { oc = $2 }
-    /^  head_sha: / { hd = $2 }
+    /^  head_sha: / { hd = $2; gsub(/"/, "", hd) }
     /^    [0-9]+,/ {
       split($1, f, ",")
       if (f[2] == "test" && f[4] != "completed" && f[4] != "skipped") bad = bad " test=" f[4]

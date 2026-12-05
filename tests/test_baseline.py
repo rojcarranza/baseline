@@ -776,8 +776,13 @@ class NoCommand(Sandbox):
 
 
 class Hook(Sandbox):
-    def hook(self, remote, *refs, env=None):
-        lines = "".join("%s %s %s %s\n" % (r[0], "1" * 40, r[1], "0" * 40) for r in refs)
+    # Commit ids from real gate runs that no-mistakes printed bare. It prints an id that reads like a number in
+    # quotes, such as an all-digit one, so a made-up id like 1111... would not match what the gate prints.
+    GATED = "f6752d19c854c943d04f45b8a34e9741f6766561"
+    OTHER = "b70365a72f61851690dc0e76891afe7c462abcb0"
+
+    def hook(self, remote, *refs, sha=GATED, env=None):
+        lines = "".join("%s %s %s %s\n" % (r[0], sha, r[1], "0" * 40) for r in refs)
         # The temporary folder keeps the hook out of the gate's run worktree when the gate runs these tests.
         return subprocess.run([str(ROOT / "hooks" / "pre-push"), remote, "url"], input=lines, capture_output=True, text=True,
                               cwd=self.tmp, env={**fixtures.clean_environ(), **(env or {})})
@@ -785,9 +790,9 @@ class Hook(Sandbox):
     def test_the_gate_remote_is_allowed(self):
         self.assertEqual(self.hook("no-mistakes", ("refs/heads/fix/a", "refs/heads/fix/a")).returncode, 0)
 
-    def gate_run(self, head="1" * 40, status="completed", outcome="passed-with-skips",
+    def gate_run(self, head=GATED, status="completed", outcome="passed-with-skips",
                  steps=(("lint", "completed"), ("test", "skipped"), ("gate.docs-check", "completed"))):
-        """A stand-in no-mistakes that prints one run in the format the hook reads."""
+        """A stand-in no-mistakes that prints one run in the format the hook reads; head is printed as given."""
         rows = "".join("    %d,%s,x,%s\n" % (i, name, state) for i, (name, state) in enumerate(steps))
         bin_dir = self.tmp / "gate-bin"
         bin_dir.mkdir(exist_ok=True)
@@ -797,18 +802,30 @@ class Hook(Sandbox):
         stub.chmod(0o755)
         return {"PATH": "%s:%s" % (bin_dir, os.environ["PATH"])}
 
-    def to_origin(self, env, ref="refs/heads/inf/a-topic"):
-        return self.hook("origin", (ref, ref), env=env)
+    def to_origin(self, env, ref="refs/heads/inf/a-topic", sha=GATED):
+        return self.hook("origin", (ref, ref), sha=sha, env=env)
 
     def test_origin_takes_the_commit_a_passing_gate_run_checked_even_with_the_test_step_skipped(self):
         """Intent: part 4's crew flow, a gate run skipping intent, review and push, then a push of that commit to origin."""
         result = self.to_origin(self.gate_run())
         self.assertEqual((result.returncode, result.stderr), (0, ""))
 
+    def test_origin_takes_a_gated_commit_the_gate_prints_in_quotes(self):
+        """Intent: issue #54. no-mistakes quotes a commit id that starts with 0 and a digit; origin takes the commit its
+        passing run checked, and refuses a later one, naming the gate's commit without the quotes."""
+        quoted = "08493aba8ddf07bfa9e7d7ef01eeee24f70dff2d"
+        env = self.gate_run(head='"%s"' % quoted)
+        result = self.to_origin(env, sha=quoted)
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        later = self.to_origin(env, sha=self.OTHER)
+        self.assertEqual(later.returncode, 1)
+        self.assertIn("push of 'inf/a-topic' to origin refused: the newest gate run checked %s, not %s." % (quoted, self.OTHER),
+                      later.stderr)
+
     def test_origin_refuses_a_push_the_gate_did_not_check(self):
         """Intent: a push that was not checked by a passing gate run stays refused."""
         cases = {
-            "another commit": ({"head": "2" * 40}, "the newest gate run checked " + "2" * 40 + ", not " + "1" * 40),
+            "another commit": ({"head": self.OTHER}, "the newest gate run checked %s, not %s" % (self.OTHER, self.GATED)),
             "a failed run": ({"outcome": "failed"}, "the newest gate run ended failed"),
             "a run still going": ({"status": "running", "outcome": ""}, "the newest gate run is running"),
             "a lint step that did not pass": ({"steps": (("lint", "failed"), ("test", "skipped"))},
@@ -868,7 +885,7 @@ class Hook(Sandbox):
     def test_a_real_git_push_to_origin_the_gate_did_not_check_is_refused_through_the_shim(self):
         work = make(self.tmp, "docs")
         baseline(work, "apply")
-        env = {"BASELINE_HOME": str(ROOT), **self.gate_run(head="2" * 40)}
+        env = {"BASELINE_HOME": str(ROOT), **self.gate_run(head=self.OTHER)}
         pushed = run(work, "git", "push", "origin", "chore/baseline-setup", env=env)
         self.assertNotEqual(pushed.returncode, 0)
         self.assertIn("push of 'chore/baseline-setup' to origin refused: the newest gate run checked", pushed.stderr)
@@ -882,7 +899,7 @@ class Hook(Sandbox):
         run(self.tmp, "git", "init", "-q", "--bare", str(remote))
         run(work, "git", "remote", "set-url", "origin", str(remote))
         run(work, "git", "config", "core.hooksPath", ".githooks")
-        env = {"BASELINE_HOME": str(self.tmp / "none"), **self.gate_run(head="2" * 40)}
+        env = {"BASELINE_HOME": str(self.tmp / "none"), **self.gate_run(head=self.OTHER)}
         direct = run(work, "git", "push", "origin", "HEAD:refs/heads/fix/a", env=env)
         self.assertIn("push of 'fix/a' to origin refused", direct.stderr)
         run(work, "git", "remote", "add", "no-mistakes", str(remote))
