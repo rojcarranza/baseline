@@ -171,7 +171,9 @@ def _push_hook(p):
 
 
 # --no-verify skips the push hook, so the agent may not pass it in any position; the hook decides every other push.
-PUSH_DENY = ("Bash(git push --no-verify *)", "Bash(git push * --no-verify *)")
+# One entry with no spaces around the flag: a live Claude Code session let `git push origin x --no-verify` through
+# Bash(git push * --no-verify *), whose trailing " *" needs more text after the flag.
+PUSH_DENY = "Bash(git push *--no-verify*)"
 # The blanket entry apply wrote before; it refused the documented pushes in the owner's own Claude Code sessions.
 OLD_PUSH_DENY = "Bash(git push:*)"
 
@@ -186,9 +188,9 @@ def _agent_no_push(p):
         return GAP, ".claude/settings.json is not valid JSON"
     if OLD_PUSH_DENY in deny:
         return GAP, "deny rule %s blocks every push; run apply to narrow it" % OLD_PUSH_DENY
-    if any(entry not in deny for entry in PUSH_DENY):
+    if PUSH_DENY not in deny:
         return GAP, "no deny rule for git push --no-verify"
-    return PASS, "agent deny rules for git push --no-verify"
+    return PASS, "agent deny rule for git push --no-verify"
 
 
 def env_ignored(p):

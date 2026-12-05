@@ -19,7 +19,7 @@
     {"id": "push-hook", "owner": "baseline", "enforcer": "git hook", "when": "day 0",
      "text": "Direct pushes are refused: .githooks/pre-push, with the hook folder set in each working copy"},
     {"id": "agent-no-push", "owner": "project", "enforcer": "Claude Code", "when": "day 0",
-     "text": "The coding agent may not skip the push hook: deny rules in .claude/settings.json refuse git push with --no-verify"},
+     "text": "The coding agent may not skip the push hook: a deny rule in .claude/settings.json refuses git push with --no-verify"},
     {"id": "no-secrets", "owner": "baseline", "enforcer": "gate", "when": "day 0",
      "text": "Secrets are never committed: one scanner in the gate, and .env files ignored"},
     {"id": "size-limit", "owner": "baseline", "enforcer": "gate", "when": "day 0",

@@ -297,8 +297,8 @@ class Apply(Sandbox):
         baseline(work, "apply")
         self.assertEqual(json.loads((work / ".claude" / "settings.json").read_text()), {"permissions": {
             "allow": ["Bash(ls:*)"],
-            "deny": ["Bash(git push origin:*)", "Bash(git push --no-verify *)", "Bash(git push * --no-verify *)"]}})
-        self.assertEqual(rule5(), "PASS      5 agent-no-push    agent deny rules for git push --no-verify")
+            "deny": ["Bash(git push origin:*)", "Bash(git push *--no-verify*)"]}})
+        self.assertEqual(rule5(), "PASS      5 agent-no-push    agent deny rule for git push --no-verify")
         self.assertEqual(baseline(work, "apply").stdout.splitlines()[0], "nothing to do: every piece apply writes is already in place")
 
     def test_projects_own_pre_push_hook_is_never_replaced(self):

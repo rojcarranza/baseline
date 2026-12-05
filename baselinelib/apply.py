@@ -73,7 +73,7 @@ def _agent_settings(p, notes):
         return {}
     deny = data.setdefault("permissions", {}).setdefault("deny", [])
     # Only the exact entry apply once wrote goes; a project's own entries stay.
-    want = [e for e in deny if e != checks.OLD_PUSH_DENY] + [e for e in checks.PUSH_DENY if e not in deny]
+    want = [e for e in deny if e != checks.OLD_PUSH_DENY] + ([] if checks.PUSH_DENY in deny else [checks.PUSH_DENY])
     if want == deny:
         return {}
     data["permissions"]["deny"] = want
