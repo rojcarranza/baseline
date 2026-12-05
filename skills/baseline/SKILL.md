@@ -18,7 +18,7 @@ metadata:
 You are running the **baseline** skill.
 Bring one project up to the owner's standard setup, and leave it as one pull request the owner can approve.
 
-The **baseline program** does everything that is fixed: it checks 20 rules, writes the missing pieces and lists what is missing on the computer.
+The **baseline program** does everything that is fixed: it checks 21 rules, writes the missing pieces and lists what is missing on the computer.
 You do what needs judgment: read the project, write its profile, fill in what depends on the project, and stop when you cannot tell.
 
 This file is the complete agent contract.
@@ -135,6 +135,9 @@ The program has written the fixed pieces. You now write the pieces that depend o
    The path check reads every backticked word with a slash as a path.
    For a word that is not a path, such as a branch name or a package path, offer the owner the same words without the backticks.
    Never change it without their yes.
+   A line that pushes with a plain `git push no-mistakes` is a gap on the crew push rule: it sends no skip list, so the gate's test agent can stop at an approval question and the run waits.
+   Offer the owner the crew flow in its place: the gate runs as a check with the crew skip list, `pr,document,ci,test,intent,review,push`, then the same commit goes to `origin`.
+   Words around it that no longer hold, such as "then PR" or "never origin", change with it, and only with their yes.
 4. **The block.** Leave the baseline block as the program wrote it.
 
 The starter rule file is the output template:
@@ -168,7 +171,7 @@ Checklist before the pull request:
 
 - [ ] The check command ends with no gap, or each remaining gap is named for the owner with the reason.
 - [ ] No placeholder remains in AGENTS.md.
-- [ ] Nothing in a rule file changed except the baseline block, the placeholders, the moved rules and the move of CLAUDE.md.
+- [ ] Nothing in a rule file changed except the baseline block, the placeholders, the moved rules, the move of CLAUDE.md and the push lines the owner agreed to.
 - [ ] No code file was split, edited or reformatted.
 - [ ] The project's own gate passes on the branch.
 - [ ] The pull request text says which pieces were added, which warnings remain and what is left for the owner.

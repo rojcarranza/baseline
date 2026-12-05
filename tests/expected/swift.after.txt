@@ -18,5 +18,6 @@ GAP      17 lint-steps       no lint step runs a linter for swift (swift-format 
 NOT YET  18 install-scripts  no npm packages
 NOT YET  19 test-split       no tests yet
 PASS     20 auto-fix-off     auto_fix is 0 for every step: a failing check returns to the pusher
-summary: 8 pass, 3 gap, 1 warning, 8 not yet
+PASS     21 crew-push        no rule file line pushes through the gate without the full crew skip list
+summary: 9 pass, 3 gap, 1 warning, 8 not yet
 next: run baseline apply . to write the missing pieces

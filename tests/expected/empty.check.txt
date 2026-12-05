@@ -18,5 +18,6 @@ NOT YET  17 lint-steps       no code yet
 NOT YET  18 install-scripts  no npm packages
 NOT YET  19 test-split       no tests yet
 GAP      20 auto-fix-off     .no-mistakes.yaml missing
-summary: 0 pass, 8 gap, 0 warning, 12 not yet
+NOT YET  21 crew-push        no rule file yet
+summary: 0 pass, 8 gap, 0 warning, 13 not yet
 next: run baseline apply . to write the missing pieces

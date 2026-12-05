@@ -13,18 +13,13 @@ GATE_LINT = "baseline lint ."
 STEPS = Project.AUTO_FIX_STEPS
 
 
-# Part 4's crew flow: the gate runs as a check only, then the same commit goes to origin.
-CREW_SKIPS = ("pr", "document", "ci", "test", "intent", "review", "push")
-SKIP_RE = re.compile(r"(no-mistakes axi run --skip |no-mistakes\.skip=)([a-z,]+)")
-
-
 def crew_skips(text):
     """Widen each crew push skip list in text to the full list, keeping any skip it has that is not on it."""
     def widen(m):
         have = [w for w in m.group(2).split(",") if w]
-        extra = [w for w in have if w not in CREW_SKIPS]
-        return m.group(1) + ",".join(list(CREW_SKIPS) + extra)
-    return SKIP_RE.sub(widen, text)
+        extra = [w for w in have if w not in checks.CREW_SKIPS]
+        return m.group(1) + ",".join(list(checks.CREW_SKIPS) + extra)
+    return checks.SKIP_RE.sub(widen, text)
 
 
 def _starter(p):
