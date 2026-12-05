@@ -43,8 +43,13 @@ SAMPLES = {
 }
 
 
+def clean_environ():
+    """os.environ without NO_MISTAKES_GATE: the gate sets it for its agents, and the push hook refuses every push under it."""
+    return {k: v for k, v in os.environ.items() if k != "NO_MISTAKES_GATE"}
+
+
 def run(cwd, *args, env=None, stdin=subprocess.DEVNULL):
-    merged = {**os.environ, **IDENTITY, **(env or {})}
+    merged = {**clean_environ(), **IDENTITY, **(env or {})}
     return subprocess.run(args, cwd=cwd, capture_output=True, text=True, env=merged, stdin=stdin)
 
 

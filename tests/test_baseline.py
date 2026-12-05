@@ -778,8 +778,9 @@ class NoCommand(Sandbox):
 class Hook(Sandbox):
     def hook(self, remote, *refs, env=None):
         lines = "".join("%s %s %s %s\n" % (r[0], "1" * 40, r[1], "0" * 40) for r in refs)
+        # The temporary folder keeps the hook out of the gate's run worktree when the gate runs these tests.
         return subprocess.run([str(ROOT / "hooks" / "pre-push"), remote, "url"], input=lines, capture_output=True, text=True,
-                              env={**os.environ, **(env or {})})
+                              cwd=self.tmp, env={**fixtures.clean_environ(), **(env or {})})
 
     def test_the_gate_remote_is_allowed(self):
         self.assertEqual(self.hook("no-mistakes", ("refs/heads/fix/a", "refs/heads/fix/a")).returncode, 0)

@@ -6,7 +6,7 @@ import subprocess
 from pathlib import Path
 
 from . import block, lint, picker, scan, size
-from .project import SKIPPED_PARTS, UsageError, git
+from .project import HOME, SKIPPED_PARTS, UsageError, git
 
 PASS, GAP, WARNING, NOT_YET = "pass", "gap", "warning", "not yet"
 GITHUB_COMMAND = "BASELINE_GITHUB_COMMAND"
@@ -163,10 +163,40 @@ def shim_problem(p):
     return None
 
 
+def gate_hooks(p):
+    """The hooks folder of the gate behind the no-mistakes remote, or None when that remote is missing or not a local path."""
+    url = git(p.root, "config", "--get", "remote.no-mistakes.url", check=False).stdout.strip()
+    url = url.removeprefix("file://")
+    # A gate is a repository on this computer; a URL or host:path form names no folder apply can write to.
+    if not url or "://" in url or (":" in url.split("/")[0] and not os.path.isabs(url)):
+        return None
+    return (p.root / url).resolve() / "hooks"
+
+
+def gate_problem(p):
+    """Why the gate's run worktrees would push without the shared hook, or None when they would not."""
+    hooks = gate_hooks(p)
+    if hooks is None:
+        return None
+    if not hooks.is_dir():
+        return "the no-mistakes remote names no gate repository with a hooks folder"
+    # no-mistakes points each run worktree's hooks at this folder, so .githooks never runs there.
+    hook = hooks / "pre-push"
+    if not hook.is_file():
+        return "the gate's hooks folder has no pre-push, so its run worktrees push unguarded; run baseline apply"
+    if hook.read_text() != (HOME / "templates" / "pre-push.shim").read_text():
+        return "the gate's hooks folder holds a pre-push that is not the baseline shim"
+    if not os.access(hook, os.X_OK):
+        return "the gate's pre-push is not executable"
+    return None
+
+
 def _push_hook(p):
-    problem = shim_problem(p)
+    problem = shim_problem(p) or gate_problem(p)
     if problem:
         return GAP, problem
+    if gate_hooks(p) is not None:
+        return PASS, ".githooks/pre-push set in this working copy and in the gate's hooks folder"
     return PASS, ".githooks/pre-push set in this working copy"
 
 

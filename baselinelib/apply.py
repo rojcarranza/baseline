@@ -292,6 +292,29 @@ def _hook(p, notes):
     return {".githooks/pre-push": shim}
 
 
+def _gate_hook(p, notes):
+    """The gate's pre-push path when apply should write the shim there, else None."""
+    if checks.gate_problem(p) is None:
+        return None
+    hooks = checks.gate_hooks(p)
+    path = hooks / "pre-push"
+    if not hooks.is_dir():
+        notes.append("the no-mistakes remote names no gate repository with a hooks folder; run no-mistakes init, then apply again")
+        return None
+    if path.is_file() and "baseline" not in path.read_text():
+        # A gate hook someone else wrote, such as a project's own guard, is never replaced unread.
+        notes.append("the gate's hooks folder holds its own pre-push (%s); read it, then replace it with templates/pre-push.shim" % path)
+        return None
+    return path
+
+
+def _install_gate_hook(path):
+    tmp = path.with_name("pre-push.baseline-tmp")
+    tmp.write_text((HOME / "templates" / "pre-push.shim").read_text())
+    tmp.chmod(0o755)
+    tmp.replace(path)
+
+
 def plan(p):
     """Return (changes, notes): files to write and what needs you."""
     notes = []
@@ -349,8 +372,14 @@ def run(p, out):
         raise UsageError("the working copy has uncommitted changes; commit or stash them first (%s)" % dirty[0][3:])
     changes, notes = plan(p)
     hooks_set = git(p.root, "config", "--local", "core.hooksPath", check=False).stdout.strip() == ".githooks"
+    gate_hook = _gate_hook(p, notes)
+    if gate_hook is not None:
+        # Like the hook folder, the gate's hooks are local to this computer and need no branch.
+        _install_gate_hook(gate_hook)
+        out("installed the baseline shim as the gate's pre-push: %s" % gate_hook)
     if not changes and hooks_set:
-        out("nothing to do: every piece apply writes is already in place")
+        if gate_hook is None:
+            out("nothing to do: every piece apply writes is already in place")
     elif not changes:
         # The hook folder is local git config, the one-time step of each working copy; it needs no branch.
         git(p.root, "config", "--local", "core.hooksPath", ".githooks")
