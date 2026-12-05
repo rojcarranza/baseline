@@ -15,7 +15,7 @@ step:ruff	baselinelib/fleet.py	1
 step:ruff	baselinelib/project.py	3
 step:ruff	baselinelib/readme.py	2
 step:ruff	tests/fixtures.py	1
-step:ruff	tests/test_baseline.py	14
+step:ruff	tests/test_baseline.py	13
 step:ruff	tests/test_profile_rules_and_fleet.py	1
 step:shellcheck
 test-asserts
