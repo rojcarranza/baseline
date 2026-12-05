@@ -142,6 +142,14 @@ In a run worktree the shared hook lets only the gate's push step push: it pushes
 Every other push from a run worktree is refused, and so is any push while `NO_MISTAKES_GATE` is set, which the gate sets for each agent it starts.
 The push-hook rule shows a gap while the gate's hooks folder has no shim.
 
+## Pushes from a shared clone
+
+Some coding tools keep one clone of a project and give each task its own linked worktree of it.
+Such a clone starts with no hook folder, so a push from any of its worktrees runs no hook, and `baseline check` shows gaps on the push-hook and issue-first rules there.
+Run `baseline apply .` once in any one of its worktrees.
+Git keeps the hook folder in the clone's shared settings, so every worktree of that clone, present and later, then runs the hook.
+When apply has nothing else to write, it commits nothing on the task branch.
+
 ## Lint
 
 The gate's lint is one command, `baseline lint .`, so every step runs and every failure is listed.
