@@ -361,8 +361,10 @@ def run_steps(project):
     return found, broken
 
 
-def checks_run(project):
-    return list(SEARCHES) + [STEP + name for name, _ in lint_steps(project)]
+def checks_run(project, broken=()):
+    """Every check lint runs, less the steps in broken: a step that names no file and line counted nothing."""
+    unrun = {name for name, _, _ in broken}
+    return list(SEARCHES) + [STEP + name for name, _ in lint_steps(project) if name not in unrun]
 
 
 def read_list(project):
@@ -421,13 +423,19 @@ def render_list(named, counts):
     return HEADER + "".join(lines)
 
 
-def updated_list(project, found):
-    """The list after apply: a check not yet named is added with today's findings; a named one may only fall."""
+def updated_list(project, found, broken=()):
+    """The list after apply: a check not yet named is added with today's findings; a named one may only fall.
+
+    A broken step, such as a linter missing on this computer, keeps its entries and is not named:
+    lowering them would make every finding fail as new where the linter runs.
+    """
     named, listed = read_list(project)
     today = tally(found)
+    unrun = {STEP + name for name, _, _ in broken}
     counts = {key: n for key, n in today.items() if key[0] not in named and key[0] not in REFUSED}
-    counts.update({key: min(was, today.get(key, 0)) for key, was in listed.items() if key[0] not in REFUSED})
-    return render_list(set(checks_run(project)) | named, counts)
+    counts.update({key: was if key[0] in unrun else min(was, today.get(key, 0))
+                   for key, was in listed.items() if key[0] not in REFUSED})
+    return render_list(set(checks_run(project, broken)) | named, counts)
 
 
 def fix_sentences(project, out):
@@ -449,7 +457,7 @@ def run(project, out, fix=False):
     found, broken = run_steps(project)
     found += search(project)
     named, listed = read_list(project)
-    problems, notes, failing = compare(found, named, listed, checks_run(project))
+    problems, notes, failing = compare(found, named, listed, checks_run(project, broken))
     _, size_problems, _ = size.measure(project)
     secrets = scan.scan(project)
     shown = {}
