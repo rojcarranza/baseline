@@ -3,7 +3,7 @@
 one-sentence
 one-sentence	AGENTS.md	3
 one-sentence	README.md	9
-one-sentence	skills/baseline/SKILL.md	46
+one-sentence	skills/baseline/SKILL.md	44
 step:compile
 step:ruff
 step:ruff	baselinelib/apply.py	1

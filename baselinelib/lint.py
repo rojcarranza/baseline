@@ -242,10 +242,12 @@ def _masked(text):
 
 def _boundaries(line):
     masked = _masked(line)
+    # A list number such as 10. ends no sentence; the single-character rule below only covers 1. to 9.
+    prefix_end = PREFIX.match(masked).end()
     cuts = []
     for match in BOUNDARY.finditer(masked):
         before = masked[:match.start()]
-        if before.endswith(ABBREVIATIONS) or re.search(r"(^|\s)\S$", before[:-1]):
+        if match.start() < prefix_end or before.endswith(ABBREVIATIONS) or re.search(r"(^|\s)\S$", before[:-1]):
             continue
         cuts.append((match.start() + len(match.group(1)), match.end()))
     return cuts
@@ -428,12 +430,22 @@ def updated_list(project, found):
     return render_list(set(checks_run(project)) | named, counts)
 
 
+def fix_sentences(project, out):
+    """Split the doc lines of each file that fails the one-sentence search."""
+    named, listed = read_list(project)
+    found = [f for f in search(project) if f[0] == "one-sentence"]
+    _, _, failing = compare(found, named, listed, ["one-sentence"])
+    # A file within its listed count passes and is left as it is, so a fix never turns into the mass fix the list
+    # spares the owner. Which finding in a failing file is new is unknown, so a failing file is split whole.
+    for rel in sorted({f[1] for f in failing}):
+        path = project.root / rel
+        path.write_text(split_sentences(path.read_text()))
+        out("fixed: %s" % rel)
+
+
 def run(project, out, fix=False):
     if fix:
-        for rel in sorted({f[1] for f in search(project) if f[0] == "one-sentence"}):
-            path = project.root / rel
-            path.write_text(split_sentences(path.read_text()))
-            out("fixed: %s" % rel)
+        fix_sentences(project, out)
     found, broken = run_steps(project)
     found += search(project)
     named, listed = read_list(project)
