@@ -667,16 +667,16 @@ class Gated(Sandbox):
     """Intent: the push guards in both dotfiles projects read the gated projects and their checks from here.
 
     The list was seeded from the guards' own lists: the four on the Mac and ai-account-switcher, which
-    only the Linux guard had. agent-skills no longer has test_idea_to_project, so its check names two files.
+    only the Linux guard had. agent-skills-work no longer has test_idea_to_project, so its check names two files.
     """
 
     def test_names_the_gated_projects_one_per_line(self):
         result = baseline(self.tmp, "gated")
         self.assertEqual((result.returncode, result.stdout),
-                         (0, "agent-skills\nai-account-switcher\nbam\ncali\nworship-lineup\n"))
+                         (0, "agent-skills-work\nai-account-switcher\nbam\ncali\nworship-lineup\n"))
 
     def test_a_gated_repo_prints_each_check_as_one_json_list_of_words(self):
-        result = baseline(self.tmp, "gated", "agent-skills")
+        result = baseline(self.tmp, "gated", "agent-skills-work")
         self.assertEqual(result.returncode, 0)
         self.assertEqual([json.loads(line) for line in result.stdout.splitlines()], [
             ["python3", "-m", "unittest", "test_install", "test_skills"],
@@ -689,7 +689,7 @@ class Gated(Sandbox):
     def test_a_repo_that_is_not_gated_exits_1_and_names_the_gated_ones(self):
         result = baseline(self.tmp, "gated", "praiselineup")
         self.assertEqual((result.returncode, result.stdout), (1, (
-            "praiselineup is not a gated project; gated: agent-skills, ai-account-switcher, bam, cali, worship-lineup\n"
+            "praiselineup is not a gated project; gated: agent-skills-work, ai-account-switcher, bam, cali, worship-lineup\n"
             "next: a project gets push checks from an entry under gated_projects in rules/rules.json\n")))
 
     def test_two_repo_names_are_a_usage_error(self):
