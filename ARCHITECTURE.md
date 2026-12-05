@@ -59,7 +59,7 @@ flowchart TB
 | Test picker | `baselinelib/picker.py` | Runs only the tests a change reaches. |
 | Per-computer | `baselinelib/doctor.py`, `fleet.py`, `gated.py` | Tools present or missing, the weekly audit, the push guard's check list. |
 | README rules | `baselinelib/readme.py` | Keeps the README's seven working rules equal to the rules file. |
-| Rules | `rules/rules.json`, `rules/test-rules.md` | The 20 rules, the seven working rules, the tool list, the gated and fleet projects, and the test rules. |
+| Rules | `rules/rules.json`, `rules/test-rules.md` | The 21 rules, the seven working rules, the tool list, the gated and fleet projects, and the test rules. |
 | Hook | `hooks/pre-push`, `templates/` | The shared pre-push hook, its one-line project shim and the starter `AGENTS.md`. |
 | Tests | `tests/` | Sample projects and the exact report each must print. |
 

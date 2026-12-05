@@ -249,6 +249,69 @@ def _agent_no_push(p):
     return PASS, "agent deny rule for git push --no-verify"
 
 
+# Part 4's crew flow: the gate runs as a check only, then the same commit goes to origin.
+CREW_SKIPS = ("pr", "document", "ci", "test", "intent", "review", "push")
+SKIP_RE = re.compile(r"(no-mistakes axi run --skip |no-mistakes\.skip=)([a-z,]+)")
+# The words after git push, up to the end of a Markdown code span; the remote is the first word that is not an option.
+GIT_PUSH_RE = re.compile(r"\bgit push((?:[ \t]+[^\s`]+)*)")
+PUSH_OPTIONS_WITH_VALUE = {"-o", "--push-option", "--repo", "--receive-pack", "--exec"}
+
+
+def _pushes_to_gate(line):
+    """True when a git push in line names the gate's remote, no-mistakes, as its remote."""
+    for after_push in GIT_PUSH_RE.findall(line):
+        words = iter(after_push.split())
+        for word in words:
+            if word in PUSH_OPTIONS_WITH_VALUE:
+                next(words, None)
+            elif not word.startswith("-"):
+                if word.rstrip(",.;:)'\"") == "no-mistakes":
+                    return True
+                break
+    return False
+
+
+def crew_push_lines(text):
+    """The lines of text that start a gate run without the full crew skip list: (number, missing skips), where
+    missing is None for a git push to the gate with no skip list at all."""
+    found = []
+    for number, line in enumerate(text.splitlines(), 1):
+        lists = SKIP_RE.findall(line)
+        if lists:
+            missing = [s for s in CREW_SKIPS if any(s not in found_list.split(",") for _, found_list in lists)]
+            if missing:
+                found.append((number, missing))
+        # A line that names a skip list follows the crew flow, even when it also warns against a plain push.
+        elif _pushes_to_gate(line):
+            found.append((number, None))
+    return found
+
+
+def _crew_push(p):
+    files = [(name, p.read(name)) for name in ("AGENTS.md", "CLAUDE.md")]
+    files = [(name, text) for name, text in files if text is not None]
+    if not files:
+        return NOT_YET, "no rule file yet"
+    plain, short, missing = [], [], set()
+    for name, text in files:
+        for number, lacks in crew_push_lines(text):
+            if lacks is None:
+                plain.append("%s:%d" % (name, number))
+            else:
+                short.append("%s:%d" % (name, number))
+                missing.update(lacks)
+    problems = []
+    if plain:
+        problems.append("a plain git push no-mistakes at %s runs the gate's agent steps, and its test step can stop for an "
+                        "approval: run the gate with the crew skip list %s, then push to origin" % (", ".join(plain), ",".join(CREW_SKIPS)))
+    if short:
+        problems.append("the crew skip list at %s leaves out %s: run baseline apply . to widen it" % (
+            ", ".join(short), ",".join(s for s in CREW_SKIPS if s in missing)))
+    if problems:
+        return GAP, "; ".join(problems)
+    return PASS, "no rule file line pushes through the gate without the full crew skip list"
+
+
 def env_ignored(p):
     for line in (p.read(".gitignore") or "").splitlines():
         if line.strip() in (".env", ".env*", "*.env", "/.env", ".env.*"):
@@ -509,7 +572,7 @@ CHECKS = {
     "tests-lint": _tests_lint, "quick-check": _quick_check, "test-picker": _test_picker,
     "nightly-suite": _nightly_suite, "vision": _vision, "backpass": _backpass,
     "lint-steps": _lint_steps, "install-scripts": _install_scripts, "test-split": _test_split,
-    "auto-fix-off": _auto_fix_off,
+    "auto-fix-off": _auto_fix_off, "crew-push": _crew_push,
 }
 
 

@@ -18,5 +18,6 @@ GAP      17 lint-steps       the gate's lint does not run baseline lint .
 NOT YET  18 install-scripts  no npm packages
 GAP      19 test-split       the profile names no unit test command: add unit_tests to .baseline/profile.json
 GAP      20 auto-fix-off     auto_fix must be 0 for rebase, lint, test, document, ci, review: the gate never commits fixes
-summary: 0 pass, 14 gap, 0 warning, 6 not yet
+PASS     21 crew-push        no rule file line pushes through the gate without the full crew skip list
+summary: 1 pass, 14 gap, 0 warning, 6 not yet
 next: run baseline apply . to write the missing pieces

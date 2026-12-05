@@ -7,7 +7,7 @@ Set up by hand, each project drifts from the last one, and nothing says which pi
 
 **baseline** is a skill and a check program.
 The skill reads a project, new or existing, and tailors the parts that depend on it.
-The program checks 20 rules, writes the fixed pieces on a branch, and tells you what is missing on the computer.
+The program checks 21 rules, writes the fixed pieces on a branch, and tells you what is missing on the computer.
 You approve one pull request.
 
 - **Checked, not remembered** - each rule names one owner and one program that enforces it.
@@ -51,7 +51,7 @@ no-mistakes, backpass and vision also leave a file in a project, once the projec
 ```mermaid
 flowchart LR
     read["Read the project<br/>languages, tests, lint,<br/>rule files, hooks, long files<br/>(the skill)"]
-    check["Check 20 rules<br/>pass, gap, warning or not yet<br/>(the program)"]
+    check["Check 21 rules<br/>pass, gap, warning or not yet<br/>(the program)"]
     fix["Tailor the fix<br/>gate commands, project facts,<br/>long file list<br/>(skill + program)"]
     pr["One pull request<br/>through the gate<br/>(you approve it)"]
     read --> check --> fix --> pr
@@ -135,6 +135,11 @@ The test step may be skipped: it is the AI test agent and `commands.test`, and t
 So the tests run as a `gates` entry with `after: test`, and `baseline check` reports a gap while they sit under `commands.test`.
 Any other push to `origin` is refused, as is any other remote.
 `baseline apply` moves each crew push line in `AGENTS.md` to the full skip list: `pr,document,ci,test,intent,review,push`.
+A line in `AGENTS.md` or `CLAUDE.md` that pushes with a plain `git push no-mistakes` sends no skip list, so the gate runs its agent steps.
+Its test step can then stop at an approval question that no crew push answers, and the run waits.
+`baseline check` shows such a line as a gap on rule 21, with its file and line, and does the same for a skip list that leaves a step out.
+Apply widens a short list but leaves a plain push as written, because the words around it, such as "then PR" or "never origin", must change with it.
+The skill offers you the crew flow in its place.
 
 ## Pushes from the gate
 
@@ -247,7 +252,7 @@ To gate a project, add it under `gated_projects` with the commands its CI runs, 
 
 Exit codes: 0 ok, 1 a gap or finding, 2 a usage error.
 
-The 20 rules, in `rules/rules.json`, each with an owner, an enforcer and when it applies:
+The 21 rules, in `rules/rules.json`, each with an owner, an enforcer and when it applies:
 
 | # | Rule | Owner | Enforced by | When |
 | --- | --- | --- | --- | --- |
@@ -271,6 +276,7 @@ The 20 rules, in `rules/rules.json`, each with an owner, an enforcer and when it
 | 18 | Only listed npm packages run install scripts | project | check program | first npm package |
 | 19 | Unit tests apart from integration tests: a unit command with a time limit, and a nightly label | project | check program | first tests |
 | 20 | The gate never commits fixes: `auto_fix` is 0 for every step | project | check program | day 0 |
+| 21 | Crew pushes run the gate as a check: no rule file line pushes with a plain `git push no-mistakes` or a short skip list | project | check program | day 0 |
 
 ## The test picker
 
