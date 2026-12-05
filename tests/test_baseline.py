@@ -281,6 +281,26 @@ class Apply(Sandbox):
         self.assertIn("`no-mistakes axi run --skip %s,lint`" % full, text)
         self.assertEqual(baseline(work, "apply").stdout.splitlines()[0], "nothing to do: every piece apply writes is already in place")
 
+    def test_apply_narrows_its_old_push_deny_and_keeps_the_projects_entries(self):
+        """Intent: the BASE-11 plan's push_guard answer (narrow): deny only pushes that skip the hook.
+
+        Apply removes only its former Bash(git push:*), keeps a project's own entries, and rule 5 gaps until it does.
+        """
+        work = make(self.tmp, "docs")
+        (work / ".claude").mkdir()
+        (work / ".claude" / "settings.json").write_text(json.dumps({"permissions": {
+            "allow": ["Bash(ls:*)"], "deny": ["Bash(git push:*)", "Bash(git push origin:*)"]}}))
+        run(work, "git", "add", "-A")
+        run(work, "git", "commit", "-qm", "chore: agent settings")
+        rule5 = lambda: [l for l in baseline(work, "check").stdout.splitlines() if " agent-no-push " in l][0]
+        self.assertEqual(rule5(), "GAP       5 agent-no-push    deny rule Bash(git push:*) blocks every push; run apply to narrow it")
+        baseline(work, "apply")
+        self.assertEqual(json.loads((work / ".claude" / "settings.json").read_text()), {"permissions": {
+            "allow": ["Bash(ls:*)"],
+            "deny": ["Bash(git push origin:*)", "Bash(git push --no-verify *)", "Bash(git push * --no-verify *)"]}})
+        self.assertEqual(rule5(), "PASS      5 agent-no-push    agent deny rules for git push --no-verify")
+        self.assertEqual(baseline(work, "apply").stdout.splitlines()[0], "nothing to do: every piece apply writes is already in place")
+
     def test_projects_own_pre_push_hook_is_never_replaced(self):
         work = make(self.tmp, "purity-armor")
         result = baseline(work, "apply")
