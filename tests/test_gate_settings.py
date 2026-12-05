@@ -1,9 +1,10 @@
 """Rule 3, gate settings: only a gates entry that runs the PR-Agent review is the PR-Agent entry, and only a
-workflow that runs on something besides a manual start is CI.
+workflow that runs on a push or a pull request is CI.
 
 Intent sources: the bug where apply dropped dotfiles' review-gate-tests suite as a PR-Agent entry and check asked
-for it to go; issue #33, a project whose only workflow runs on workflow_dispatch got a no_ci gap.
-Each expected report and file is typed by hand. MANUAL is modeled on that project's workflow.
+for it to go; issue #33, a project whose only workflow runs on workflow_dispatch got a no_ci gap; the follow-up where
+projects whose only workflows run on a schedule or on an issue comment kept the same gap.
+Each expected report and file is typed by hand. MANUAL, FLAKE_LOCK and COMMENT are modeled on those projects' workflows.
 """
 import unittest
 
@@ -36,6 +37,33 @@ MANUAL = (
     "    steps:\n"
     "      - uses: actions/checkout@v4\n"
     "      - run: ./verify.sh\n"
+)
+# A real project's weekly lock file update, which opens its own pull request; its on: block is copied whole.
+FLAKE_LOCK = (
+    "name: update-flake-lock\n\n"
+    "on:\n"
+    "  workflow_dispatch:\n"
+    "  schedule:\n"
+    "    # Mondays at 06:00 UTC\n"
+    "    - cron: \"0 6 * * 1\"\n\n"
+    "jobs:\n"
+    "  update-flake-lock:\n"
+    "    runs-on: ubuntu-latest\n"
+    "    steps:\n"
+    "      - uses: DeterminateSystems/update-flake-lock@v29\n"
+)
+# A real project's issue closer, which runs on the default branch when a comment is posted; its on: block is copied whole.
+COMMENT = (
+    "name: Close issues of batched changes\n\n"
+    "on:\n"
+    "  issue_comment:\n"
+    "    types: [created]\n\n"
+    "jobs:\n"
+    "  close:\n"
+    "    if: github.event.issue.pull_request\n"
+    "    runs-on: ubuntu-latest\n"
+    "    steps:\n"
+    "      - run: ./close-issues.sh\n"
 )
 WORKFLOW_GATE = "allow_repo_commands: false\ncommands:\n  lint: \"baseline lint .\"\n" + base.AUTO_FIX
 
@@ -96,6 +124,22 @@ class CiWorkflows(base.Sandbox):
         baseline(work, "apply")
         self.assertEqual((work / ".no-mistakes.yaml").read_text(), WORKFLOW_GATE + "no_ci: true\n")
         self.assertEqual(base.Apply.check_line(work, "gate-settings"), PASS_GATE)
+
+    def test_scheduled_and_comment_workflows_are_not_ci_so_apply_declares_no_ci(self):
+        work = self.project({"update-flake-lock.yml": FLAKE_LOCK, "close-batched-issues.yml": COMMENT}, WORKFLOW_GATE)
+        self.assertEqual(base.Apply.check_line(work, "gate-settings"),
+                         "GAP       3 gate-settings    no CI workflows and no_ci: true is not declared")
+        baseline(work, "apply")
+        self.assertEqual((work / ".no-mistakes.yaml").read_text(), WORKFLOW_GATE + "no_ci: true\n")
+        self.assertEqual(base.Apply.check_line(work, "gate-settings"), PASS_GATE)
+
+    def test_pull_request_target_and_merge_group_workflows_are_ci(self):
+        work = self.project({"update-flake-lock.yml": FLAKE_LOCK,
+                             "label.yml": COMMENT.replace("issue_comment:\n    types: [created]", "pull_request_target:"),
+                             "queue.yaml": "on: [merge_group, schedule]\njobs: {}\n"},
+                            "no_ci: true\n" + WORKFLOW_GATE)
+        self.assertEqual(base.Apply.check_line(work, "gate-settings"), "GAP       3 gate-settings    "
+                         "no_ci is true but the project has CI workflows: .github/workflows/label.yml, .github/workflows/queue.yaml")
 
 
 class WorkflowEvents(unittest.TestCase):
