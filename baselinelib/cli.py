@@ -102,7 +102,9 @@ def main(argv, out=print):
                 results = _check(project, "--github" in flags, out)
                 gaps = [r for r in results if r[2] == checks.GAP]
                 out("summary: " + _tally(results))
-                out("next: %s" % ("run baseline apply . to write the missing pieces" if gaps else "nothing to fix"))
+                # apply before init would put the shim in the gate of the clone the remote was copied from.
+                first = "run no-mistakes init, then " if any(r[3] == checks.UNKNOWN_GATE for r in gaps) else "run "
+                out("next: %s" % (first + "baseline apply . to write the missing pieces" if gaps else "nothing to fix"))
                 return 1 if gaps else 0
             if command == "apply":
                 return apply.run(project, out)

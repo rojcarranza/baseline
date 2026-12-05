@@ -191,8 +191,34 @@ def gate_problem(p):
     return None
 
 
+UNKNOWN_GATE = ("no-mistakes does not know this working copy, so the push hook cannot read its gate runs and refuses "
+                "every push to origin: run no-mistakes init, then baseline apply .")
+
+
+def gate_reader_problem(p):
+    """Why the push hook could not read this working copy's gate runs, so it refuses every push to origin; None when it can."""
+    # The hook asks `no-mistakes axi status --branch <pushed branch>`; whether no-mistakes knows the working copy
+    # does not depend on the branch, and on a detached head --branch has no exact name to take.
+    branch = git(p.root, "symbolic-ref", "--quiet", "--short", "HEAD", check=False).stdout.strip()
+    try:
+        out = subprocess.run(["no-mistakes", "axi", "status"] + (["--branch", branch] if branch else []), cwd=p.root,
+                             capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL, check=False)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        said = "could not run (%s)" % type(error).__name__
+    else:
+        if out.returncode == 0:
+            return None
+        said = (out.stdout.strip() or out.stderr.strip() or "exit %d" % out.returncode).splitlines()[0]
+        # no-mistakes knows a clone only after init ran in it, and init points the remote at the clone's own gate,
+        # whose hooks folder apply then guards.
+        if "not initialized" in said:
+            return UNKNOWN_GATE
+    return "the push hook cannot read the gate's runs here, so it refuses every push to origin; no-mistakes axi status %s" % said
+
+
 def _push_hook(p):
-    problem = shim_problem(p) or gate_problem(p)
+    # Before the hook folders: apply in a clone no-mistakes does not know puts the shim in another clone's gate.
+    problem = gate_reader_problem(p) or shim_problem(p) or gate_problem(p)
     if problem:
         return GAP, problem
     if gate_hooks(p) is not None:

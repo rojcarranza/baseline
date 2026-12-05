@@ -3,34 +3,13 @@
 Intent source: issue #56. A coding tool keeps one bare clone per project and gives each task a linked worktree;
 the clone starts with no hook folder, so its worktrees pushed to origin with no hook until apply ran in one.
 """
-import os
-
-from tests.fixtures import ROOT, baseline, make, run
+from tests.fixtures import NO_RUNS, ROOT, baseline, gate_reader, make, run
 from tests.test_baseline import Sandbox
-
-# What `no-mistakes axi status --branch` printed for a branch with no gate run, read from a real gate;
-# only the branch it names is this test's.
-NO_RUNS = """schema: branch-publication.v1
-scope:
-  repository_id: 939f1a9d332d
-  branch: inf/task-b
-inventory_complete: true
-creation_order: "created_at DESC, id DESC"
-newest_run_id: null
-run: null
-runs[0]:
-other_running_run_ids[0]:
-"""
 
 
 class SharedClone(Sandbox):
     def gate_without_runs(self):
-        bin_dir = self.tmp / "gate-bin"
-        bin_dir.mkdir()
-        stub = bin_dir / "no-mistakes"
-        stub.write_text("#!/bin/sh\ncat <<'EOT'\n%sEOT\n" % NO_RUNS)
-        stub.chmod(0o755)
-        return {"BASELINE_HOME": str(ROOT), "PATH": "%s:%s" % (bin_dir, os.environ["PATH"])}
+        return {"BASELINE_HOME": str(ROOT), "PATH": gate_reader(self.tmp / "gate-bin", NO_RUNS)}
 
     def test_one_apply_in_a_task_worktree_guards_every_worktree_of_the_shared_clone(self):
         work = make(self.tmp, "docs")
