@@ -2,7 +2,7 @@ PASS      1 one-rule-file    AGENTS.md, one-line CLAUDE.md and current block v2
 PASS      2 rule-file-small  AGENTS.md has 375 words and every path it names exists
 PASS      3 gate-settings    .no-mistakes.yaml has commands and no PR-Agent gate entry, no_ci matches
 GAP       4 push-hook        .githooks/pre-push is not the baseline shim
-PASS      5 agent-no-push    agent deny rule for git push
+PASS      5 agent-no-push    agent deny rule for git push --no-verify
 PASS      6 no-secrets       .env ignored, scanner in the gate, nothing found
 PASS      7 size-limit       0 files over 900 lines, none new or grown
 GAP       8 issue-first      rule in the block, but no hook checks branch names: .githooks/pre-push is not the baseline shim

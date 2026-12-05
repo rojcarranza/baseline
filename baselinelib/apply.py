@@ -9,7 +9,6 @@ from . import block, checks, lint, size
 from .project import HOME, Project, UsageError, gates_section, git, runs_pr_agent
 
 BRANCH = "chore/baseline-setup"
-DENY = "Bash(git push:*)"
 GATE_LINT = "baseline lint ."
 STEPS = Project.AUTO_FIX_STEPS
 
@@ -73,9 +72,11 @@ def _agent_settings(p, notes):
         notes.append(".claude/settings.json is not valid JSON; fix it, then run apply again")
         return {}
     deny = data.setdefault("permissions", {}).setdefault("deny", [])
-    if any("git push" in str(entry) for entry in deny):
+    # Only the exact entry apply once wrote goes; a project's own entries stay.
+    want = [e for e in deny if e != checks.OLD_PUSH_DENY] + ([] if checks.PUSH_DENY in deny else [checks.PUSH_DENY])
+    if want == deny:
         return {}
-    deny.append(DENY)
+    data["permissions"]["deny"] = want
     return {".claude/settings.json": json.dumps(data, indent=2) + "\n"}
 
 

@@ -110,7 +110,7 @@ The gate fails when this list and that file differ.
 1. **It reads.** The project's languages, how its tests and lint run, its rule files, hooks, secret handling and files over the size limit. It writes them to `.baseline/profile.json`.
 2. **It shows.** The two-line rule file summary and the link to this page, before anything else.
 3. **It checks.** One line per rule: pass, gap, warning or not yet. Not yet means the rule applies later, such as a vision file after about 30 merged pull requests.
-4. **It adds.** On a new branch, never pushed: `AGENTS.md` with the baseline block, a one-line `CLAUDE.md`, `.no-mistakes.yaml` with `baseline lint .` as its lint, no PR-Agent entry (an existing one is removed) and `auto_fix` at 0 for every step, `.githooks/pre-push`, a deny rule for direct pushes by the agent, `.env` in `.gitignore`, the list of code files already over 900 lines and the list of today's lint findings. A project's own `CLAUDE.md` moves into `AGENTS.md` with its history kept.
+4. **It adds.** On a new branch, never pushed: `AGENTS.md` with the baseline block, a one-line `CLAUDE.md`, `.no-mistakes.yaml` with `baseline lint .` as its lint, no PR-Agent entry (an existing one is removed) and `auto_fix` at 0 for every step, `.githooks/pre-push`, a deny rule that keeps the agent from skipping the push hook with `git push --no-verify` in any position (the blanket `Bash(git push:*)` it wrote before is removed; a project's own entries stay), `.env` in `.gitignore`, the list of code files already over 900 lines and the list of today's lint findings. A project's own `CLAUDE.md` moves into `AGENTS.md` with its history kept.
 5. **It asks you** only for what is yours: a command it cannot find, two rule files that both hold text, a hook the project wrote, a suspected secret.
 
 ## Automatic fixes stay off
@@ -234,7 +234,7 @@ The 20 rules, in `rules/rules.json`, each with an owner, an enforcer and when it
 | 2 | The rule file stays small: 1,500 words at most, and every path it names exists | project | check program | day 0 |
 | 3 | Gate settings: no PR-Agent entry, no AI review step | project | check program | day 0 |
 | 4 | Direct pushes refused by a hook | baseline | git hook | day 0 |
-| 5 | The agent may not push directly | project | Claude Code | day 0 |
+| 5 | The agent may not skip the push hook: no `git push --no-verify` | project | Claude Code | day 0 |
 | 6 | Secrets never committed | baseline | gate | day 0 |
 | 7 | No code file over 1,000 lines, a warning from 900 | baseline | gate | day 0 |
 | 8 | Issue first, named branches: passes only where the baseline push hook runs | computer | guard, branch check by the baseline push hook | day 0 |
