@@ -862,10 +862,13 @@ class Hook(Sandbox):
         self.assertEqual(tag.returncode, 1)
         self.assertIn("must be named <type>/<topic>", tag.stderr)
 
-    def test_another_remote_is_refused(self):
-        result = self.hook("upstream")
-        self.assertEqual(result.returncode, 1)
-        self.assertIn("push to 'upstream' refused", result.stderr)
+    def test_another_remote_is_refused_with_the_crew_flow(self):
+        """Intent: issue #67. The refusal names the crew flow's two steps, never a plain git push no-mistakes."""
+        result = self.hook("upstream", ("refs/heads/inf/a-topic", "refs/heads/inf/a-topic"))
+        self.assertEqual((result.returncode, result.stderr), (1, (
+            "baseline: push to 'upstream' refused: a branch goes through the gate, then to origin.\n"
+            "baseline: run the gate first: git push -o no-mistakes.skip=pr,document,ci,test,intent,review,push no-mistakes <branch>\n"
+            "baseline: then push the same commit: git push origin <branch>\n")))
 
     def test_a_real_git_push_to_origin_goes_through_the_shim_after_a_passing_gate_run(self):
         work = make(self.tmp, "docs")

@@ -23,10 +23,16 @@ case "$common" in
     exit 1
     ;;
 esac
+# The crew flow's first step. Its skip list stays equal to CREW_SKIPS in baselinelib, the list baseline
+# apply writes into a project's crew push lines. Without it the gate's test agent can stop at an approval
+# question, and the run waits for an answer no agent gives.
+gate_first='git push -o no-mistakes.skip=pr,document,ci,test,intent,review,push no-mistakes'
 case "$1" in
   no-mistakes | origin) remote="$1" ;;
   *)
-    echo "baseline: push to '$1' refused. Push through the gate: git push no-mistakes" >&2
+    echo "baseline: push to '$1' refused: a branch goes through the gate, then to origin." >&2
+    echo "baseline: run the gate first: $gate_first <branch>" >&2
+    echo "baseline: then push the same commit: git push origin <branch>" >&2
     exit 1
     ;;
 esac
@@ -74,7 +80,7 @@ while read -r _ local_sha remote_ref _; do
     }')
   if [ "$verdict" != "ok" ]; then
     echo "baseline: push of '$branch' to origin refused: $verdict." >&2
-    echo "baseline: run the gate first: git push -o no-mistakes.skip=pr,document,ci,test,intent,review,push no-mistakes $branch" >&2
+    echo "baseline: run the gate first: $gate_first $branch" >&2
     status=1
   fi
 done
