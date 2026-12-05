@@ -317,11 +317,14 @@ def _tests_lint(p):
     own_lint = own_lint_segments(commands.get("lint", ""))
     if "baseline lint" in commands.get("lint", "") and isinstance(p.profile().get("lint_steps"), dict):
         own_lint = own_lint or list(p.profile()["lint_steps"])
-    # A gates entry that runs after the test step is a test suite, as in projects that keep their suite there.
-    suite = commands.get("test") or any(g.get("after") == "test" for g in p.gates())
-    missing = [k for k, ok in (("test", suite), ("lint", own_lint)) if not ok]
+    # Crew pushes skip the gate's test step, and commands.test with it, so only a gates entry after the test step
+    # runs the tests on every push.
+    suite = any(g.get("after") == "test" for g in p.gates())
+    missing = [k for k, ok in (("test", suite or commands.get("test")), ("lint", own_lint)) if not ok]
     if missing:
         return GAP, "the gate has no %s command" % " or ".join(missing)
+    if not suite:
+        return GAP, "commands.test runs only in the gate's test step, which crew pushes skip: run baseline apply to move it into a gates entry"
     return PASS, "the gate runs test and lint"
 
 

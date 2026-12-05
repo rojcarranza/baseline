@@ -131,7 +131,8 @@ The setting is per project and is not set in the dotfiles global gate settings, 
 The shared hook lets a push reach the gate's remote, `no-mistakes`, as before.
 It also lets a crew push reach `origin` after a check-only gate run: skip intent, review and push, then push the same commit.
 `origin` takes a branch only when the gate's newest run for it finished at that exact commit, with its lint and gate steps run and passed.
-The test step may be skipped, because it is only the AI test agent and the test commands are gate steps.
+The test step may be skipped: it is the AI test agent and `commands.test`, and the skip never reaches a gate step.
+So the tests run as a `gates` entry with `after: test`, and `baseline check` reports a gap while they sit under `commands.test`.
 Any other push to `origin` is refused, as is any other remote.
 `baseline apply` moves each crew push line in `AGENTS.md` to the full skip list: `pr,document,ci,test,intent,review,push`.
 

@@ -8,7 +8,7 @@ GAP       7 size-limit       the gate does not run baseline size
 GAP       8 issue-first      the issue and branch rule is not in the baseline block
 NOT YET   9 github-settings  read only when asked: check --github
 NOT YET  10 infisical        no secrets yet
-PASS     11 tests-lint       the gate runs test and lint
+GAP      11 tests-lint       commands.test runs only in the gate's test step, which crew pushes skip: run baseline apply to move it into a gates entry
 GAP      12 quick-check      the profile names no quick check: add quick_check to .baseline/profile.json
 GAP      13 test-picker      the profile names no test picker: add test_picker to .baseline/profile.json
 GAP      14 nightly-suite    the profile names no nightly suite: add nightly_suite to .baseline/profile.json
@@ -18,5 +18,5 @@ GAP      17 lint-steps       the gate's lint does not run baseline lint .
 NOT YET  18 install-scripts  no npm packages
 GAP      19 test-split       the profile names no unit test command: add unit_tests to .baseline/profile.json
 GAP      20 auto-fix-off     auto_fix must be 0 for rebase, lint, test, document, ci, review: the gate never commits fixes
-summary: 1 pass, 13 gap, 0 warning, 6 not yet
+summary: 0 pass, 14 gap, 0 warning, 6 not yet
 next: run baseline apply . to write the missing pieces
