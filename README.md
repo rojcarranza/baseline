@@ -153,6 +153,7 @@ When apply has nothing else to write, it commits nothing on the task branch.
 
 The hook reads the gate's runs with `no-mistakes axi status`, which knows a clone only after `no-mistakes init` has run in it.
 So in a clone whose `no-mistakes` remote points at a gate set up from another clone, every push to `origin` is refused, gated or not, and that status command says the repository is not initialized.
+`baseline check` asks the same command, so it shows a gap on the push-hook rule there that names the fix, and it shows one wherever the command fails.
 Run `no-mistakes init` once in any one of its worktrees before apply: it gives the clone a gate of its own and points the remote there, and apply then puts the shim in that gate's hooks folder.
 
 ## Lint

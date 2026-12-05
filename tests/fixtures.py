@@ -1,6 +1,9 @@
 """Sample projects built as real git repositories, each with a bare remote that already holds main."""
+import atexit
 import os
+import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -53,8 +56,43 @@ def run(cwd, *args, env=None, stdin=subprocess.DEVNULL):
     return subprocess.run(args, cwd=cwd, capture_output=True, text=True, env=merged, stdin=stdin)
 
 
+# What `no-mistakes axi status --branch` printed in a working copy its gate knows, for a branch with no gate run,
+# read from a real gate; only the branch it names is a test's.
+NO_RUNS = """schema: branch-publication.v1
+scope:
+  repository_id: 939f1a9d332d
+  branch: inf/task-b
+inventory_complete: true
+creation_order: "created_at DESC, id DESC"
+newest_run_id: null
+run: null
+runs[0]:
+other_running_run_ids[0]:
+"""
+# What it printed, exiting 1, in a shared clone whose no-mistakes remote named a gate set up from another clone.
+NOT_INITIALIZED = ("error: repo not initialized (run 'no-mistakes init' first)\n"
+                   "help[1]: Run `no-mistakes init` to set up the gate in this repository\n")
+
+
+def gate_reader(folder, reading, code=0):
+    """A PATH whose no-mistakes is a stand-in in folder that prints reading and exits with code."""
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    stub = folder / "no-mistakes"
+    stub.write_text("#!/bin/sh\ncat <<'EOT'\n%sEOT\nexit %d\n" % (reading, code))
+    stub.chmod(0o755)
+    return "%s%s%s" % (folder, os.pathsep, os.environ["PATH"])
+
+
+# The push-hook check asks no-mistakes whether it knows the working copy. Unless a test passes its own PATH, the
+# program reads a gate that knows every sample, never the gates of the computer the tests run on.
+_STAND_INS = Path(tempfile.mkdtemp(prefix="baseline-gate-"))
+atexit.register(shutil.rmtree, _STAND_INS, True)
+KNOWN_GATE = gate_reader(_STAND_INS, NO_RUNS)
+
+
 def baseline(cwd, *args, env=None):
-    return run(cwd, "python3", "-I", "-B", str(BASELINE), *args, env=env)
+    return run(cwd, "python3", "-I", "-B", str(BASELINE), *args, env={"PATH": KNOWN_GATE, **(env or {})})
 
 
 def make(parent, name):
