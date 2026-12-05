@@ -292,7 +292,7 @@ class Apply(Sandbox):
             "allow": ["Bash(ls:*)"], "deny": ["Bash(git push:*)", "Bash(git push origin:*)"]}}))
         run(work, "git", "add", "-A")
         run(work, "git", "commit", "-qm", "chore: agent settings")
-        rule5 = lambda: [l for l in baseline(work, "check").stdout.splitlines() if " agent-no-push " in l][0]
+        rule5 = lambda: next(l for l in baseline(work, "check").stdout.splitlines() if " agent-no-push " in l)
         self.assertEqual(rule5(), "GAP       5 agent-no-push    deny rule Bash(git push:*) blocks every push; run apply to narrow it")
         baseline(work, "apply")
         self.assertEqual(json.loads((work / ".claude" / "settings.json").read_text()), {"permissions": {
