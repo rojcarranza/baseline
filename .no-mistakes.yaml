@@ -3,7 +3,6 @@ no_ci: true
 allow_repo_commands: false
 commands:
   lint: "PATH=\"$PWD/bin:$PATH\" baseline lint ."
-  test: "scripts/gate"
 auto_fix:
   rebase: 0
   lint: 0
@@ -11,3 +10,8 @@ auto_fix:
   document: 0
   ci: 0
   review: 0
+gates:
+  # Crew pushes skip the test step, and commands.test with it; a gates entry after it still runs.
+  - name: tests
+    after: test
+    command: "scripts/gate"
