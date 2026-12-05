@@ -12,7 +12,7 @@ usage: baseline <command> [project]
 
 commands:
   check [--github] [project]  one line per rule: pass, gap, warning or not yet; exit 1 when a gap exists; changes nothing
-  apply [project]             write the missing pieces on branch chore/baseline-setup; never pushes; a second run changes nothing
+  apply [project]             write and commit the missing pieces on the current branch, or on a new chore/baseline-setup from the default branch or a detached head; never pushes; a second run changes nothing
   lint [--fix] [project]      run every lint step in the profile and the baseline's searches, size and scan included; list every failure; exit 1 when a finding is new or a list grew; --fix splits doc lines with more than one sentence in each doc that fails
   fleet                       check every project on the fleet list; one line each; exit 1 when one is out of step or not found
   doctor                      list the ten tools and the per-computer pieces as present or missing; installs nothing

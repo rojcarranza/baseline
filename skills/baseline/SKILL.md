@@ -120,7 +120,7 @@ Checklist before any change:
 
 Then:
 
-1. Run the apply command. It writes the fixed pieces on a new branch, including the baseline lint command as the gate's lint, the list of today's lint findings, and the tests as a `gates` entry after the test step. It never pushes.
+1. Run the apply command. It commits the fixed pieces on the branch you are on; from the default branch or a detached head it first creates `chore/baseline-setup`, and stops if that branch exists. It writes the baseline lint command as the gate's lint, the list of today's lint findings, and the tests as a `gates` entry after the test step. It never pushes.
 2. Read what it printed. Every line that starts with "needs you" is a stop point: tell the owner.
 3. Run the check command again. Remaining gaps are yours to explain, not to hide.
 4. Run the apply command a second time. It must report that there is nothing to do. If it changes anything, stop and tell the owner.

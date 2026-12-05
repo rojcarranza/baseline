@@ -59,6 +59,8 @@ flowchart LR
 
 The skill writes what it read into `.baseline/profile.json`, and the program reads it.
 The program asks no questions.
+`apply` commits on the branch it starts on, so each worktree's task branch gets its own commit.
+On the default branch (the one `origin/HEAD` names, else `main`, else `master`) or a detached head it creates `chore/baseline-setup` first, and stops if that branch already exists.
 A second run of `apply` changes nothing.
 Each output names the next step.
 
@@ -212,7 +214,7 @@ To gate a project, add it under `gated_projects` with the commands its CI runs, 
 | --- | --- |
 | `baseline` | State of the project, the two-line rule file summary, this page's link |
 | `baseline check [project]` | One line per rule. Exit 1 when a gap exists. Changes nothing |
-| `baseline apply [project]` | Writes missing pieces on `chore/baseline-setup`. Never pushes |
+| `baseline apply [project]` | Writes and commits missing pieces on the current branch, or on a new `chore/baseline-setup` from the default branch or a detached head. Never pushes |
 | `baseline lint [project]` | Runs every lint step in the profile, then the baseline's searches, the size check and the scanner, and lists every failure. Exit 1 when a finding is new or a listed count grew. With `--fix` it first splits doc lines that hold more than one sentence, in each doc that fails |
 | `baseline doctor` | Tools and per-computer pieces, present or missing |
 | `baseline fleet` | Checks every project on the fleet list in `rules/rules.json`, one line each, for the weekly audit. Each project is searched for in the folders named by `BASELINE_PROJECTS` (separated like `PATH`), by default `~/Dev/github.com/rojcarranza` and the Infinitary fleet folder. A project whose check fails to run shows as ERROR. Exit 1 when one is out of step, in error or not found |
