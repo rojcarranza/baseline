@@ -80,11 +80,14 @@ class CiWorkflows(base.Sandbox):
                             "no_ci: true\n" + WORKFLOW_GATE)
         self.assertEqual(base.Apply.check_line(work, "gate-settings"), PASS_GATE)
 
-    def test_a_workflow_that_also_runs_on_push_is_ci_and_is_named(self):
-        work = self.project({"check.yml": MANUAL, "ci.yml": MANUAL.replace("on:\n", "on:\n  push:\n    branches: [main]\n")},
+    def test_a_workflow_that_also_runs_on_push_or_cannot_be_read_is_ci_and_is_named(self):
+        # build.yml runs on push and pull_request, but its flow list spans two lines, which the reader does not read.
+        build = "name: build\non: [push,\n  pull_request]\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: make test\n"
+        work = self.project({"check.yml": MANUAL, "build.yml": build,
+                             "ci.yml": MANUAL.replace("on:\n", "on:\n  push:\n    branches: [main]\n")},
                             "no_ci: true\n" + WORKFLOW_GATE)
-        self.assertEqual(base.Apply.check_line(work, "gate-settings"),
-                         "GAP       3 gate-settings    no_ci is true but the project has CI workflows: .github/workflows/ci.yml")
+        self.assertEqual(base.Apply.check_line(work, "gate-settings"), "GAP       3 gate-settings    "
+                         "no_ci is true but the project has CI workflows: .github/workflows/build.yml, .github/workflows/ci.yml")
 
     def test_manual_only_without_no_ci_is_a_gap_that_apply_closes(self):
         work = self.project({"check.yml": MANUAL}, WORKFLOW_GATE)
