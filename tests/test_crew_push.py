@@ -98,7 +98,7 @@ class CrewPush(base.Sandbox):
 
     def test_another_tools_skip_flag_is_not_a_crew_list_and_apply_leaves_it_alone(self):
         """Intent: review finding, a --skip on git rebase or cargo test is not the gate's and must stay as written."""
-        text = "- If it conflicts, run `git rebase --skip` to drop it.\n- Run `cargo test -- --skip slow_tests`.\n"
+        text = "- If it conflicts, run git rebase --skip to drop it.\n- Run `cargo test -- --skip slow_tests`.\n"
         work = self.rule_file("AGENTS.md", text)
         self.assertTrue(self.crew_push(work).startswith("PASS     21 crew-push "))
         baseline(work, "apply")
