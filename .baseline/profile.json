@@ -9,7 +9,6 @@
     "ruff": "uvx ruff@0.17.6 check --quiet --output-format concise baselinelib bin tests",
     "shellcheck": "shellcheck -f gcc hooks/pre-push templates/pre-push.shim .githooks/pre-push scripts/gate"
   },
-  "gate_command": "no-mistakes",
   "uses_secrets": false,
   "quick_check": "python3 -B -m compileall -q baselinelib bin tests && scripts/gate",
   "test_picker": "none: the whole suite runs in about 17 seconds",

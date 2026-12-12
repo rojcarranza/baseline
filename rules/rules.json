@@ -51,7 +51,7 @@
     {"id": "auto-fix-off", "owner": "project", "enforcer": "check program", "when": "day 0",
      "text": "The gate never commits fixes: auto_fix is 0 for rebase, lint, test, document, ci and review in .no-mistakes.yaml"},
     {"id": "crew-push", "owner": "project", "enforcer": "check program", "when": "day 0",
-     "text": "Crew pushes run the gate as a check only: no rule file line pushes through it with a plain git push no-mistakes or a short crew skip list"}
+     "text": "Crew pushes run the gate as a check only: no rule file line or profile gate_command starts it with a plain git push no-mistakes, a bare gate run or a short crew skip list"}
   ],
   "tools": ["no-mistakes", "backpass", "kun", "lavish-axi", "quota-axi", "chrome-devtools-axi", "gh-axi", "vision", "treehouse", "tasks-axi"],
   "skill_tools": ["kun", "vision"],

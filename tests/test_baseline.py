@@ -96,11 +96,11 @@ class CheckReports(Sandbox):
 
     def test_rule_file_over_1200_words_warns(self):
         line = self.rule_file_line("word " * 1200)
-        self.assertEqual(line, "WARNING   2 rule-file-small  AGENTS.md has 1378 words, over the 1200-word warning; prune it")
+        self.assertEqual(line, "WARNING   2 rule-file-small  AGENTS.md has 1389 words, over the 1200-word warning; prune it")
 
     def test_rule_file_over_1500_words_is_a_gap(self):
         line = self.rule_file_line("word " * 1500)
-        self.assertEqual(line, "GAP       2 rule-file-small  AGENTS.md has 1678 words, over the 1500-word ceiling; prune it")
+        self.assertEqual(line, "GAP       2 rule-file-small  AGENTS.md has 1689 words, over the 1500-word ceiling; prune it")
 
     def test_rule_file_naming_a_missing_path_is_a_gap_and_a_real_path_is_not(self):
         line = self.rule_file_line("See `docs/missing.md`, `README.md` and `docs/guide.md`, not `a b/c`, `src/*.go` or `https://x.test/a/b`.\n")

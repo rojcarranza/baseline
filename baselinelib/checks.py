@@ -6,7 +6,7 @@ import subprocess
 from pathlib import Path
 
 from . import block, lint, picker, scan, size
-from .project import HOME, SKIPPED_PARTS, UsageError, git
+from .project import CREW_SKIPS, HOME, SKIPPED_PARTS, UsageError, git
 
 PASS, GAP, WARNING, NOT_YET = "pass", "gap", "warning", "not yet"
 GITHUB_COMMAND = "BASELINE_GITHUB_COMMAND"
@@ -249,9 +249,10 @@ def _agent_no_push(p):
     return PASS, "agent deny rule for git push --no-verify"
 
 
-# Part 4's crew flow: the gate runs as a check only, then the same commit goes to origin.
-CREW_SKIPS = ("pr", "document", "ci", "test", "intent", "review", "push")
-SKIP_RE = re.compile(r"(no-mistakes axi run --skip |no-mistakes\.skip=)([a-z,]+)")
+# A skip list sits after --skip wherever it falls on the line: --intent-file <file> --skip ... is as common as --skip first.
+SKIP_RE = re.compile(r"(--skip[ =]|no-mistakes\.skip=)([a-z,]+)")
+# Where a line starts the gate: a gate run, or the baseline block's own rule line, whatever command follows it.
+GATE_START_RE = re.compile(r"no-mistakes axi run\b|push once through the gate:")
 # The words after git push, up to the end of a Markdown code span; the remote is the first word that is not an option.
 GIT_PUSH_RE = re.compile(r"\bgit push((?:[ \t]+[^\s`]+)*)")
 PUSH_OPTIONS_WITH_VALUE = {"-o", "--push-option", "--repo", "--receive-pack", "--exec"}
@@ -273,7 +274,7 @@ def _pushes_to_gate(line):
 
 def crew_push_lines(text):
     """The lines of text that start a gate run without the full crew skip list: (number, missing skips), where
-    missing is None for a git push to the gate with no skip list at all."""
+    missing is None for a gate start with no skip list at all."""
     found = []
     for number, line in enumerate(text.splitlines(), 1):
         lists = SKIP_RE.findall(line)
@@ -282,7 +283,7 @@ def crew_push_lines(text):
             if missing:
                 found.append((number, missing))
         # A line that names a skip list follows the crew flow, even when it also warns against a plain push.
-        elif _pushes_to_gate(line):
+        elif _pushes_to_gate(line) or GATE_START_RE.search(line):
             found.append((number, None))
     return found
 
@@ -293,6 +294,9 @@ def _crew_push(p):
     if not files:
         return NOT_YET, "no rule file yet"
     plain, short, missing = [], [], set()
+    command = p.profile().get("gate_command")
+    # A gate_command is a gate start whatever its words, so it needs a full list; the default carries one.
+    profile_gap = command is not None and not (SKIP_RE.search(command) and not crew_push_lines(command))
     for name, text in files:
         for number, lacks in crew_push_lines(text):
             if lacks is None:
@@ -302,11 +306,15 @@ def _crew_push(p):
                 missing.update(lacks)
     problems = []
     if plain:
-        problems.append("a plain git push no-mistakes at %s runs the gate's agent steps, and its test step can stop for an "
-                        "approval: run the gate with the crew skip list %s, then push to origin" % (", ".join(plain), ",".join(CREW_SKIPS)))
+        problems.append("a gate start with no skip list at %s (a plain git push no-mistakes, a bare gate run or a bare rule line) "
+                        "runs the gate's agent steps, and its test step can stop for an approval: run the gate with the crew "
+                        "skip list %s, then push to origin" % (", ".join(plain), ",".join(CREW_SKIPS)))
     if short:
         problems.append("the crew skip list at %s leaves out %s: run baseline apply . to widen it" % (
             ", ".join(short), ",".join(s for s in CREW_SKIPS if s in missing)))
+    if profile_gap:
+        problems.append(".baseline/profile.json gate_command starts the gate without the full crew skip list: "
+                        "remove it to use the default")
     if problems:
         return GAP, "; ".join(problems)
     return PASS, "no rule file line pushes through the gate without the full crew skip list"
