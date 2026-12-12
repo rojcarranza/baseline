@@ -137,9 +137,11 @@ Any other push to `origin` is refused, as is any other remote.
 The refusal of a push the gate did not check names the crew push's gate run, `git push -o no-mistakes.skip=pr,document,ci,test,intent,review,push no-mistakes <branch>`, never a plain `git push no-mistakes`.
 The refusal of another remote names the same gate run, then `git push origin <branch>`.
 `baseline apply` moves each crew push line in `AGENTS.md` to the full skip list: `pr,document,ci,test,intent,review,push`.
+A `--skip` list counts wherever it falls on a `no-mistakes axi run` line, so `--intent-file <file> --skip ...` is checked and widened too; another tool's `--skip`, such as `git rebase --skip`, is left alone.
+The baseline block's own rule line prints the profile's `gate_command`; with none, it prints the crew flow: `no-mistakes axi run --intent-file <file> --skip pr,document,ci,test,intent,review,push`, then `git push origin <branch>`.
 A line in `AGENTS.md` or `CLAUDE.md` that pushes with a plain `git push no-mistakes` sends no skip list, so the gate runs its agent steps.
 Its test step can then stop at an approval question that no crew push answers, and the run waits.
-`baseline check` shows such a line as a gap on rule 21, with its file and line, and does the same for a skip list that leaves a step out.
+`baseline check` shows such a line as a gap on rule 21, with its file and line, and does the same for a bare gate run, a bare rule line, a `gate_command` in the profile with no full skip list, and a skip list that leaves a step out.
 Apply widens a short list but leaves a plain push as written, because the words around it, such as "then PR" or "never origin", must change with it.
 The skill offers you the crew flow in its place.
 
@@ -278,7 +280,7 @@ The 21 rules, in `rules/rules.json`, each with an owner, an enforcer and when it
 | 18 | Only listed npm packages run install scripts | project | check program | first npm package |
 | 19 | Unit tests apart from integration tests: a unit command with a time limit, and a nightly label | project | check program | first tests |
 | 20 | The gate never commits fixes: `auto_fix` is 0 for every step | project | check program | day 0 |
-| 21 | Crew pushes run the gate as a check: no rule file line pushes with a plain `git push no-mistakes` or a short skip list | project | check program | day 0 |
+| 21 | Crew pushes run the gate as a check: no rule file line or profile `gate_command` starts the gate with a plain `git push no-mistakes`, a bare gate run or a short skip list | project | check program | day 0 |
 
 ## The test picker
 

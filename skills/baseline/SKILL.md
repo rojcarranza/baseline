@@ -200,7 +200,6 @@ Write `.baseline/profile.json`. The program reads it. Leave out any key you cann
   "unit_tests": "make unit",
   "unit_time_limit": 60,
   "nightly_label": "test plan Nightly",
-  "gate_command": "no-mistakes",
   "generated_folders": ["docs/design-export"],
   "uses_secrets": false,
   "rule_files": ["CLAUDE.md"],
@@ -222,7 +221,7 @@ Write `.baseline/profile.json`. The program reads it. Leave out any key you cann
   `budget_seconds` is the most the gate's test entry may take: measure the full suite and leave room.
   The picker reads this block from the default branch, so a change to it takes effect once it merges.
   `shared` is optional: patterns of files every test depends on, such as a fixture outside a test folder.
-- `gate_command`: the command that pushes through the gate. Leave it out to use the default.
+- `gate_command`: the command that pushes through the gate. Leave it out to use the default, the crew flow: the gate run with the full crew skip list, then `git push origin <branch>`. A `gate_command` with no full skip list is a gap on the crew push rule.
 - `generated_folders`: folders whose files a tool writes, by their path from the project's top.
   The size limit, the lint searches and the check for a linter per language skip them; the secret scanner still reads them.
 - `uses_secrets`: true only when you saw a file that shows it.
