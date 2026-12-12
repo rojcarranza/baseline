@@ -200,7 +200,6 @@ Write `.baseline/profile.json`. The program reads it. Leave out any key you cann
   "unit_tests": "make unit",
   "unit_time_limit": 60,
   "nightly_label": "test plan Nightly",
-  "gate_command": "no-mistakes",
   "generated_folders": ["docs/design-export"],
   "uses_secrets": false,
   "rule_files": ["CLAUDE.md"],

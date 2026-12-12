@@ -249,8 +249,9 @@ def _agent_no_push(p):
     return PASS, "agent deny rule for git push --no-verify"
 
 
-# A skip list sits after --skip wherever it falls on the line: --intent-file <file> --skip ... is as common as --skip first.
-SKIP_RE = re.compile(r"(--skip[ =]|no-mistakes\.skip=)([a-z,]+)")
+# A skip list sits after --skip on a gate run line, wherever it falls in the same code span: --intent-file <file> --skip ...
+# is as common as --skip first. Another tool's --skip (git rebase --skip) is not a crew list and stays unread.
+SKIP_RE = re.compile(r"(no-mistakes axi run\b[^`\n]*?--skip[ =]|no-mistakes\.skip=)([a-z,]+)")
 # Where a line starts the gate: a gate run, or the baseline block's own rule line, whatever command follows it.
 GATE_START_RE = re.compile(r"no-mistakes axi run\b|push once through the gate:")
 # The words after git push, up to the end of a Markdown code span; the remote is the first word that is not an option.

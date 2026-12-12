@@ -137,7 +137,7 @@ Any other push to `origin` is refused, as is any other remote.
 The refusal of a push the gate did not check names the crew push's gate run, `git push -o no-mistakes.skip=pr,document,ci,test,intent,review,push no-mistakes <branch>`, never a plain `git push no-mistakes`.
 The refusal of another remote names the same gate run, then `git push origin <branch>`.
 `baseline apply` moves each crew push line in `AGENTS.md` to the full skip list: `pr,document,ci,test,intent,review,push`.
-A `--skip` list counts wherever it falls on the line, so `--intent-file <file> --skip ...` is checked and widened too.
+A `--skip` list counts wherever it falls on a `no-mistakes axi run` line, so `--intent-file <file> --skip ...` is checked and widened too; another tool's `--skip`, such as `git rebase --skip`, is left alone.
 The baseline block's own rule line prints the profile's `gate_command`; with none, it prints the crew flow: `no-mistakes axi run --intent-file <file> --skip pr,document,ci,test,intent,review,push`, then `git push origin <branch>`.
 A line in `AGENTS.md` or `CLAUDE.md` that pushes with a plain `git push no-mistakes` sends no skip list, so the gate runs its agent steps.
 Its test step can then stop at an approval question that no crew push answers, and the run waits.

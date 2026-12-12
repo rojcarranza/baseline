@@ -95,3 +95,11 @@ class CrewPush(base.Sandbox):
                                "`no-mistakes axi run --intent-file <file> --skip pr,document,ci,test,intent,review,push`, "
                                "then `git push origin <branch>`.")
         self.assertTrue(self.crew_push(work).startswith("PASS     21 crew-push "))
+
+    def test_another_tools_skip_flag_is_not_a_crew_list_and_apply_leaves_it_alone(self):
+        """Intent: review finding, a --skip on git rebase or cargo test is not the gate's and must stay as written."""
+        text = "- If it conflicts, run `git rebase --skip` to drop it.\n- Run `cargo test -- --skip slow_tests`.\n"
+        work = self.rule_file("AGENTS.md", text)
+        self.assertTrue(self.crew_push(work).startswith("PASS     21 crew-push "))
+        baseline(work, "apply")
+        self.assertEqual((work / "AGENTS.md").read_text().split("<!-- baseline:start")[0], text)
