@@ -84,18 +84,23 @@ def _flow_items(body):
     return [n for n in names if n]
 
 
-def workflow_events(text):
-    """The events under a workflow's top-level on: key, in its word, [list], {map} or block form; None when unread."""
+def _walk_on(text):
+    """The events under a workflow's top-level on: key, in its word, [list], {map} or block form, as (event, value,
+    children): value is the text after the event's own colon and children the deeper lines under it. None when unread."""
     lines = text.splitlines()
     start = next((i for i, l in enumerate(lines) if ON_KEY_RE.match(l)), None)
     if start is None:
         return None
     inline = _uncomment(ON_KEY_RE.match(lines[start]).group(1)).strip()
     if inline[:1] in ("[", "{"):
-        return _flow_items(inline[1:-1]) if inline[-1:] == {"[": "]", "{": "}"}[inline[0]] else None
+        if inline[-1:] != {"[": "]", "{": "}"}[inline[0]]:
+            return None
+        # A {map} may carry filters in nested braces, which the reader does not parse.
+        value = "?" if inline[0] == "{" and any(k in inline for k in FILTER_KEYS + OTHER_FILTER_KEYS) else ""
+        return [(e, value, []) for e in _flow_items(inline[1:-1])] or None
     if inline:
-        return [inline.strip("'\"")]
-    events, indent = [], None
+        return [(inline.strip("'\""), "", [])]
+    found, indent = [], None
     for line in lines[start + 1:]:
         body = _uncomment(line)
         if not body.strip():
@@ -109,24 +114,217 @@ def workflow_events(text):
             break
         if depth == indent:
             item = body.strip()
-            events.append((item[1:] if item.startswith("-") else item.split(":")[0]).strip().strip("'\""))
-    return events or None
+            if item.startswith("-"):
+                found.append((item[1:].strip().strip("'\""), "", []))
+            else:
+                name, _, value = item.partition(":")
+                found.append((name.strip().strip("'\""), value.strip(), []))
+        elif found:
+            found[-1][2].append(body)
+    return found or None
 
 
-# The events that give a pull request checks for the gate's CI step to wait for. A workflow on any other event,
-# such as a manual start, a schedule or an issue comment, runs apart from the pull request.
-CI_EVENTS = {"push", "pull_request", "pull_request_target", "merge_group"}
+def workflow_events(text):
+    """The events under a workflow's top-level on: key; None when unread."""
+    walked = _walk_on(text)
+    return None if walked is None else [event for event, _, _ in walked]
+
+
+def _flow_values(text):
+    text = text.strip()
+    if text[:1] == "[":
+        text = text[1:text.rfind("]")] if "]" in text else text[1:]
+    return [v.strip().strip("'\"") for v in text.split(",") if v.strip().strip("'\"")]
+
+
+FILTER_KEYS = ("branches", "branches-ignore", "tags")
+# Filters that narrow a run further; the reader does not model them, so an event that has one is unread.
+OTHER_FILTER_KEYS = ("types", "paths", "paths-ignore")
+
+
+def _filters(children):
+    """The lines under one event as {key: patterns}; a key the reader does not model is "?"."""
+    found = {}
+    for i, line in enumerate(children):
+        key, _, rest = line.strip().partition(":")
+        if key in OTHER_FILTER_KEYS:
+            found["?"] = []
+        if key not in FILTER_KEYS:
+            continue
+        rest = _uncomment(rest).strip()
+        if rest:
+            found[key] = _flow_values(rest)
+            continue
+        depth, values = len(line) - len(line.lstrip()), []
+        for after in children[i + 1:]:
+            if len(after) - len(after.lstrip()) < depth or not after.strip().startswith("-"):
+                break
+            values.append(after.strip()[1:].strip().strip("'\""))
+        found[key] = values
+    return found
+
+
+def workflow_triggers(text):
+    """Each event under a workflow's on: key with its filters, or None when the events are unread. An event whose
+    filters are not fully read, such as a value on its own line or a paths filter, carries the key "?"."""
+    walked = _walk_on(text)
+    if walked is None:
+        return None
+    triggers = {}
+    for event, value, children in walked:
+        filters = _filters(children)
+        # GitHub reads ?, + and [] in a branch pattern as repetition and a character class; the reader models none.
+        if any(c in pattern for key in ("branches", "branches-ignore") for pattern in filters.get(key, []) for c in "?+["):
+            filters["?"] = []
+        if value == "?" or (value and value not in ("{}", "[]", "null", "~")):
+            filters["?"] = []
+        triggers[event] = filters
+    return triggers
+
+
+# The events that give a pull request checks of their own. pull_request_target runs the base branch's workflow,
+# so a workflow in the pushed commit is not what runs there; only rule 3's no_ci check counts it.
+PR_EVENTS = {"pull_request", "merge_group"}
+DEFAULT_BRANCHES = ("main", "master")
+# Branch names the hook accepts, one per type, kept equal to the type list in hooks/pre-push: a push filter gives pull requests checks only when it lets them all in.
+PROBE_BRANCHES = tuple(t + "/x" for t in ("feat", "fix", "chore", "test", "refactor", "docs", "perf", "ci", "build", "inf", "tmp"))
+
+
+def _glob(pattern):
+    """GitHub's branch pattern as a regular expression: ** is any characters and * stays inside one path part.
+    A pattern with ?, + or [ never gets here: workflow_triggers marks its event unread."""
+    out, i = "", 0
+    while i < len(pattern):
+        two = pattern[i:i + 2]
+        if two == "**":
+            out, i = out + ".*", i + 2
+        elif pattern[i] == "*":
+            out, i = out + "[^/]*", i + 1
+        else:
+            out, i = out + re.escape(pattern[i]), i + 1
+    return out
+
+
+def _matches(patterns, branch):
+    """GitHub's reading of a branch list: patterns in order, a ! pattern takes a match back out."""
+    included = False
+    for pattern in patterns:
+        negated = pattern.startswith("!")
+        if re.fullmatch(_glob(pattern.removeprefix("!")), branch):
+            included = not negated
+    return included
+
+
+def _lets_in(filters, branch):
+    """True when the branches or branches-ignore filter lets a push or pull request on branch through."""
+    if "branches" in filters:
+        return _matches(filters["branches"], branch)
+    if "branches-ignore" in filters:
+        return not _matches([p for p in filters["branches-ignore"] if not p.startswith("!")], branch)
+    return "tags" not in filters
+
+
+def runs_on_pull_requests(text, with_target=False):
+    """True when a pull request to the default branch gets this workflow's checks: it runs on a pull request or a
+    merge group that takes the default branch, or on a push that every other branch gets; with_target also counts
+    pull_request_target. False when it does not; None when its events or filters are unread."""
+    triggers = workflow_triggers(text)
+    if triggers is None:
+        return None
+    unread = False
+    for event, filters in triggers.items():
+        if "?" in filters:
+            unread = unread or event in PR_EVENTS | {"push", "pull_request_target"}
+        elif event in PR_EVENTS | ({"pull_request_target"} if with_target else set()):
+            if any(_lets_in(filters, b) for b in DEFAULT_BRANCHES):
+                return True
+        elif event == "push" and all(_lets_in(filters, b) for b in PROBE_BRANCHES):
+            return True
+    return None if unread else False
+
+
+def runs_on_default_branch(text):
+    """True when a push to the default branch runs this workflow; None when its events or filters are unread."""
+    triggers = workflow_triggers(text)
+    if triggers is None:
+        return None
+    filters = triggers.get("push")
+    if filters is None:
+        return False
+    return None if "?" in filters else any(_lets_in(filters, b) for b in DEFAULT_BRANCHES)
 
 
 def ci_workflows(p):
-    """Workflow files that run on a push or a pull request; a file whose events baseline cannot read counts."""
+    """Workflow files that give a pull request checks; a file whose events baseline cannot read counts."""
     found = []
     for f in p.files():
-        if f.startswith(".github/workflows/") and f.endswith((".yml", ".yaml")):
-            events = workflow_events(p.read(f) or "")
-            if events is None or CI_EVENTS.intersection(events):
-                found.append(f)
+        is_workflow = f.startswith(".github/workflows/") and f.endswith((".yml", ".yaml"))
+        if is_workflow and runs_on_pull_requests(p.read(f) or "", with_target=True) is not False:
+            found.append(f)
     return found
+
+
+WORKFLOW_RE = re.compile(r"^\.github/workflows/[^/]+\.ya?ml$")
+
+
+class Proof:
+    """Who owns a project's proof: owner is local or ci; claimed says the profile names ci; main says the
+    claimed workflow also runs on a push to the default branch."""
+
+    def __init__(self, owner, reason, claimed=False, workflow=None, main=False):
+        self.owner, self.reason, self.claimed, self.workflow, self.main = owner, reason, claimed, workflow, main
+
+
+def test_entries(p):
+    """The commands that run the project's tests: the profile's test_command and the gate's test entries."""
+    entries = [p.profile().get("test_command"), p.gate_commands().get("test")]
+    entries += [g.get("command") for g in p.gates() if g.get("after") == "test"]
+    # The picker runs only the tests a change reaches, so it is not the suite a workflow must run.
+    return [e for e in entries if isinstance(e, str) and e.strip() and not e.startswith("baseline tests")]
+
+
+COMMAND_SEPARATOR_RE = re.compile(r"&&|\|\||[;|(]")
+
+
+def runs_entry(line, entry):
+    """True when a command on a workflow line is entry, the whole command and not a longer name. A command starts at
+    the line's start or after a separator, and entry may itself hold a separator, so the rest of the line is matched."""
+    starts = [0] + [m.end() for m in COMMAND_SEPARATOR_RE.finditer(line)]
+    for start in starts:
+        rest = line[start:].strip().removeprefix("- ").strip().removeprefix("run:").strip().lstrip("'\"")
+        if re.match(re.escape(entry) + r"(\s|['\"]|$)", rest):
+            return True
+    return False
+
+
+def proof_owner(p):
+    """The one reader of who owns a project's proof. It answers ci only when the profile's proof_owner is
+    ci:<workflow file> and that file is in the project (the pushed commit, for the hook), runs on pull requests
+    and runs one of the project's test entries, written whole on one line of the file. In every other case it
+    answers local with the reason, so a wrong claim fails closed."""
+    claim = p.profile().get("proof_owner")
+    if claim is None or claim == "local":
+        return Proof("local", "the profile makes no ci claim")
+    if not isinstance(claim, str) or not claim.startswith("ci:"):
+        return Proof("local", "proof_owner must be local or ci:<workflow file>", claimed=True)
+    path = claim[3:].strip()
+    if not WORKFLOW_RE.match(path):
+        return Proof("local", "a ci claim names a workflow file under .github/workflows, not %r" % path, claimed=True)
+    text = p.read(path)
+    if text is None:
+        return Proof("local", "the claimed workflow %s is not in the project" % path, claimed=True)
+    runs = runs_on_pull_requests(text)
+    if runs is not True:
+        why = "its events cannot be read" if runs is None else "it does not run on pull requests, or only on pushes to main"
+        return Proof("local", "the claimed workflow %s gives a pull request no checks: %s" % (path, why), claimed=True)
+    entries = test_entries(p)
+    if not entries:
+        return Proof("local", "the project names no test entry for the workflow to run", claimed=True)
+    lines = [_uncomment(l) for l in text.splitlines()]
+    if not any(runs_entry(line, entry) for entry in entries for line in lines):
+        return Proof("local", "the claimed workflow %s does not run the test entry: %s" % (path, " or ".join(entries)), claimed=True)
+    return Proof("ci", "%s runs the test entry on pull requests" % path, claimed=True, workflow=path,
+                 main=runs_on_default_branch(text) is True)
 
 
 def _gate_settings(p):
@@ -418,12 +616,15 @@ def _tests_lint(p):
     # Crew pushes skip the gate's test step, and commands.test with it, so only a gates entry after the test step
     # runs the tests on every push.
     suite = any(g.get("after") == "test" for g in p.gates())
+    # The pull request's checks run the whole suite there, so the gate needs lint only.
+    ci = proof_owner(p).owner == "ci"
+    suite = suite or ci
     missing = [k for k, ok in (("test", suite or commands.get("test")), ("lint", own_lint)) if not ok]
     if missing:
         return GAP, "the gate has no %s command" % " or ".join(missing)
     if not suite:
         return GAP, "commands.test runs only in the gate's test step, which crew pushes skip: run baseline apply to move it into a gates entry"
-    return PASS, "the gate runs test and lint"
+    return PASS, "the gate runs lint, and the project's ci runs the tests on pull requests" if ci else "the gate runs test and lint"
 
 
 def own_lint_segments(value):
@@ -495,8 +696,19 @@ def has_tests(p):
                 or any(g.get("after") == "test" for g in p.gates()))
 
 
+def _proof_owner(p):
+    proof = proof_owner(p)
+    if proof.owner == "ci":
+        return PASS, "proof owner: ci, %s" % proof.reason
+    if proof.claimed:
+        return GAP, "the profile claims ci proof, but %s: the push hook asks for a gate run until the claim holds" % proof.reason
+    return PASS, "proof owner: local, the push hook asks for a gate run on the pushed tree"
+
+
 def _quick_check(p):
     status, detail = _profile_name(p, "quick_check", "quick check", False)
+    if status == PASS and proof_owner(p).owner == "ci" and p.profile()["quick_check"] in test_entries(p):
+        return GAP, "the project's ci runs the tests on every pull request, so the quick check is lint and picked tests, not the whole suite: %s" % p.profile()["quick_check"]
     if status == PASS and p.profile()["quick_check"].startswith("none"):
         return GAP, "the quick check has no none: name the command"
     if status == PASS and p.profile()["quick_check"] not in (p.read("AGENTS.md") or ""):
@@ -518,6 +730,12 @@ def _test_picker(p):
 def _nightly_suite(p):
     status, detail = _profile_name(p, "nightly_suite", "nightly suite", True)
     picker = p.profile().get("test_picker")
+    proof = proof_owner(p)
+    if status == PASS and p.profile()["nightly_suite"].startswith("none") and proof.owner == "ci":
+        if proof.main:
+            return PASS, "nightly suite: the main branch run of %s" % proof.workflow
+        if isinstance(picker, str) and not picker.startswith("none"):
+            return GAP, "the test picker skips tests on each push, and %s does not run on pushes to main: it must, or the nightly suite must name the full suite" % proof.workflow
     if status == PASS and p.profile()["nightly_suite"].startswith("none") and isinstance(picker, str) and not picker.startswith("none"):
         return GAP, "the test picker skips tests on each push, so the nightly suite must run the full suite: name it"
     return status, detail
@@ -581,7 +799,7 @@ CHECKS = {
     "tests-lint": _tests_lint, "quick-check": _quick_check, "test-picker": _test_picker,
     "nightly-suite": _nightly_suite, "vision": _vision, "backpass": _backpass,
     "lint-steps": _lint_steps, "install-scripts": _install_scripts, "test-split": _test_split,
-    "auto-fix-off": _auto_fix_off, "crew-push": _crew_push,
+    "auto-fix-off": _auto_fix_off, "crew-push": _crew_push, "proof-owner": _proof_owner,
 }
 
 

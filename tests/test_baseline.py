@@ -61,8 +61,8 @@ class CheckReports(Sandbox):
     def test_one_line_per_rule_plus_summary(self):
         work = make(self.tmp, "empty")
         lines = baseline(work, "check").stdout.splitlines()
-        self.assertEqual(len([l for l in lines if re.match(r"(PASS|GAP|WARNING|NOT YET)\s+\d+ ", l)]), 21)
-        self.assertEqual(lines[21], "summary: 0 pass, 8 gap, 0 warning, 13 not yet")
+        self.assertEqual(len([l for l in lines if re.match(r"(PASS|GAP|WARNING|NOT YET)\s+\d+ ", l)]), 22)
+        self.assertEqual(lines[22], "summary: 1 pass, 8 gap, 0 warning, 13 not yet")
 
     def test_check_ends_with_success_when_no_gap(self):
         work = make(self.tmp, "docs")

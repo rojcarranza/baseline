@@ -53,13 +53,13 @@ flowchart TB
 | --- | --- | --- |
 | Skill | `skills/baseline/SKILL.md` | Tells the agent what to read, ask and stop on. Names no command options. |
 | Entry point | `bin/baseline`, `baselinelib/cli.py` | Parses the command, sends it to a module, never asks a question. |
-| Checks | `baselinelib/checks.py`, `block.py`, `project.py` | One result per rule: pass, gap, warning or not yet. Reads the gate's runs with `no-mistakes axi status`, as the hook does. Changes nothing. |
+| Checks | `baselinelib/checks.py`, `block.py`, `project.py` | One result per rule: pass, gap, warning or not yet. Reads the gate's runs with `no-mistakes axi status`, as the hook does. Holds the one proof-owner reader, over the working copy or one commit. Changes nothing. |
 | Apply | `baselinelib/apply.py` | Writes and commits the missing pieces on the current branch; from the default branch or a detached head, on a new `chore/baseline-setup`. Puts the hook's shim in the gate's own hooks folder. A second run changes nothing. |
 | Lint, size, scan | `baselinelib/lint.py`, `size.py`, `scan.py` | The gate's lint: project steps, six searches, the size check and the secret scanner. |
 | Test picker | `baselinelib/picker.py` | Runs only the tests a change reaches. |
 | Per-computer | `baselinelib/doctor.py`, `fleet.py`, `gated.py` | Tools present or missing, the weekly audit, the push guard's check list. |
 | README rules | `baselinelib/readme.py` | Keeps the README's seven working rules equal to the rules file. |
-| Rules | `rules/rules.json`, `rules/test-rules.md` | The 21 rules, the seven working rules, the tool list, the gated and fleet projects, and the test rules. |
+| Rules | `rules/rules.json`, `rules/test-rules.md` | The 22 rules, the seven working rules, the tool list, the gated and fleet projects, and the test rules. |
 | Hook | `hooks/pre-push`, `templates/` | The shared pre-push hook, its one-line project shim and the starter `AGENTS.md`. |
 | Tests | `tests/` | Sample projects and the exact report each must print. |
 
@@ -103,7 +103,9 @@ flowchart TD
     name -->|yes, no-mistakes| gate[gate runs]
     name -->|yes, origin| skip{tmp/ branch, or commit<br/>already on the default branch?}
     skip -->|yes| origin
-    skip -->|no| run{newest gate run passed<br/>at this exact commit,<br/>lint and gate steps run?}
+    skip -->|no| owner{baseline proof-owner<br/>on the pushed commit: ci?}
+    owner -->|yes| origin
+    owner -->|no, local| run{newest gate run passed<br/>at this exact commit,<br/>lint and gate steps run?}
     run -->|no| refuse
     run -->|yes| origin[branch reaches origin]
 ```
@@ -143,6 +145,7 @@ This section will hold one diagram per state machine when one exists.
 - A second `apply` changes nothing.
 - A test states the exact report it expects, and never computes it with the code under test.
 - `rules/rules.json` owns every rule, and the README's seven working rules are produced from it.
+- One reader, `proof_owner` in `baselinelib/checks.py`, decides who owns a project's proof; the hook, check and apply ask it and nothing keeps a second flag.
 - No code file passes 1,000 lines.
 - The project's lint skips fenced code, so diagrams in Markdown pass it.
 

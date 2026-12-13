@@ -81,7 +81,11 @@ def _gate(p, notes):
     picker = p.profile().get("test_picker")
     # With the picker, the gate's test entry runs only what the change reaches; the nightly suite runs the rest.
     uses_picker = isinstance(picker, str) and picker.startswith("baseline tests")
-    if test and uses_picker:
+    # A project whose ci owns the proof runs the whole suite on every pull request, so its gate runs picked tests only.
+    ci = checks.proof_owner(p).owner == "ci"
+    if ci:
+        test = picker if uses_picker else None
+    elif test and uses_picker:
         test = picker
     if text is None:
         lines = ["# Gate settings, read from the default branch. Project commands stay off."]
@@ -102,7 +106,7 @@ def _gate(p, notes):
         notes.append("commands is written inline; write it as a block with one key per line, then run apply again")
     else:
         lines = _extend_lint(p, lines, notes)
-        if not test_gates:
+        if not test_gates and not ci:
             lines, own, comments = _take_commands_test(lines, notes)
             if own is not None:
                 value = json.dumps(picker) if uses_picker else own
