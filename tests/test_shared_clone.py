@@ -27,8 +27,8 @@ class SharedClone(Sandbox):
         for tree in (earlier, later):
             with self.subTest(worktree=tree.name):
                 report = baseline(tree, "check").stdout.splitlines()
-                self.assertIn("PASS      4 push-hook        .githooks/pre-push set in this working copy", report)
-                self.assertIn("PASS      8 issue-first      rule in the block; branch names checked by the push hook", report)
+                self.assertIn("PASS      3 push-hook        .githooks/pre-push set in this working copy", report)
+                self.assertIn("PASS      7 issue-first      rule in the block; branch names checked by the push hook", report)
 
         run(earlier, "git", "commit", "-q", "--allow-empty", "-m", "fix: b")
         tree = run(earlier, "git", "rev-parse", "HEAD^{tree}").stdout.strip()

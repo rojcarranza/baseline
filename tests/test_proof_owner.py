@@ -1,4 +1,4 @@
-"""Rule 22, proof-owner: one fact per project, who owns its proof, decided by one reader.
+"""Rule proof-owner: one fact per project, who owns its proof, decided by one reader.
 
 Intent source: the proof-owner rule in rules/rules.json. The profile's proof_owner names local or ci:<workflow>;
 the reader answers ci only when that workflow is in the pushed commit, gives a pull request checks and runs
@@ -8,7 +8,11 @@ Each expected line is typed by hand.
 """
 import json
 
-from baselinelib.checks import runs_on_default_branch, runs_on_pull_requests
+from baselinelib.checks import (
+    runs_on_default_branch,
+    runs_on_pull_requests,
+    workflow_triggers,
+)
 from tests import test_baseline as base
 from tests.fixtures import ROOT, baseline, make, run
 
@@ -98,7 +102,6 @@ class Reader(Projects):
 
     def test_the_picker_is_not_a_test_entry(self):
         work = self.project(CLAIM, HEAD % "  pull_request:" + "      - run: baseline tests\n", {"test_command": "none"})
-        (work / ".no-mistakes.yaml").write_text("gates:\n  - name: picked\n    after: test\n    command: baseline tests\n")
         self.assertEqual(self.answer(work), "local the claimed workflow .github/workflows/ci.yml does not run the test entry: none\n")
 
     def test_a_true_claim_is_ci(self):
@@ -118,6 +121,36 @@ class Reader(Projects):
         self.assertEqual(self.answer(work), "ci .github/workflows/ci.yml runs the test entry on pull requests\n")
         self.assertEqual(self.answer(work, "--commit=" + head),
                          "local the claimed workflow .github/workflows/ci.yml is not in the project\n")
+
+    def test_each_way_of_writing_on_gives_its_events(self):
+        """Intent: the approved plan keeps the workflow reader and its tests; this reader owns every form of on:."""
+        manual = ("name: check\non:\n  workflow_dispatch:\n    inputs:\n      computer:\n        type: string\n"
+                  "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    steps:\n      - run: ./verify.sh\n")
+        cases = {
+            "on: workflow_dispatch # by hand\n": ["workflow_dispatch"],
+            "on: [push, workflow_dispatch]\n": ["push", "workflow_dispatch"],
+            "on: {workflow_dispatch: {inputs: {a: {type: string}}}, push: {}}\n": ["workflow_dispatch", "push"],
+            "\"on\":\n  workflow_dispatch:\n": ["workflow_dispatch"],
+            "on:\n  # nightly too\n  workflow_dispatch:\n  schedule:\n    - cron: '0 3 * * *'\njobs: {}\n":
+                ["workflow_dispatch", "schedule"],
+            "on:\n  - workflow_dispatch\n  - pull_request\n": ["workflow_dispatch", "pull_request"],
+            "on:\n- workflow_dispatch\njobs: {}\n": ["workflow_dispatch"],
+            manual: ["workflow_dispatch"],
+        }
+        for text, events in cases.items():
+            with self.subTest(text=text):
+                self.assertEqual(list(workflow_triggers(text)), events)
+        for text in ("name: check\n", "on: {workflow_dispatch:\n", "on:\njobs: {}\n"):
+            with self.subTest(text=text):
+                self.assertIsNone(workflow_triggers(text))
+
+    def test_manual_scheduled_and_comment_workflows_give_a_pull_request_no_checks(self):
+        schedule = "name: lock\non:\n  workflow_dispatch:\n  schedule:\n    - cron: \"0 6 * * 1\"\njobs: {}\n"
+        comment = "name: close\non:\n  issue_comment:\n    types: [created]\njobs: {}\n"
+        for text, want in ((schedule, False), (comment, False), ("on: [merge_group, schedule]\njobs: {}\n", True),
+                           ("name: build\non: [push,\n  pull_request]\njobs: {}\n", None)):
+            with self.subTest(text=text):
+                self.assertIs(runs_on_pull_requests(text), want)
 
     def test_branch_filters_decide_whether_a_pull_request_gets_checks(self):
         self.assertIs(runs_on_pull_requests(ON_PR), True)
@@ -143,92 +176,79 @@ class Reader(Projects):
         self.assertIsNone(runs_on_pull_requests(HEAD % "  pull_request:\n    types: [closed]"))
         self.assertIsNone(runs_on_pull_requests(HEAD % "  pull_request:\n    paths: ['src/**']"))
         self.assertIs(runs_on_pull_requests(HEAD % "  pull_request_target:"), False)
-        self.assertIs(runs_on_pull_requests(HEAD % "  pull_request_target:", with_target=True), True)
         self.assertIs(runs_on_default_branch(ON_MAIN_PUSH), True)
         self.assertIs(runs_on_default_branch(ON_PR), False)
-
-    def test_rule_3_gives_a_main_only_workflow_no_ci_credit(self):
-        work = self.project(None, ON_MAIN_PUSH)
-        (work / ".no-mistakes.yaml").write_text('no_ci: true\ncommands:\n  lint: "baseline lint ."\n' + base.AUTO_FIX)
-        self.assertEqual(base.Apply.check_line(work, "gate-settings"),
-                         "PASS      3 gate-settings    .no-mistakes.yaml has commands and no PR-Agent gate entry, no_ci matches")
-
 
 class Check(Projects):
     def line(self, work, rule):
         return base.Apply.check_line(work, rule)
 
-    def test_the_fact_shows_under_rule_22(self):
+    def test_the_fact_shows_under_rule_20(self):
         self.assertEqual(self.line(self.project(), "proof-owner"),
-                         "PASS     22 proof-owner      proof owner: local, the push hook asks for a gate record for the pushed tree")
+                         "PASS     20 proof-owner      proof owner: local, the push hook asks for a gate record for the pushed tree")
         self.assertEqual(self.line(self.project(CLAIM, ON_PR), "proof-owner"),
-                         "PASS     22 proof-owner      proof owner: ci, .github/workflows/ci.yml runs the test entry on pull requests")
+                         "PASS     20 proof-owner      proof owner: ci, .github/workflows/ci.yml runs the test entry on pull requests")
 
     def test_a_ci_claim_the_files_do_not_back_is_a_gap(self):
         self.assertEqual(self.line(self.project(CLAIM), "proof-owner"),
-                         "GAP      22 proof-owner      the profile claims ci proof, but the claimed workflow "
+                         "GAP      20 proof-owner      the profile claims ci proof, but the claimed workflow "
                          ".github/workflows/ci.yml is not in the project: the push hook asks for a gate record until the claim holds")
         self.assertEqual(self.line(self.project(CLAIM, ON_MAIN_PUSH), "proof-owner"),
-                         "GAP      22 proof-owner      the profile claims ci proof, but the claimed workflow "
+                         "GAP      20 proof-owner      the profile claims ci proof, but the claimed workflow "
                          ".github/workflows/ci.yml gives a pull request no checks: it does not run on pull requests, or only on "
                          "pushes to main: the push hook asks for a gate record until the claim holds")
         self.assertEqual(self.line(self.project(CLAIM, ON_PR_NO_TESTS), "proof-owner"),
-                         "GAP      22 proof-owner      the profile claims ci proof, but the claimed workflow "
+                         "GAP      20 proof-owner      the profile claims ci proof, but the claimed workflow "
                          ".github/workflows/ci.yml does not run the test entry: python3 -m unittest discover -s tests -t .: "
                          "the push hook asks for a gate record until the claim holds")
 
-    def test_rule_14_counts_the_main_branch_run_as_the_nightly_suite(self):
+    def test_rule_13_counts_the_main_branch_run_as_the_nightly_suite(self):
         extra = {"test_picker": "make picked", "nightly_suite": "none: the main branch run is the full suite"}
         self.assertEqual(self.line(self.project(CLAIM, ON_PR_AND_MAIN, extra), "nightly-suite"),
-                         "PASS     14 nightly-suite    nightly suite: the main branch run of .github/workflows/ci.yml")
+                         "PASS     13 nightly-suite    nightly suite: the main branch run of .github/workflows/ci.yml")
         self.assertEqual(self.line(self.project(CLAIM, ON_PR, extra), "nightly-suite"),
-                         "GAP      14 nightly-suite    the test picker skips tests on each push, and .github/workflows/ci.yml does not "
+                         "GAP      13 nightly-suite    the test picker skips tests on each push, and .github/workflows/ci.yml does not "
                          "run on pushes to main: it must, or the nightly suite must name the full suite")
         self.assertEqual(self.line(self.project(None, None, extra), "nightly-suite"),
-                         "GAP      14 nightly-suite    the test picker skips tests on each push, so the nightly suite must run the "
+                         "GAP      13 nightly-suite    the test picker skips tests on each push, so the nightly suite must run the "
                          "full suite: name it")
 
-    def test_rule_11_asks_a_ci_project_for_lint_only(self):
-        extra = {"lint_steps": {"compile": "true"}}
-        for claim, workflow, want in (
-                (None, None, "GAP      11 tests-lint       the gate has no test command"),
-                (CLAIM, ON_PR, "PASS     11 tests-lint       the gate runs lint, and the project's ci runs the tests on pull requests")):
-            work = self.project(claim, workflow, extra)
-            (work / ".no-mistakes.yaml").write_text('no_ci: true\ncommands:\n  lint: "baseline lint ."\n')
-            self.assertEqual(self.line(work, "tests-lint"), want)
+    def test_rule_10_asks_a_ci_project_for_lint_only(self):
+        lint = {"lint_steps": {"compile": "true"}}
+        for claim, workflow, extra, want in (
+                (None, None, {**lint, "test_command": ""},
+                 "GAP      10 tests-lint       the profile names no test command: add test_command to .baseline/profile.json"),
+                (None, None, lint, "PASS     10 tests-lint       the gate runs test and lint"),
+                (CLAIM, ON_PR, lint, "PASS     10 tests-lint       the gate runs lint, and the project's ci runs the tests on pull requests")):
+            self.assertEqual(self.line(self.project(claim, workflow, extra), "tests-lint"), want)
+
+
+class ExtraTestsCheck(Projects):
+    def test_extra_tests_must_be_a_list_of_commands_and_count_as_tests(self):
+        line = lambda work: base.Apply.check_line(work, "tests-lint")
+        lint = {"lint_steps": {"compile": "true"}}
+        self.assertEqual(line(self.project(None, None, {**lint, "test_command": "", "extra_tests": ["scripts/guards.sh"]})),
+                         "PASS     10 tests-lint       the gate runs test and lint")
+        self.assertEqual(line(self.project(None, None, {**lint, "extra_tests": "scripts/guards.sh"})),
+                         "GAP      10 tests-lint       extra_tests in .baseline/profile.json must be a list of commands, each non-empty text")
+        self.assertEqual(line(self.project(None, None, {**lint, "extra_tests": ["ok", ""]})),
+                         "GAP      10 tests-lint       extra_tests in .baseline/profile.json must be a list of commands, each non-empty text")
 
 
 class GateTestEntry(Projects):
-    def test_a_ci_project_runs_only_a_picker_entry_never_a_gates_entry_for_the_whole_suite(self):
-        """Intent: the approved plan's words, in a ci project the local check is lint and picked tests."""
+    def test_a_ci_project_runs_the_picker_and_extra_tests_never_the_whole_suite(self):
+        """Intent: the approved plan's words, in a ci project the local check is lint and picked tests; the captain's extra-key choice adds the profile's extra tests."""
         from baselinelib.gate import test_commands
         from baselinelib.project import Project
-        full = 'gates:\n  - name: tests\n    after: test\n    command: "%s"\n' % TEST
-        for claim, workflow, want in ((CLAIM, ON_PR, []), (None, None, [TEST])):
-            work = self.project(claim, workflow)
-            (work / ".no-mistakes.yaml").write_text(full)
-            self.assertEqual(test_commands(Project(work)), want)
-        picked = self.project(CLAIM, ON_PR, {"test_picker": "baseline tests"})
-        (picked / ".no-mistakes.yaml").write_text(full + '  - name: picked\n    after: test\n    command: "baseline tests"\n')
-        self.assertEqual(test_commands(Project(picked)), ["baseline tests"])
-
-
-class Apply(Projects):
-    def test_apply_in_a_ci_project_writes_picked_tests_and_never_the_whole_suite(self):
-        picked = self.project(CLAIM, ON_PR, {"test_picker": "baseline tests"})
-        baseline(picked, "apply")
-        gate = (picked / ".no-mistakes.yaml").read_text()
-        self.assertIn("    after: test\n    command: \"baseline tests\"\n", gate)
-        self.assertNotIn(TEST, gate)
-        bare = self.project(CLAIM, ON_PR)
-        baseline(bare, "apply")
-        self.assertNotIn("after: test", (bare / ".no-mistakes.yaml").read_text())
-        self.assertNotIn(TEST, (bare / ".no-mistakes.yaml").read_text())
-
-    def test_apply_in_a_local_project_still_writes_the_whole_suite(self):
-        local = self.project()
-        baseline(local, "apply")
-        self.assertIn('command: "%s"' % TEST, (local / ".no-mistakes.yaml").read_text())
+        guards = {"extra_tests": ["scripts/guards.sh"]}
+        for claim, workflow, extra, want in ((CLAIM, ON_PR, guards, ["scripts/guards.sh"]),
+                                             (None, None, guards, [TEST, "scripts/guards.sh"]),
+                                             (CLAIM, ON_PR, {**guards, "test_picker": "baseline tests"},
+                                              ["baseline tests", "scripts/guards.sh"]),
+                                             (CLAIM, ON_PR, None, []), (None, None, None, [TEST]),
+                                             (CLAIM, ON_PR, {"test_picker": "baseline tests"}, ["baseline tests"]),
+                                             (None, None, {"test_picker": "baseline tests"}, ["baseline tests"])):
+            self.assertEqual(test_commands(Project(self.project(claim, workflow, extra))), want)
 
 
 class HookInAScratchClone(Projects):

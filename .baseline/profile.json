@@ -3,7 +3,7 @@
     "python",
     "shell"
   ],
-  "test_command": "python3 -m unittest discover -s tests -t .",
+  "test_command": "scripts/gate",
   "lint_steps": {
     "compile": "python3 -B -m compileall -q baselinelib bin tests",
     "ruff": "uvx ruff@0.17.6 check --quiet --output-format concise baselinelib bin tests",

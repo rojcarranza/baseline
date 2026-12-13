@@ -19,35 +19,6 @@ class UsageError(Exception):
     """A clear error the program reports with exit code 2."""
 
 
-def gates_section(lines):
-    """Where the gates key of .no-mistakes.yaml sits in lines: (start, end, entries), or None with no gates key.
-    entries holds each block list entry's lines, comment lines kept; it is None when gates is written inline."""
-    start = next((i for i, l in enumerate(lines) if l.startswith("gates:")), None)
-    if start is None:
-        return None
-    end = next((i for i in range(start + 1, len(lines)) if lines[i][:1] not in (" ", "\t", "", "#", "-")), len(lines))
-    if lines[start].split("#")[0].strip() != "gates:":
-        return start, end, None
-    entries, current = [], None
-    for line in lines[start + 1:end]:
-        if line.lstrip().startswith("- "):
-            current = []
-            entries.append(current)
-        if current is not None:
-            current.append(line)
-        else:
-            entries.append([line])
-    return start, end, entries
-
-
-def runs_pr_agent(lines):
-    """True when lines, comments left out, run the PR-Agent review: they name pr-agent or call review-gate.py.
-    The bare review-gate folder name is not enough: a suite that tests that script reads the folder,
-    and it is a test gate that stays."""
-    live = "\n".join(l for l in lines if not l.lstrip().startswith("#"))
-    return "pr-agent" in live or "review-gate.py" in live
-
-
 def load_rules():
     return json.loads((HOME / "rules" / "rules.json").read_text())
 
@@ -115,76 +86,6 @@ class Project:
             except ValueError:
                 raise UsageError(".baseline/profile.json is not valid JSON")
         return self._profile
-
-    def gate_commands(self):
-        """Top-level commands: entries of .no-mistakes.yaml, read line by line (no YAML package)."""
-        text = self.read(".no-mistakes.yaml") or ""
-        commands, inside = {}, False
-        for line in text.splitlines():
-            if line.startswith("commands:"):
-                inside = True
-            elif inside and line[:1] not in (" ", "\t", "") and not line.startswith("#"):
-                inside = False
-            elif inside and line.strip() and not line.strip().startswith("#"):
-                key, _, value = line.strip().partition(":")
-                commands[key.strip()] = value.strip().strip("'\"")
-        return commands
-
-    AUTO_FIX_STEPS = ("rebase", "lint", "test", "document", "ci", "review")
-
-    def auto_fix(self):
-        """The auto_fix block of .no-mistakes.yaml as a dict of step to text; None when it is not a plain block."""
-        lines = (self.read(".no-mistakes.yaml") or "").splitlines()
-        start = next((i for i, l in enumerate(lines) if l.startswith("auto_fix:")), None)
-        if start is None:
-            return {}
-        if lines[start].split("#")[0].strip() != "auto_fix:":
-            return None
-        found = {}
-        for line in lines[start + 1:]:
-            if line.strip() and not line.startswith((" ", "\t", "#")):
-                break
-            body = line.split("#")[0].strip()
-            if body:
-                key, _, value = body.partition(":")
-                found[key.strip()] = value.strip().strip("'\"")
-        return found
-
-    def gates(self):
-        """The gates: entries of .no-mistakes.yaml as dicts of name, after and command, read line by line."""
-        entries, inside, current = [], False, None
-        for line in (self.read(".no-mistakes.yaml") or "").splitlines():
-            if line.startswith("gates:"):
-                inside = True
-                continue
-            if inside and line[:1] not in (" ", "\t", "", "#", "-"):
-                break
-            body = line.strip()
-            if not inside or not body or body.startswith("#"):
-                continue
-            if body.startswith("- "):
-                current = {}
-                entries.append(current)
-                body = body[2:].strip()
-            key, _, value = body.partition(":")
-            if current is not None and key in ("name", "after", "command"):
-                current[key] = value.strip().strip("'\"")
-        return entries
-
-    def has_pr_agent_gate(self):
-        """True when a gates entry of .no-mistakes.yaml runs the PR-Agent review, in any list style."""
-        lines = self.gate_text().splitlines()
-        found = gates_section(lines)
-        if found is None:
-            return False
-        start, end, entries = found
-        return runs_pr_agent(lines[start:end]) if entries is None else any(runs_pr_agent(e) for e in entries)
-
-    def gate_text(self):
-        return self.read(".no-mistakes.yaml") or ""
-
-    def has_top_key(self, text, key):
-        return any(line.startswith(key + ":") for line in text.splitlines())
 
 
 class CommitProject(Project):

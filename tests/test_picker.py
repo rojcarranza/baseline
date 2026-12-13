@@ -393,32 +393,7 @@ class Settings(Picker):
         work = self.project(PYTHON, {**PYTHON_PICKER, "run": "python3 -m unittest", "budget_seconds": 0},
                             test_command="python3 -m unittest")
         self.assertEqual(base.Apply.check_line(work, "test-picker"),
-                         "GAP      13 test-picker      picker.run must name the tests with one of {files}, {dirs}, {modules}, {only}, {classes}")
+                         "GAP      12 test-picker      picker.run must name the tests with one of {files}, {dirs}, {modules}, {only}, {classes}")
         (work / ".baseline" / "profile.json").write_text(json.dumps(
             {"test_command": "python3 -m unittest", "test_picker": "baseline tests", "picker": PYTHON_PICKER}))
-        no_entry = ("GAP      13 test-picker      no gates entry after the test step runs baseline tests:"
-                    " run baseline apply")
-        self.assertEqual(base.Apply.check_line(work, "test-picker"), no_entry)
-        (work / ".no-mistakes.yaml").write_text("commands:\n  test: \"baseline tests\"\n")
-        self.assertEqual(base.Apply.check_line(work, "test-picker"), no_entry)
-        (work / ".no-mistakes.yaml").write_text("gates:\n  - name: tests\n    after: test\n    command: \"baseline tests\"\n")
-        self.assertEqual(base.Apply.check_line(work, "test-picker"), "PASS     13 test-picker      test picker: baseline tests")
-
-    def test_setup_moves_an_existing_gate_test_command_into_the_picker_entry(self):
-        # An earlier baseline setup wrote the full suite as commands.test, which runs in the no-mistakes test step.
-        work = self.project({**PYTHON, ".no-mistakes.yaml": (
-            "no_ci: true\nallow_repo_commands: false\ncommands:\n  lint: \"baseline lint .\"\n"
-            "  test: \"python3 -m unittest discover -s tests -t .\"\n")},
-            PYTHON_PICKER, test_command="python3 -m unittest discover -s tests -t .")
-        self.assertEqual(base.Apply.check_line(work, "test-picker")[:28], "GAP      13 test-picker     ")
-        baseline(work, "apply")
-        self.assertEqual((work / ".no-mistakes.yaml").read_text(), (
-            "no_ci: true\nallow_repo_commands: false\ncommands:\n  lint: \"baseline lint .\"\n"
-            "gates:\n  - name: tests\n    after: test\n    command: \"baseline tests\"\n" + base.AUTO_FIX))
-        self.assertEqual(baseline(work, "apply").stdout.splitlines()[0], "nothing to do: every piece apply writes is already in place")
-        self.assertEqual(base.Apply.check_line(work, "test-picker"), "PASS     13 test-picker      test picker: baseline tests")
-
-    def test_setup_writes_the_picker_as_the_gate_test_entry(self):
-        work = self.project(PYTHON, PYTHON_PICKER, test_command="python3 -m unittest discover -s tests -t .")
-        baseline(work, "apply")
-        self.assertIn('  - name: tests\n    after: test\n    command: "baseline tests"\n', (work / ".no-mistakes.yaml").read_text())
+        self.assertEqual(base.Apply.check_line(work, "test-picker"), "PASS     12 test-picker      test picker: baseline tests")
