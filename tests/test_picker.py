@@ -405,7 +405,7 @@ class Settings(Picker):
         self.assertEqual(base.Apply.check_line(work, "test-picker"), "PASS     13 test-picker      test picker: baseline tests")
 
     def test_setup_moves_an_existing_gate_test_command_into_the_picker_entry(self):
-        # An earlier baseline setup wrote the full suite as commands.test, which only the no-mistakes test step reads.
+        # An earlier baseline setup wrote the full suite as commands.test, which runs in the no-mistakes test step.
         work = self.project({**PYTHON, ".no-mistakes.yaml": (
             "no_ci: true\nallow_repo_commands: false\ncommands:\n  lint: \"baseline lint .\"\n"
             "  test: \"python3 -m unittest discover -s tests -t .\"\n")},

@@ -248,7 +248,7 @@ class Apply(Sandbox):
         self.assertEqual(self.check_line(work, "tests-lint"), "PASS     11 tests-lint       the gate runs test and lint")
         gate = (work / ".no-mistakes.yaml").read_text()
         self.assertIn('  lint: "baseline lint ."', gate)
-        # commands.test is read only by the no-mistakes test step, so the tests run as a gates entry.
+        # commands.test runs in the no-mistakes test step, so the tests run as a gates entry.
         self.assertIn('gates:\n  - name: tests\n    after: test\n    command: "swift test"\n  - name: docs-check\n', gate)
         self.assertNotIn("  test: ", gate.split("auto_fix:")[0])
         self.assertEqual(baseline(work, "apply").stdout.splitlines()[0], "nothing to do: every piece apply writes is already in place")
@@ -328,7 +328,7 @@ class Apply(Sandbox):
                  "    command: python3 \"$HOME/.no-mistakes/review-gate/review-gate.py\"\n")
         want = original.replace("  lint: python3 scripts/check_links.py --secrets\n",
                                 '  lint: "python3 scripts/check_links.py --secrets && baseline lint ."\n')
-        # commands.test is read only by the no-mistakes test step, so it moves into a gates entry with its comment.
+        # commands.test runs in the no-mistakes test step, so it moves into a gates entry with its comment.
         test = ("  # Checks that every relative Markdown link points at a file that exists.\n"
                 "  test: python3 scripts/check_links.py\n")
         want = want.replace(test, "").replace(entry, "gates:\n" + test.replace("  test: ", "  - name: tests\n    after: test\n    command: "))

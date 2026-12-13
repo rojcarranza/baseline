@@ -565,7 +565,7 @@ def _tests_lint(p):
     own_lint = own_lint_segments(commands.get("lint", ""))
     if "baseline lint" in commands.get("lint", "") and isinstance(p.profile().get("lint_steps"), dict):
         own_lint = own_lint or list(p.profile()["lint_steps"])
-    # commands.test is read only by the no-mistakes test step, so only a gates entry after the test step
+    # commands.test runs in the no-mistakes test step, so a gates entry after the test step
     # runs under both no-mistakes and baseline gate.
     suite = any(g.get("after") == "test" for g in p.gates())
     # The pull request's checks run the whole suite there, so the gate needs lint only.
@@ -575,7 +575,7 @@ def _tests_lint(p):
     if missing:
         return GAP, "the gate has no %s command" % " or ".join(missing)
     if not suite:
-        return GAP, "commands.test is read only by the no-mistakes test step, not by a gates entry: run baseline apply to move it into a gates entry"
+        return GAP, "commands.test runs in the no-mistakes test step, not as a gates entry: run baseline apply to move it into a gates entry"
     return PASS, "the gate runs lint, and the project's ci runs the tests on pull requests" if ci else "the gate runs test and lint"
 
 

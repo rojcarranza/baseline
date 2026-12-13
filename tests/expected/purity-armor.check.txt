@@ -8,7 +8,7 @@ GAP       7 size-limit       the gate does not run baseline size
 GAP       8 issue-first      the issue and branch rule is not in the baseline block
 NOT YET   9 github-settings  read only when asked: check --github
 NOT YET  10 infisical        no secrets yet
-GAP      11 tests-lint       commands.test is read only by the no-mistakes test step, not by a gates entry: run baseline apply to move it into a gates entry
+GAP      11 tests-lint       commands.test runs in the no-mistakes test step, not as a gates entry: run baseline apply to move it into a gates entry
 GAP      12 quick-check      the profile names no quick check: add quick_check to .baseline/profile.json
 GAP      13 test-picker      the profile names no test picker: add test_picker to .baseline/profile.json
 GAP      14 nightly-suite    the profile names no nightly suite: add nightly_suite to .baseline/profile.json

@@ -23,7 +23,7 @@ BASELINE_GATE = (
     "  ci: 0\n"
     "  review: 0\n"
     "gates:\n"
-    "  # commands.test is read only by the no-mistakes test step; a gates entry after it runs under baseline gate too.\n"
+    "  # commands.test runs in the no-mistakes test step; a gates entry after it runs under baseline gate too.\n"
     "  - name: tests\n"
     "    after: test\n"
     "    command: \"scripts/gate\"\n"

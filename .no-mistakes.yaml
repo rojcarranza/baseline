@@ -11,7 +11,7 @@ auto_fix:
   ci: 0
   review: 0
 gates:
-  # commands.test is read only by the no-mistakes test step; a gates entry after it runs under baseline gate too.
+  # commands.test runs in the no-mistakes test step; a gates entry after it runs under baseline gate too.
   - name: tests
     after: test
     command: "scripts/gate"
