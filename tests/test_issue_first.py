@@ -13,5 +13,5 @@ class IssueFirst(base.Sandbox):
         baseline(work, "apply")
         run(work, "git", "config", "--local", "--unset", "core.hooksPath")
         line = next(l for l in baseline(work, "check").stdout.splitlines() if " issue-first " in l)
-        self.assertEqual(line, "GAP       8 issue-first      rule in the block, but no hook checks branch names: "
+        self.assertEqual(line, "GAP       7 issue-first      rule in the block, but no hook checks branch names: "
                                "core.hooksPath is not .githooks in this working copy")

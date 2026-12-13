@@ -76,35 +76,35 @@ class QuickCheckNightlyAndFleet(base.Sandbox):
         work = make(self.tmp, "go")
         baseline(work, "apply")
         self.assertEqual(base.Apply.check_line(work, "quick-check"),
-                         "PASS     12 quick-check      quick check: baseline gate, named in AGENTS.md")
+                         "PASS     11 quick-check      quick check: baseline gate, named in AGENTS.md")
         (work / "AGENTS.md").write_text((work / "AGENTS.md").read_text().replace("`baseline gate`", "the gate"))
         self.assertEqual(base.Apply.check_line(work, "quick-check"),
-                         "GAP      12 quick-check      AGENTS.md does not name the quick check: baseline gate")
+                         "GAP      11 quick-check      AGENTS.md does not name the quick check: baseline gate")
 
     def test_a_profile_value_that_is_not_text_is_a_gap(self):
         work = make(self.tmp, "go")
         self.profile(work, test_command="go test ./...", test_picker=["scripts/pick"])
         self.assertEqual(base.Apply.check_line(work, "test-picker"),
-                         "GAP      13 test-picker      test_picker in .baseline/profile.json must be text")
+                         "GAP      12 test-picker      test_picker in .baseline/profile.json must be text")
 
     def test_picker_and_nightly_suite_need_a_name_or_a_stated_reason_once_tests_exist(self):
         work = make(self.tmp, "go")
         self.profile(work, test_command="go test ./...")
         self.assertEqual(base.Apply.check_line(work, "nightly-suite"),
-                         "GAP      14 nightly-suite    the profile names no nightly suite: add nightly_suite to .baseline/profile.json")
+                         "GAP      13 nightly-suite    the profile names no nightly suite: add nightly_suite to .baseline/profile.json")
         self.assertEqual(base.Apply.check_line(work, "test-picker"),
-                         "GAP      13 test-picker      the profile names no test picker: add test_picker to .baseline/profile.json")
+                         "GAP      12 test-picker      the profile names no test picker: add test_picker to .baseline/profile.json")
         self.profile(work, test_command="go test ./...", test_picker="none: the suite takes 3 seconds",
                      nightly_suite="scripts/nightly")
-        self.assertEqual(base.Apply.check_line(work, "test-picker"), "PASS     13 test-picker      test picker: none: the suite takes 3 seconds")
-        self.assertEqual(base.Apply.check_line(work, "nightly-suite"), "PASS     14 nightly-suite    nightly suite: scripts/nightly")
+        self.assertEqual(base.Apply.check_line(work, "test-picker"), "PASS     12 test-picker      test picker: none: the suite takes 3 seconds")
+        self.assertEqual(base.Apply.check_line(work, "nightly-suite"), "PASS     13 nightly-suite    nightly suite: scripts/nightly")
 
     def test_a_nightly_none_beside_a_real_picker_is_a_gap(self):
         work = make(self.tmp, "go")
         self.profile(work, test_command="go test ./...", test_picker="scripts/pick",
                      nightly_suite="none: later")
         self.assertEqual(base.Apply.check_line(work, "nightly-suite"),
-                         "GAP      14 nightly-suite    the test picker skips tests on each push, so the nightly suite must run the full suite: name it")
+                         "GAP      13 nightly-suite    the test picker skips tests on each push, so the nightly suite must run the full suite: name it")
 
     def fleet(self, names):
         work = make(self.tmp, "docs")
@@ -132,7 +132,7 @@ class QuickCheckNightlyAndFleet(base.Sandbox):
         result = self.fleet(["alpha", "beta", "delta", "gamma"])
         self.assertEqual(result.stdout, (
             "WARNING  %-22s one-rule-file\n"
-            "GAP      %-22s one-rule-file, gate-settings, push-hook, agent-no-push, no-secrets, size-limit, issue-first, tests-lint, quick-check, lint-steps, auto-fix-off\n"
+            "GAP      %-22s one-rule-file, push-hook, agent-no-push, no-secrets, issue-first, tests-lint, quick-check, lint-steps\n"
             "ERROR    %-22s UsageError: .baseline/profile.json is not valid JSON\n"
             "MISSING  %-22s no git working copy in %s, %s\n"
             "fleet: 3 of 4 projects out of step or not found\n"

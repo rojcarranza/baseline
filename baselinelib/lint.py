@@ -122,7 +122,7 @@ def _line_search(check, table, rel, lines):
 
 # Files that hold a test runner's settings, where a retry count is a test retry and not the product's own.
 TEST_CONFIG = re.compile(r"^((vitest|jest|playwright|cypress|karma)\.config\.\w+|\.mocharc.*|package\.json|pytest\.ini"
-                         r"|pyproject\.toml|setup\.cfg|tox\.ini|.*\.xctestplan|\.no-mistakes\.yaml"
+                         r"|pyproject\.toml|setup\.cfg|tox\.ini|.*\.xctestplan"
                          r"|pom\.xml|maven\.config|junit-platform\.properties)$")
 # Switches that mean nothing but a retry: pytest-rerunfailures, flaky, Jest, Mocha, gotestsum and Xcode.
 RETRY_SWITCH = re.compile(r"--reruns\b|pytest-rerunfailures|pytest\.mark\.flaky|^\s*@flaky\b|\bjest\.retryTimes\("

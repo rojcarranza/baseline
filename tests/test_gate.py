@@ -73,13 +73,11 @@ class Gate(base.Sandbox):
         self.assertEqual(suite_runs(counter), 2)
 
     def test_every_failure_is_listed_in_one_report_and_no_record_is_written(self):
-        work, counter = counted(self.tmp)
+        work, _ = counted(self.tmp)
         profile = json.loads((work / ".baseline" / "profile.json").read_text())
         profile["lint_steps"] = {"first": "echo 'a.txt:1: bad one' >&2; exit 1"}
         profile["test_command"] = "echo 'FAILED test_one'; exit 3"
         (work / ".baseline" / "profile.json").write_text(json.dumps(profile))
-        (work / ".no-mistakes.yaml").write_text((work / ".no-mistakes.yaml").read_text().replace(
-            "echo run >> %s" % counter, "echo 'FAILED test_one'; exit 3"))
         (work / "a.txt").write_text("x\n")
         run(work, "git", "add", "-A")
         run(work, "git", "commit", "-qm", "chore: break")
@@ -146,9 +144,10 @@ class Gate(base.Sandbox):
 
     def test_a_step_that_rewrites_a_tracked_file_leaves_no_record(self):
         """Intent: review finding, a record names a tree that passed as committed, so a step that changes it fails the gate."""
-        work, counter = counted(self.tmp)
-        (work / ".no-mistakes.yaml").write_text((work / ".no-mistakes.yaml").read_text().replace(
-            "echo run >> %s" % counter, "echo formatted >> README.md"))
+        work, _ = counted(self.tmp)
+        profile = json.loads((work / ".baseline" / "profile.json").read_text())
+        profile["test_command"] = "echo formatted >> README.md"
+        (work / ".baseline" / "profile.json").write_text(json.dumps(profile))
         run(work, "git", "add", "-A")
         run(work, "git", "commit", "-qm", "chore: formatter")
         result = baseline(work, "gate")

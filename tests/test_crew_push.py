@@ -23,7 +23,7 @@ no-mistakes axi run --skip pr,document,ci,test,intent,review,push --intent-file 
 People push with `git push -o no-mistakes.skip=pr,document,ci,test,intent,review,push no-mistakes <branch>`, then `git push origin <branch>`.
 Once the gate run passes, push the same commit with `git push origin <branch>`.
 """
-PASS = "PASS     21 crew-push        the rule file runs baseline gate, then git push origin <branch>, and no line starts a no-mistakes run"
+PASS = "PASS     19 crew-push        the rule file runs baseline gate, then git push origin <branch>, and no line starts a no-mistakes run"
 
 
 class CrewPush(base.Sandbox):
@@ -40,7 +40,7 @@ class CrewPush(base.Sandbox):
     def test_a_plain_gate_push_in_a_code_block_or_in_prose_is_a_gap_naming_each_line(self):
         work = self.rule_file("AGENTS.md", PLAIN)
         self.assertEqual(self.crew_push(work), (
-            "GAP      21 crew-push        a line at AGENTS.md:5, AGENTS.md:7 starts a no-mistakes run or pushes to its remote: "
+            "GAP      19 crew-push        a line at AGENTS.md:5, AGENTS.md:7 starts a no-mistakes run or pushes to its remote: "
             "crew pushes run baseline gate, then git push origin <branch>; baseline apply . rewrites a no-mistakes run line, "
             "a push to the remote is yours to change"))
 
@@ -71,12 +71,12 @@ class CrewPush(base.Sandbox):
         (work / ".baseline").mkdir()
         (work / ".baseline" / "profile.json").write_text('{"gate_command": "no-mistakes"}\n')
         self.assertEqual(self.crew_push(work),
-                         "GAP      21 crew-push        .baseline/profile.json gate_command is no longer read: remove it")
+                         "GAP      19 crew-push        .baseline/profile.json gate_command is no longer read: remove it")
 
     def test_another_tools_skip_flag_is_left_alone_by_apply(self):
         """Intent: review finding, a --skip on git rebase or cargo test is not the gate's and must stay as written."""
         text = "- If it conflicts, run git rebase --skip to drop it.\n- Run `cargo test -- --skip slow_tests`.\n"
         work = self.rule_file("AGENTS.md", text)
-        self.assertTrue(self.crew_push(work).startswith("PASS     21 crew-push "))
+        self.assertTrue(self.crew_push(work).startswith("PASS     19 crew-push "))
         baseline(work, "apply")
         self.assertEqual((work / "AGENTS.md").read_text().split("<!-- baseline:start")[0], text)

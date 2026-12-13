@@ -125,12 +125,6 @@ def _walk_on(text):
     return found or None
 
 
-def workflow_events(text):
-    """The events under a workflow's top-level on: key; None when unread."""
-    walked = _walk_on(text)
-    return None if walked is None else [event for event, _, _ in walked]
-
-
 def _flow_values(text):
     text = text.strip()
     if text[:1] == "[":
@@ -184,7 +178,7 @@ def workflow_triggers(text):
 
 
 # The events that give a pull request checks of their own. pull_request_target runs the base branch's workflow,
-# so a workflow in the pushed commit is not what runs there; only rule 3's no_ci check counts it.
+# so a workflow in the pushed commit is not what runs there and it is no pull request check here.
 PR_EVENTS = {"pull_request", "merge_group"}
 DEFAULT_BRANCHES = ("main", "master")
 # Branch names the hook accepts, one per type, kept equal to the type list in hooks/pre-push: a push filter gives pull requests checks only when it lets them all in.
@@ -225,10 +219,9 @@ def _lets_in(filters, branch):
     return "tags" not in filters
 
 
-def runs_on_pull_requests(text, with_target=False):
+def runs_on_pull_requests(text):
     """True when a pull request to the default branch gets this workflow's checks: it runs on a pull request or a
-    merge group that takes the default branch, or on a push that every other branch gets; with_target also counts
-    pull_request_target. False when it does not; None when its events or filters are unread."""
+    merge group that takes the default branch, or on a push that every other branch gets. False when it does not; None when its events or filters are unread."""
     triggers = workflow_triggers(text)
     if triggers is None:
         return None
@@ -236,7 +229,7 @@ def runs_on_pull_requests(text, with_target=False):
     for event, filters in triggers.items():
         if "?" in filters:
             unread = unread or event in PR_EVENTS | {"push", "pull_request_target"}
-        elif event in PR_EVENTS | ({"pull_request_target"} if with_target else set()):
+        elif event in PR_EVENTS:
             if any(_lets_in(filters, b) for b in DEFAULT_BRANCHES):
                 return True
         elif event == "push" and all(_lets_in(filters, b) for b in PROBE_BRANCHES):
@@ -255,16 +248,6 @@ def runs_on_default_branch(text):
     return None if "?" in filters else any(_lets_in(filters, b) for b in DEFAULT_BRANCHES)
 
 
-def ci_workflows(p):
-    """Workflow files that give a pull request checks; a file whose events baseline cannot read counts."""
-    found = []
-    for f in p.files():
-        is_workflow = f.startswith(".github/workflows/") and f.endswith((".yml", ".yaml"))
-        if is_workflow and runs_on_pull_requests(p.read(f) or "", with_target=True) is not False:
-            found.append(f)
-    return found
-
-
 WORKFLOW_RE = re.compile(r"^\.github/workflows/[^/]+\.ya?ml$")
 
 
@@ -277,9 +260,8 @@ class Proof:
 
 
 def test_entries(p):
-    """The commands that run the project's tests: the profile's test_command and the gate's test entries."""
-    entries = [p.profile().get("test_command"), p.gate_commands().get("test")]
-    entries += [g.get("command") for g in p.gates() if g.get("after") == "test"]
+    """The commands that run the project's tests: the profile's test_command."""
+    entries = [p.profile().get("test_command")]
     # The picker runs only the tests a change reaches, so it is not the suite a workflow must run.
     return [e for e in entries if isinstance(e, str) and e.strip() and not e.startswith("baseline tests")]
 
@@ -326,25 +308,6 @@ def proof_owner(p):
         return Proof("local", "the claimed workflow %s does not run the test entry: %s" % (path, " or ".join(entries)), claimed=True)
     return Proof("ci", "%s runs the test entry on pull requests" % path, claimed=True, workflow=path,
                  main=runs_on_default_branch(text) is True)
-
-
-def _gate_settings(p):
-    text = p.read(".no-mistakes.yaml")
-    if text is None:
-        return GAP, ".no-mistakes.yaml missing"
-    if any(line.strip() == "allow_repo_commands: true" for line in text.splitlines()):
-        return GAP, "allow_repo_commands must not be true"
-    if not p.has_top_key(text, "commands"):
-        return GAP, "commands section missing"
-    if p.has_pr_agent_gate():
-        return GAP, "remove the PR-Agent review gate entry from gates: the gate runs no AI review"
-    declared = any(line.strip() == "no_ci: true" for line in text.splitlines())
-    ci = ci_workflows(p)
-    if declared and ci:
-        return GAP, "no_ci is true but the project has CI workflows: %s" % ", ".join(ci)
-    if not declared and not ci:
-        return GAP, "no CI workflows and no_ci: true is not declared"
-    return PASS, ".no-mistakes.yaml has commands and no PR-Agent gate entry, no_ci matches"
 
 
 def shim_problem(p):
@@ -481,8 +444,6 @@ def env_ignored(p):
 def _no_secrets(p):
     if not env_ignored(p):
         return GAP, ".env is not ignored in .gitignore"
-    if not re.search(r"baseline (scan|lint)", p.gate_text()):
-        return GAP, "the gate does not run baseline scan"
     findings = scan.scan(p)
     if findings:
         return GAP, "%d suspected secrets; run baseline scan" % len(findings)
@@ -490,8 +451,6 @@ def _no_secrets(p):
 
 
 def _size_limit(p):
-    if not re.search(r"baseline (size|lint)", p.gate_text()):
-        return GAP, "the gate does not run baseline size"
     long, problems, notes = size.measure(p)
     if problems:
         return GAP, "; ".join(problems)
@@ -560,38 +519,20 @@ def _infisical(p):
 def _tests_lint(p):
     if not p.code_files():
         return NOT_YET, "no code yet"
-    commands = p.gate_commands()
-    # The baseline's own steps share the lint command; only the project's own lint counts, in the gate or the profile.
-    own_lint = own_lint_segments(commands.get("lint", ""))
-    if "baseline lint" in commands.get("lint", "") and isinstance(p.profile().get("lint_steps"), dict):
-        own_lint = own_lint or list(p.profile()["lint_steps"])
-    # commands.test runs in the no-mistakes test step, so a gates entry after the test step
-    # runs under both no-mistakes and baseline gate.
-    suite = any(g.get("after") == "test" for g in p.gates())
+    steps = p.profile().get("lint_steps")
     # The pull request's checks run the whole suite there, so the gate needs lint only.
     ci = proof_owner(p).owner == "ci"
-    suite = suite or ci
-    missing = [k for k, ok in (("test", suite or commands.get("test")), ("lint", own_lint)) if not ok]
+    suite = ci or has_tests(p)
+    missing = [k for k, ok in (("test", suite), ("lint", isinstance(steps, dict) and steps)) if not ok]
     if missing:
-        return GAP, "the gate has no %s command" % " or ".join(missing)
-    if not suite:
-        return GAP, "commands.test runs in the no-mistakes test step, not as a gates entry: run baseline apply to move it into a gates entry"
+        return GAP, "the profile names no %s command: add %s to .baseline/profile.json" % (
+            " or ".join(missing), " and ".join({"test": "test_command", "lint": "lint_steps"}[k] for k in missing))
     return PASS, "the gate runs lint, and the project's ci runs the tests on pull requests" if ci else "the gate runs test and lint"
-
-
-def own_lint_segments(value):
-    return [seg.strip() for seg in value.split("&&") if seg.strip() and not re.search(r"baseline (size|scan|lint)", seg)]
 
 
 def _lint_steps(p):
     if not p.code_files():
         return NOT_YET, "no code yet"
-    gate = p.gate_commands().get("lint", "")
-    if "baseline lint" not in gate:
-        return GAP, "the gate's lint does not run baseline lint ."
-    chained = own_lint_segments(gate)
-    if chained:
-        return GAP, "the gate's lint chains %s, so its first failure hides the rest: name each as a lint step in .baseline/profile.json" % ", ".join(chained)
     try:
         missing = lint.missing_linters(p)
     except UsageError as error:
@@ -644,8 +585,7 @@ def _profile_name(p, key, label, needs_tests):
 
 
 def has_tests(p):
-    return bool(p.profile().get("test_command") or p.gate_commands().get("test")
-                or any(g.get("after") == "test" for g in p.gates()))
+    return bool(p.profile().get("test_command"))
 
 
 def _proof_owner(p):
@@ -671,8 +611,6 @@ def _test_picker(p):
         found = picker.problems(p.profile())
         if found:
             return GAP, found[0]
-        if not any(g.get("after") == "test" and g.get("command", "").startswith("baseline tests") for g in p.gates()):
-            return GAP, "no gates entry after the test step runs baseline tests: run baseline apply"
     return status, detail
 
 
@@ -729,26 +667,14 @@ def _backpass(p):
     return NOT_YET, "no backpass settings; add them after 2 agent sessions"
 
 
-def _auto_fix_off(p):
-    if p.read(".no-mistakes.yaml") is None:
-        return GAP, ".no-mistakes.yaml missing"
-    found = p.auto_fix()
-    if found is None:
-        return GAP, "auto_fix is written inline; write it as a block with one key per line"
-    wrong = [step for step in p.AUTO_FIX_STEPS if found.get(step) != "0"]
-    if wrong:
-        return GAP, "auto_fix must be 0 for %s: the gate never commits fixes" % ", ".join(wrong)
-    return PASS, "auto_fix is 0 for every step: a failing check returns to the pusher"
-
-
 CHECKS = {
-    "one-rule-file": _rule_file, "rule-file-small": _rule_file_small, "gate-settings": _gate_settings,
+    "one-rule-file": _rule_file, "rule-file-small": _rule_file_small,
     "push-hook": _push_hook, "agent-no-push": _agent_no_push, "no-secrets": _no_secrets,
     "size-limit": _size_limit, "issue-first": _issue_first, "infisical": _infisical,
     "tests-lint": _tests_lint, "quick-check": _quick_check, "test-picker": _test_picker,
     "nightly-suite": _nightly_suite, "vision": _vision, "backpass": _backpass,
     "lint-steps": _lint_steps, "install-scripts": _install_scripts, "test-split": _test_split,
-    "auto-fix-off": _auto_fix_off, "crew-push": _crew_push, "proof-owner": _proof_owner,
+    "crew-push": _crew_push, "proof-owner": _proof_owner,
 }
 
 

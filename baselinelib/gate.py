@@ -42,21 +42,14 @@ def _turn_hook_on(p, out):
 
 
 def test_commands(p):
-    """The commands that run the project's tests, in order: the gates entries after the test step, else the picker,
-    else the profile's test command, else the gate's commands.test. A project whose ci owns the proof runs
-    only a baseline tests entry, from the gates or the profile, because ci runs the whole suite."""
-    ci = checks.proof_owner(p).owner == "ci"
-    gates = [g["command"] for g in p.gates() if g.get("after") == "test" and g.get("command")]
-    if ci:
-        gates = [c for c in gates if c.startswith("baseline tests")]
-    if gates:
-        return gates
+    """The commands that run the project's tests, in order: the picker when the profile names baseline tests, else the
+    profile's test command. A project whose ci owns the proof runs only the picker, because ci runs the whole suite."""
     picker = p.profile().get("test_picker")
     if isinstance(picker, str) and picker.startswith("baseline tests"):
         return [picker]
-    if ci:
+    if checks.proof_owner(p).owner == "ci":
         return []
-    own = p.profile().get("test_command") or p.gate_commands().get("test")
+    own = p.profile().get("test_command")
     return [own] if isinstance(own, str) and own.strip() else []
 
 

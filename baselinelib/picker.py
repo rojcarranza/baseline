@@ -25,7 +25,7 @@ SHARED = (
     "vitest.config.*", "vite.config.*", "jest.config.*", "playwright.config.*", "go.mod", "go.sum",
     "Package.swift", "Package.resolved", "*.xcodeproj/*", "*.xcworkspace/*", "*.xctestplan",
     "pyproject.toml", "setup.cfg", "setup.py", "requirements*.txt", "conftest.py", "Makefile",
-    "Cargo.toml", "Cargo.lock", "pom.xml", ".mvn/*", "maven.config", "junit-platform.properties", ".baseline/profile.json", ".no-mistakes.yaml",
+    "Cargo.toml", "Cargo.lock", "pom.xml", ".mvn/*", "maven.config", "junit-platform.properties", ".baseline/profile.json",
 )
 # A file in one of these folders that is not itself a test is a helper or fixture other tests share.
 TEST_FOLDERS = {"tests", "test", "__tests__", "spec", "specs", "testdata", "fixtures", "__fixtures__", "__mocks__", "e2e"}

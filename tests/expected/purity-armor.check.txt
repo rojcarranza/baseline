@@ -1,24 +1,22 @@
 GAP       1 one-rule-file    AGENTS.md missing; CLAUDE.md holds the rules and must move into it
 NOT YET   2 rule-file-small  no rule file yet
-GAP       3 gate-settings    remove the PR-Agent review gate entry from gates: the gate runs no AI review
-GAP       4 push-hook        .githooks/pre-push is not the baseline shim
-GAP       5 agent-no-push    .claude/settings.json missing
-GAP       6 no-secrets       the gate does not run baseline scan
-GAP       7 size-limit       the gate does not run baseline size
-GAP       8 issue-first      the issue and branch rule is not in the baseline block
-NOT YET   9 github-settings  read only when asked: check --github
-NOT YET  10 infisical        no secrets yet
-GAP      11 tests-lint       commands.test runs in the no-mistakes test step, not as a gates entry: run baseline apply to move it into a gates entry
-GAP      12 quick-check      AGENTS.md does not name the quick check: baseline gate
-GAP      13 test-picker      the profile names no test picker: add test_picker to .baseline/profile.json
-GAP      14 nightly-suite    the profile names no nightly suite: add nightly_suite to .baseline/profile.json
-NOT YET  15 vision           no VISION.md; vision works after about 30 merges
-NOT YET  16 backpass         no backpass settings; add them after 2 agent sessions
-GAP      17 lint-steps       the gate's lint does not run baseline lint .
-NOT YET  18 install-scripts  no npm packages
-GAP      19 test-split       the profile names no unit test command: add unit_tests to .baseline/profile.json
-GAP      20 auto-fix-off     auto_fix must be 0 for rebase, lint, test, document, ci, review: the gate never commits fixes
-PASS     21 crew-push        no line starts a no-mistakes run; rule 1 asks for the baseline block that carries the baseline gate line
-PASS     22 proof-owner      proof owner: local, the push hook asks for a gate record for the pushed tree
-summary: 2 pass, 14 gap, 0 warning, 6 not yet
+GAP       3 push-hook        .githooks/pre-push is not the baseline shim
+GAP       4 agent-no-push    .claude/settings.json missing
+PASS      5 no-secrets       .env ignored, scanner in the gate, nothing found
+PASS      6 size-limit       0 files over 900 lines, none new or grown
+GAP       7 issue-first      the issue and branch rule is not in the baseline block
+NOT YET   8 github-settings  read only when asked: check --github
+NOT YET   9 infisical        no secrets yet
+GAP      10 tests-lint       the profile names no test or lint command: add test_command and lint_steps to .baseline/profile.json
+GAP      11 quick-check      AGENTS.md does not name the quick check: baseline gate
+NOT YET  12 test-picker      no tests yet
+NOT YET  13 nightly-suite    no tests yet
+NOT YET  14 vision           no VISION.md; vision works after about 30 merges
+NOT YET  15 backpass         no backpass settings; add them after 2 agent sessions
+GAP      16 lint-steps       no lint step runs a linter for swift (swift-format or swiftlint), shell (shellcheck)
+NOT YET  17 install-scripts  no npm packages
+NOT YET  18 test-split       no tests yet
+PASS     19 crew-push        no line starts a no-mistakes run; rule 1 asks for the baseline block that carries the baseline gate line
+PASS     20 proof-owner      proof owner: local, the push hook asks for a gate record for the pushed tree
+summary: 4 pass, 7 gap, 0 warning, 9 not yet
 next: run baseline apply . to write the missing pieces

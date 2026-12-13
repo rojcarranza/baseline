@@ -1,24 +1,22 @@
 PASS      1 one-rule-file    AGENTS.md, one-line CLAUDE.md and current block v3
 PASS      2 rule-file-small  AGENTS.md has 99 words and every path it names exists
-PASS      3 gate-settings    .no-mistakes.yaml has commands and no PR-Agent gate entry, no_ci matches
-PASS      4 push-hook        .githooks/pre-push set in this working copy
-PASS      5 agent-no-push    agent deny rule for git push --no-verify
-PASS      6 no-secrets       .env ignored, scanner in the gate, nothing found
-PASS      7 size-limit       0 files over 900 lines, none new or grown
-PASS      8 issue-first      rule in the block; branch names checked by the push hook
-NOT YET   9 github-settings  read only when asked: check --github
-NOT YET  10 infisical        no secrets yet
-GAP      11 tests-lint       the gate has no test or lint command
-PASS     12 quick-check      quick check: baseline gate, named in AGENTS.md
-NOT YET  13 test-picker      no tests yet
-NOT YET  14 nightly-suite    no tests yet
-NOT YET  15 vision           no VISION.md; vision works after about 30 merges
-NOT YET  16 backpass         no backpass settings; add them after 2 agent sessions
-GAP      17 lint-steps       no lint step runs a linter for python (ruff)
-NOT YET  18 install-scripts  no npm packages
-NOT YET  19 test-split       no tests yet
-PASS     20 auto-fix-off     auto_fix is 0 for every step: a failing check returns to the pusher
-PASS     21 crew-push        the rule file runs baseline gate, then git push origin <branch>, and no line starts a no-mistakes run
-PASS     22 proof-owner      proof owner: local, the push hook asks for a gate record for the pushed tree
-summary: 12 pass, 2 gap, 0 warning, 8 not yet
+PASS      3 push-hook        .githooks/pre-push set in this working copy
+PASS      4 agent-no-push    agent deny rule for git push --no-verify
+PASS      5 no-secrets       .env ignored, scanner in the gate, nothing found
+PASS      6 size-limit       0 files over 900 lines, none new or grown
+PASS      7 issue-first      rule in the block; branch names checked by the push hook
+NOT YET   8 github-settings  read only when asked: check --github
+NOT YET   9 infisical        no secrets yet
+GAP      10 tests-lint       the profile names no test or lint command: add test_command and lint_steps to .baseline/profile.json
+PASS     11 quick-check      quick check: baseline gate, named in AGENTS.md
+NOT YET  12 test-picker      no tests yet
+NOT YET  13 nightly-suite    no tests yet
+NOT YET  14 vision           no VISION.md; vision works after about 30 merges
+NOT YET  15 backpass         no backpass settings; add them after 2 agent sessions
+GAP      16 lint-steps       no lint step runs a linter for python (ruff)
+NOT YET  17 install-scripts  no npm packages
+NOT YET  18 test-split       no tests yet
+PASS     19 crew-push        the rule file runs baseline gate, then git push origin <branch>, and no line starts a no-mistakes run
+PASS     20 proof-owner      proof owner: local, the push hook asks for a gate record for the pushed tree
+summary: 10 pass, 2 gap, 0 warning, 8 not yet
 next: run baseline apply . to write the missing pieces

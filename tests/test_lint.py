@@ -112,7 +112,7 @@ class ListedFindings(base.Sandbox):
         result = baseline(work, "lint")
         self.assertIn("fail: step:shellcheck is not on the list yet and has 1 findings; fix them, "
                       "or run baseline apply . to list today's", result.stdout)
-        self.assertEqual(self.check_line(work), "GAP      17 lint-steps       step:shellcheck not on .baseline-lint-known yet: "
+        self.assertEqual(self.check_line(work), "GAP      16 lint-steps       step:shellcheck not on .baseline-lint-known yet: "
                                                 "run baseline apply . to list today's findings")
 
     @staticmethod
@@ -270,14 +270,14 @@ class Rules(base.Sandbox):
     def test_a_language_with_no_linter_step_is_a_gap_until_one_is_named(self):
         work = set_up(self, {})
         self.assertEqual(base.Apply.check_line(work, "lint-steps"),
-                         "GAP      17 lint-steps       no lint step runs a linter for go (golangci-lint)")
+                         "GAP      16 lint-steps       no lint step runs a linter for go (golangci-lint)")
         # A stand-in that runs on every computer: apply lists only a step that ran, and golangci-lint is not
         # installed everywhere. The language check reads only that the step's command names golangci-lint.
         commit(work, {".baseline/profile.json": json.dumps({"test_command": "go test ./...", "lint_steps": {"go": "echo golangci-lint run"}})})
         run(work, "git", "branch", "-qD", "chore/baseline-setup")
         base.baseline(work, "apply")
         self.assertEqual(base.Apply.check_line(work, "lint-steps"),
-                         "PASS     17 lint-steps       the gate runs baseline lint: 1 steps and 6 searches, today's findings listed")
+                         "PASS     16 lint-steps       the gate runs baseline lint: 1 steps and 6 searches, today's findings listed")
 
     def install_line(self, files):
         parent = self.tmp / str(len(list(self.tmp.iterdir())))
@@ -288,14 +288,14 @@ class Rules(base.Sandbox):
 
     def test_npm_packages_without_an_install_script_allowlist_are_a_gap(self):
         self.assertEqual(self.install_line({"worker/package.json": "{\"name\": \"worker\"}\n"}),
-                         "GAP      18 install-scripts  worker/package.json lets every package run install scripts: "
+                         "GAP      17 install-scripts  worker/package.json lets every package run install scripts: "
                          "set ignore-scripts=true in .npmrc, or list the allowed packages in pnpm's onlyBuiltDependencies")
 
     def test_ignore_scripts_or_a_pnpm_allowlist_passes(self):
         for files in ({"package.json": "{}\n", ".npmrc": "ignore-scripts=true\n"},
                       {"package.json": "{\"pnpm\": {\"onlyBuiltDependencies\": [\"esbuild\"]}}\n"}):
             with self.subTest(files=files):
-                self.assertEqual(self.install_line(files), "PASS     18 install-scripts  install scripts run only for listed packages")
+                self.assertEqual(self.install_line(files), "PASS     17 install-scripts  install scripts run only for listed packages")
 
 
 # A design tool's JavaScript export, as an iPhone app keeps it beside its Swift code: components, their bundle and notes.
@@ -328,8 +328,8 @@ class GeneratedFolders(base.Sandbox):
         return work
 
     def test_the_language_check_counts_no_javascript_in_a_generated_folder(self):
-        for named, want in ((False, "GAP      17 lint-steps       no lint step runs a linter for javascript (eslint or biome)"),
-                            (True, "PASS     17 lint-steps       the gate runs baseline lint: 1 steps and 6 searches, today's findings listed")):
+        for named, want in ((False, "GAP      16 lint-steps       no lint step runs a linter for javascript (eslint or biome)"),
+                            (True, "PASS     16 lint-steps       the gate runs baseline lint: 1 steps and 6 searches, today's findings listed")):
             with self.subTest(named=named):
                 work = self.exported(named, {**EXPORT, **BUNDLE}, dict(self.STEPS))
                 self.assertEqual(base.Apply.check_line(work, "lint-steps"), want)
@@ -413,4 +413,4 @@ class JavaAndMaven(base.Sandbox):
     def test_java_code_needs_a_java_linter_step(self):
         work = set_up(self, {"src/main/java/com/acme/App.java": "package com.acme;\nclass App {}\n"})
         self.assertEqual(base.Apply.check_line(work, "lint-steps"),
-                         "GAP      17 lint-steps       no lint step runs a linter for go (golangci-lint), java (checkstyle or spotbugs or pmd or spotless or errorprone)")
+                         "GAP      16 lint-steps       no lint step runs a linter for go (golangci-lint), java (checkstyle or spotbugs or pmd or spotless or errorprone)")
