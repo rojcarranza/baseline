@@ -40,7 +40,9 @@ class GateHook(base.Sandbox):
                          "GAP       4 push-hook        the gate's hooks folder has no pre-push, so its run worktrees push "
                          "unguarded; run baseline apply")
         applied = baseline(work, "apply")
-        self.assertIn("installed the baseline shim as the gate's pre-push: %s" % (self.gate / "hooks" / "pre-push"),
+        # The program names the gate by its physical path, so the expected line resolves the temp folder, which
+        # macOS keeps behind the /var symlink.
+        self.assertIn("installed the baseline shim as the gate's pre-push: %s" % (self.gate.resolve() / "hooks" / "pre-push"),
                       applied.stdout)
         self.assertEqual((self.gate / "hooks" / "pre-push").read_text(), SHIM)
         self.assertEqual(self.push_hook_line(work),
