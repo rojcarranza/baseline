@@ -3,14 +3,11 @@
 Intent source: issue #56. A coding tool keeps one bare clone per project and gives each task a linked worktree;
 the clone starts with no hook folder, so its worktrees pushed to origin with no hook until apply ran in one.
 """
-from tests.fixtures import NO_RUNS, ROOT, baseline, gate_reader, make, run
+from tests.fixtures import ROOT, baseline, make, run
 from tests.test_baseline import Sandbox
 
 
 class SharedClone(Sandbox):
-    def gate_without_runs(self):
-        return {"BASELINE_HOME": str(ROOT), "PATH": gate_reader(self.tmp / "gate-bin", NO_RUNS)}
-
     def test_one_apply_in_a_task_worktree_guards_every_worktree_of_the_shared_clone(self):
         work = make(self.tmp, "docs")
         baseline(work, "apply")
@@ -34,7 +31,8 @@ class SharedClone(Sandbox):
                 self.assertIn("PASS      8 issue-first      rule in the block; branch names checked by the push hook", report)
 
         run(earlier, "git", "commit", "-q", "--allow-empty", "-m", "fix: b")
-        pushed = run(earlier, "git", "push", "origin", "inf/task-b", env=self.gate_without_runs())
+        tree = run(earlier, "git", "rev-parse", "HEAD^{tree}").stdout.strip()
+        pushed = run(earlier, "git", "push", "origin", "inf/task-b", env={"BASELINE_HOME": str(ROOT)})
         self.assertEqual(pushed.returncode, 1)
-        self.assertIn("baseline: push of 'inf/task-b' to origin refused: the newest gate run is missing.", pushed.stderr)
+        self.assertIn("baseline: push of 'inf/task-b' to origin refused: no gate record for tree %s." % tree, pushed.stderr)
         self.assertEqual(run(earlier, "git", "ls-remote", "--heads", "origin", "inf/task-b").stdout, "")

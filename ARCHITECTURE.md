@@ -14,14 +14,15 @@ flowchart LR
     agent[Coding agent]
     base[baseline<br/>skill + program]
     proj[(Project<br/>working copy)]
-    gate[no-mistakes gate]
+    rec[(gate record<br/>in the clone's git folder)]
     gh[GitHub]
 
     owner -->|/baseline, approves one PR| agent
     agent -->|runs| base
     base -->|reads, then writes one branch| proj
-    proj -->|push through the hook| gate
-    gate -->|passed commit| gh
+    base -->|baseline gate writes| rec
+    proj -->|push through the hook, which reads| rec
+    rec -->|branch with a record| gh
     owner -->|merges| gh
 ```
 
@@ -53,8 +54,9 @@ flowchart TB
 | --- | --- | --- |
 | Skill | `skills/baseline/SKILL.md` | Tells the agent what to read, ask and stop on. Names no command options. |
 | Entry point | `bin/baseline`, `baselinelib/cli.py` | Parses the command, sends it to a module, never asks a question. |
-| Checks | `baselinelib/checks.py`, `block.py`, `project.py` | One result per rule: pass, gap, warning or not yet. Reads the gate's runs with `no-mistakes axi status`, as the hook does. Holds the one proof-owner reader, over the working copy or one commit. Changes nothing. |
-| Apply | `baselinelib/apply.py` | Writes and commits the missing pieces on the current branch; from the default branch or a detached head, on a new `chore/baseline-setup`. Puts the hook's shim in the gate's own hooks folder. A second run changes nothing. |
+| Checks | `baselinelib/checks.py`, `block.py`, `project.py` | One result per rule: pass, gap, warning or not yet. Holds the one proof-owner reader, over the working copy or one commit. Changes nothing. |
+| Apply | `baselinelib/apply.py` | Writes and commits the missing pieces on the current branch; from the default branch or a detached head, on a new `chore/baseline-setup`. Puts the hook's shim in the gate's own hooks folder, for the owner's pushes there. A second run changes nothing. |
+| Gate | `baselinelib/gate.py` | The one run before a push: refuses a dirty tree, runs lint then the test entry on the committed tree, lists every failure, writes a record named for the tree in the clone's shared git folder and one log line per run, and turns the hook on in a clone. |
 | Lint, size, scan | `baselinelib/lint.py`, `size.py`, `scan.py` | The gate's lint: project steps, six searches, the size check and the secret scanner. |
 | Test picker | `baselinelib/picker.py` | Runs only the tests a change reaches. |
 | Per-computer | `baselinelib/doctor.py`, `fleet.py`, `gated.py` | Tools present or missing, the weekly audit, the push guard's check list. |
@@ -100,12 +102,12 @@ flowchart TD
     remote -->|no-mistakes| name{branch named<br/>type/topic?}
     remote -->|origin| name
     name -->|no| refuse
-    name -->|yes, no-mistakes| gate[gate runs]
+    name -->|yes, no-mistakes| gate[the owner's gate runs]
     name -->|yes, origin| skip{tmp/ branch, or commit<br/>already on the default branch?}
     skip -->|yes| origin
     skip -->|no| owner{baseline proof-owner<br/>on the pushed commit: ci?}
     owner -->|yes| origin
-    owner -->|no, local| run{newest gate run passed<br/>at this exact commit,<br/>lint and gate steps run?}
+    owner -->|no, local| run{record for the tip's tree<br/>in the clone's git folder?}
     run -->|no| refuse
     run -->|yes| origin[branch reaches origin]
 ```
@@ -145,6 +147,7 @@ This section will hold one diagram per state machine when one exists.
 - A second `apply` changes nothing.
 - A test states the exact report it expects, and never computes it with the code under test.
 - `rules/rules.json` owns every rule, and the README's seven working rules are produced from it.
+- `baseline gate` is the only writer of gate records, and the hook only reads them; nothing in the push path calls another tool.
 - One reader, `proof_owner` in `baselinelib/checks.py`, decides who owns a project's proof; the hook, check and apply ask it and nothing keeps a second flag.
 - No code file passes 1,000 lines.
 - The project's lint skips fenced code, so diagrams in Markdown pass it.
@@ -161,6 +164,9 @@ This section will hold one diagram per state machine when one exists.
   The program installs nothing, so it runs on any computer with Python 3.9.
 - **Lint starts strict through a known list.**
   Today's findings are listed once and may shrink, never grow, so a new linter needs no mass fix first.
+- **One gate command, with a record keyed by the tree.**
+  The checks run once per tree, a rebase or a reworded commit that leaves the tree alone keeps the proof, and the hook reads a file instead of parsing another tool's status text.
+  The shape follows Infinitary's `pnpm check:changed`, which keeps its proof the same way.
 - **Automatic fixes stay off.**
   The gate never commits a fix on its own, so a failing check returns to whoever pushed.
 - **The picker reads its rules from the default branch.**

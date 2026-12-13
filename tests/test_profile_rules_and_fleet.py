@@ -6,7 +6,7 @@ import subprocess
 import sys
 
 from tests import test_baseline as base
-from tests.fixtures import KNOWN_GATE, ROOT, baseline, make, run
+from tests.fixtures import ROOT, baseline, make, run
 
 
 class SizeWarningLine(base.Sandbox):
@@ -70,14 +70,16 @@ class QuickCheckNightlyAndFleet(base.Sandbox):
         (work / ".baseline").mkdir(exist_ok=True)
         (work / ".baseline" / "profile.json").write_text(json.dumps(values))
 
-    def test_quick_check_must_be_named_in_the_profile_and_in_the_rule_file(self):
+    def test_quick_check_is_the_gate_run_named_in_the_rule_file_only(self):
+        """Intent: BASE-46 part one-gate, the quick check is the same run that guards the push, baseline gate;
+        the captain chose that rule 12 reads the rule file alone and profiles drop the key."""
         work = make(self.tmp, "go")
         baseline(work, "apply")
-        self.profile(work, quick_check="make quick")
         self.assertEqual(base.Apply.check_line(work, "quick-check"),
-                         "GAP      12 quick-check      AGENTS.md does not name the quick check: make quick")
-        (work / "AGENTS.md").write_text((work / "AGENTS.md").read_text() + "Quick check: `make quick`\n")
-        self.assertEqual(base.Apply.check_line(work, "quick-check"), "PASS     12 quick-check      quick check: make quick")
+                         "PASS     12 quick-check      quick check: baseline gate, named in AGENTS.md")
+        (work / "AGENTS.md").write_text((work / "AGENTS.md").read_text().replace("`baseline gate`", "the gate"))
+        self.assertEqual(base.Apply.check_line(work, "quick-check"),
+                         "GAP      12 quick-check      AGENTS.md does not name the quick check: baseline gate")
 
     def test_a_profile_value_that_is_not_text_is_a_gap(self):
         work = make(self.tmp, "go")
@@ -97,11 +99,10 @@ class QuickCheckNightlyAndFleet(base.Sandbox):
         self.assertEqual(base.Apply.check_line(work, "test-picker"), "PASS     13 test-picker      test picker: none: the suite takes 3 seconds")
         self.assertEqual(base.Apply.check_line(work, "nightly-suite"), "PASS     14 nightly-suite    nightly suite: scripts/nightly")
 
-    def test_quick_check_none_and_a_nightly_none_beside_a_real_picker_are_gaps(self):
+    def test_a_nightly_none_beside_a_real_picker_is_a_gap(self):
         work = make(self.tmp, "go")
-        self.profile(work, test_command="go test ./...", quick_check="none: later", test_picker="scripts/pick",
+        self.profile(work, test_command="go test ./...", test_picker="scripts/pick",
                      nightly_suite="none: later")
-        self.assertEqual(base.Apply.check_line(work, "quick-check"), "GAP      12 quick-check      the quick check has no none: name the command")
         self.assertEqual(base.Apply.check_line(work, "nightly-suite"),
                          "GAP      14 nightly-suite    the test picker skips tests on each push, so the nightly suite must run the full suite: name it")
 
@@ -124,7 +125,7 @@ class QuickCheckNightlyAndFleet(base.Sandbox):
         (rules / "rules" / "rules.json").write_text(json.dumps(data))
         self.folders = (first, second)
         return subprocess.run([sys.executable, "-I", "-B", str(rules / "bin" / "baseline"), "fleet"], capture_output=True, text=True,
-                              stdin=subprocess.DEVNULL, env={"HOME": str(self.tmp), "PATH": KNOWN_GATE,
+                              stdin=subprocess.DEVNULL, env={"HOME": str(self.tmp), "PATH": os.environ["PATH"],
                                                              "BASELINE_PROJECTS": os.pathsep.join(map(str, self.folders))})
 
     def test_fleet_searches_each_folder_and_one_broken_project_does_not_hide_the_rest(self):

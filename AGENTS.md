@@ -8,12 +8,12 @@ The skill is `skills/baseline/SKILL.md`, the program is `bin/baseline`, and the 
 - tests: sample projects and the exact report each must print.
 ## Run and test
 - Run: `bin/baseline help`
-- Quick check, before the one push: `python3 -B -m compileall -q baselinelib bin tests && scripts/gate`
-- Test and gate: `scripts/gate`
-<!-- baseline:start v2 - kept current by baseline -->
+- Quick check and gate, one run before the one push: `bin/baseline gate` (`baseline gate` where installed)
+- Tests: `scripts/gate`, the test entry `baseline gate` runs
+<!-- baseline:start v3 - kept current by baseline -->
 ## Working rules
 - Find or create the issue first. Name the branch `<type>/<short-topic>`.
-- Run the quick check, then push once through the gate: `no-mistakes axi run --intent-file <file> --skip pr,document,ci,test,intent,review,push`, then `git push origin <branch>`.
+- Run `baseline gate`, then `git push origin <branch>`.
 - Secrets live in Infisical. Never commit one or put one on a command line.
 - No code file over 1,000 lines.
 - Keep the README and documents current in the same pull request.

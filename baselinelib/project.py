@@ -15,12 +15,6 @@ SKIPPED_PARTS = {"node_modules", "vendor", "dist", "build", "Pods", ".build", "D
 SKIPPED_SUFFIXES = (".min.js", ".bundle.js", ".pb.go", ".generated.swift")
 
 
-# Part 4's crew flow: the gate runs as a check only, then the same commit goes to origin.
-CREW_SKIPS = ("pr", "document", "ci", "test", "intent", "review", "push")
-# The words a rule file line carries when a profile names no gate_command of its own.
-DEFAULT_GATE = "`no-mistakes axi run --intent-file <file> --skip %s`, then `git push origin <branch>`" % ",".join(CREW_SKIPS)
-
-
 class UsageError(Exception):
     """A clear error the program reports with exit code 2."""
 
@@ -191,9 +185,6 @@ class Project:
 
     def has_top_key(self, text, key):
         return any(line.startswith(key + ":") for line in text.splitlines())
-
-    def gate_command(self):
-        return self.profile().get("gate_command", DEFAULT_GATE)
 
 
 class CommitProject(Project):

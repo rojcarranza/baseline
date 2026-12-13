@@ -97,7 +97,7 @@ The gate fails when this list and that file differ.
 
 <!-- baseline:rules:start -->
 1. Find or create the issue first. Name the branch `<type>/<short-topic>`.
-2. Run the quick check, then push once through the gate: <this project's gate command>.
+2. Run `baseline gate`, then `git push origin <branch>`.
 3. Secrets live in Infisical. Never commit one or put one on a command line.
 4. No code file over 1,000 lines.
 5. Keep the README and documents current in the same pull request.
@@ -128,31 +128,37 @@ The setting is per project and is not set in the dotfiles global gate settings, 
 
 ## Pushes to origin
 
-The shared hook lets a push reach the gate's remote, `no-mistakes`, as before.
-It also lets a crew push reach `origin` after a check-only gate run: skip intent, review and push, then push the same commit.
-Three pushes to `origin` need no gate run: a `tmp/<words>` branch, which the app pushes only to request checks, a commit of a project whose ci owns the proof (see "Who owns the proof"), and a commit already on origin's default branch, such as the dry run a task makes before its first edit (git runs the hook on `--dry-run`).
-Every other branch is taken only when the gate's newest run for it finished at that exact commit, with its lint and gate steps run and passed.
-The test step may be skipped: it is the AI test agent and `commands.test`, and the skip never reaches a gate step.
-So the tests run as a `gates` entry with `after: test`, and `baseline check` reports a gap while they sit under `commands.test`.
+One command, `baseline gate`, owns a crew push's checks, so no second tool sits in the push path and each check runs once.
+It refuses a working copy with uncommitted changes, so it checks what the push carries.
+On the committed tree it runs the profile's lint steps through `baseline lint`, then the project's test entry, and lists every failure in one report.
+The test entry is the `gates` entries after the test step in `.no-mistakes.yaml`, which hold `baseline tests` where the profile names the picker; with none, the profile's `test_command`, then `commands.test`.
+A project whose ci owns the proof runs the picker only.
+It does not rebase and needs no intent file.
+The gate reads `.no-mistakes.yaml` for those entries and runs nothing of no-mistakes.
+
+On a pass it writes a record named for the checked tree in the clone's shared git folder, under `baseline/gate-records`, so every linked worktree of the clone sees it.
+A second run at a tree with a record passes at once, and a commit that leaves the tree alone, such as a reworded message or a rebase onto the same files, keeps it.
+Every run appends one line to `baseline/gate.log` there: the time, the tree, the result (`pass`, `pass-recorded`, `fail` or `refused-dirty`) and the seconds each step took.
+The first run in a clone turns the push hook on, `core.hooksPath` set to `.githooks`, when the shim is there and the setting is unset.
+
+The shared hook lets a push reach the gate's remote, `no-mistakes`, as before: the owner's own pushes there only have their branch name checked.
+It lets a branch reach `origin` when its tip's tree has a record.
+Three pushes to `origin` need no record: a `tmp/<words>` branch, which the app pushes only to request checks, a commit of a project whose ci owns the proof (see "Who owns the proof"), and a commit already on origin's default branch, such as the dry run a task makes before its first edit (git runs the hook on `--dry-run`).
 Any other push to `origin` is refused, as is any other remote.
-The refusal of a push the gate did not check names the crew push's gate run, `git push -o no-mistakes.skip=pr,document,ci,test,intent,review,push no-mistakes <branch>`, never a plain `git push no-mistakes`.
-The refusal of another remote names the same gate run, then `git push origin <branch>`.
-`baseline apply` moves each crew push line in `AGENTS.md` to the full skip list: `pr,document,ci,test,intent,review,push`.
-A `--skip` list counts wherever it falls on a `no-mistakes axi run` line, so `--intent-file <file> --skip ...` is checked and widened too; another tool's `--skip`, such as `git rebase --skip`, is left alone.
-The baseline block's own rule line prints the profile's `gate_command`; with none, it prints the crew flow: `no-mistakes axi run --intent-file <file> --skip pr,document,ci,test,intent,review,push`, then `git push origin <branch>`.
-A line in `AGENTS.md` or `CLAUDE.md` that pushes with a plain `git push no-mistakes` sends no skip list, so the gate runs its agent steps.
-Its test step can then stop at an approval question that no crew push answers, and the run waits.
-`baseline check` shows such a line as a gap on rule 21, with its file and line, and does the same for a bare gate run, a bare rule line, a `gate_command` in the profile with no full skip list, and a skip list that leaves a step out.
-Apply widens a short list but leaves a plain push as written, because the words around it, such as "then PR" or "never origin", must change with it.
-The skill offers you the crew flow in its place.
+The refusal says there is no gate record for the tree, names the proof owner's reason, and says to run `baseline gate`.
+The baseline block's rule line says it: run `baseline gate`, then `git push origin <branch>`.
+`baseline apply` rewrites a `no-mistakes axi run` text in `AGENTS.md` or `CLAUDE.md`, and a `git push -o no-mistakes.skip=... no-mistakes <branch>` one, to `baseline gate`.
+`baseline check` shows a line that still starts a no-mistakes run or pushes to its remote as a gap on rule 21, with its file and line; apply leaves a plain push as written, because the words around it, such as "then PR" or "never origin", must change with it.
+A `gate_command` in the profile is no longer read, and rule 21 shows it as a gap.
+The quick check (rule 12) is the same run: the rule file names `baseline gate`.
 
 ## Who owns the proof
 
 Every project has one proof owner, named in `.baseline/profile.json` as `proof_owner`.
-`local` is the default: the push hook asks for a gate run on the pushed tree, as above.
+`local` is the default: the push hook asks for a gate record for the pushed tree, as above.
 `ci:<workflow file>`, such as `ci:.github/workflows/ci.yml`, says the project's own workflow runs the gate on every pull request.
-The hook then asks for no gate run.
-One reader, `baseline proof-owner`, decides, and the hook, `baseline check`, `baseline apply` and rules 11, 12 and 14 all ask it.
+The hook then asks for no record.
+One reader, `baseline proof-owner`, decides, and the hook, `baseline check`, `baseline apply`, `baseline gate` and rules 11 and 14 all ask it.
 It answers `ci` only when all three hold, read from the pushed commit when the hook asks and from the working copy otherwise:
 1. the named file is under `.github/workflows` and is in the project;
 2. it gives a pull request checks: it runs on `pull_request` or `merge_group` for main or master, or on a push that every branch other than main and master gets, with `branches`, `branches-ignore` and `!` read as GitHub reads them;
@@ -168,7 +174,7 @@ The hook prints that reason when it refuses a push.
 `baseline check` shows the fact under rule 22.
 A `ci` claim the files do not back is a gap there.
 In a ci project the tests-lint rule asks for lint only.
-The quick check (rule 12) is lint and picked tests, never the whole suite.
+The gate run of such a project is lint and picked tests, never the whole suite.
 The nightly suite (rule 14) may be `none: <reason>` when the claimed workflow also runs on pushes to main, because that run counts as the nightly suite.
 `baseline apply` writes the gate's test entry as the picker, or none, never the whole suite.
 No project claims `ci` yet, baseline included.
@@ -188,10 +194,7 @@ Run `baseline apply .` once in any one of its worktrees.
 Git keeps the hook folder in the clone's shared settings, so every worktree of that clone, present and later, then runs the hook.
 When apply has nothing else to write, it commits nothing on the task branch.
 
-The hook reads the gate's runs with `no-mistakes axi status`, which knows a clone only after `no-mistakes init` has run in it.
-So in a clone whose `no-mistakes` remote points at a gate set up from another clone, every push to `origin` is refused, gated or not, and that status command says the repository is not initialized.
-`baseline check` asks the same command, so it shows a gap on the push-hook rule there that names the fix, and it shows one wherever the command fails.
-Run `no-mistakes init` once in any one of its worktrees before apply: it gives the clone a gate of its own and points the remote there, and apply then puts the shim in that gate's hooks folder.
+The record lives in the clone's shared git folder, so a gate run in any worktree of the clone covers a push from any other worktree at the same tree.
 
 ## Lint
 
@@ -274,6 +277,7 @@ To gate a project, add it under `gated_projects` with the commands its CI runs, 
 | `baseline` | State of the project, the two-line rule file summary, this page's link |
 | `baseline check [project]` | One line per rule. Exit 1 when a gap exists. Changes nothing |
 | `baseline apply [project]` | Writes and commits missing pieces on the current branch, or on a new `chore/baseline-setup` from the default branch or a detached head. Never pushes |
+| `baseline gate [project]` | The one run before a push. Refuses uncommitted changes, runs lint then the test entry on the committed tree, lists every failure, and on a pass writes a record for the tree that the push hook reads. A second run at the same tree passes at once. Exit 1 on a refusal or a failure |
 | `baseline lint [project]` | Runs every lint step in the profile, then the baseline's searches, the size check and the scanner, and lists every failure. Exit 1 when a finding is new or a listed count grew. With `--fix` it first splits doc lines that hold more than one sentence, in each doc that fails |
 | `baseline doctor` | Tools and per-computer pieces, present or missing |
 | `baseline fleet` | Checks every project on the fleet list in `rules/rules.json`, one line each, for the weekly audit. Each project is searched for in the folders named by `BASELINE_PROJECTS` (separated like `PATH`), by default `~/Dev/github.com/rojcarranza` and the Infinitary fleet folder. A project whose check fails to run shows as ERROR. Exit 1 when one is out of step, in error or not found |
@@ -293,7 +297,7 @@ The 22 rules, in `rules/rules.json`, each with an owner, an enforcer and when it
 | 1 | One rule file with a one-line pointer | project | check program | day 0 |
 | 2 | The rule file stays small: 1,500 words at most, and every path it names exists | project | check program | day 0 |
 | 3 | Gate settings: no PR-Agent entry, no AI review step | project | check program | day 0 |
-| 4 | Direct pushes refused by a hook | baseline | git hook | day 0 |
+| 4 | Direct pushes refused by a hook: a branch reaches origin only with a gate record for its tree | baseline | git hook | day 0 |
 | 5 | The agent may not skip the push hook: no `git push --no-verify` | project | Claude Code | day 0 |
 | 6 | Secrets never committed | baseline | gate | day 0 |
 | 7 | No code file over 1,000 lines, a warning from 900 | baseline | gate | day 0 |
@@ -301,7 +305,7 @@ The 22 rules, in `rules/rules.json`, each with an owner, an enforcer and when it
 | 9 | GitHub settings: delete merged branches; public projects protect main | github | check reads; a change asks you | day 0 |
 | 10 | Secrets live in Infisical | project | check program | first secret |
 | 11 | Tests and lint in the gate | baseline | gate | first code |
-| 12 | One quick-check command, named in the profile and the rule file | project | check program | first code |
+| 12 | One quick-check command, `baseline gate`, named in the rule file | project | check program | first code |
 | 13 | A test picker command, or `none: <reason>` | project | check program | first tests |
 | 14 | A nightly full suite on main, or `none: <reason>` | project | check program | first tests |
 | 15 | A vision file | project | reminder | about 30 merges |
@@ -310,13 +314,13 @@ The 22 rules, in `rules/rules.json`, each with an owner, an enforcer and when it
 | 18 | Only listed npm packages run install scripts | project | check program | first npm package |
 | 19 | Unit tests apart from integration tests: a unit command with a time limit, and a nightly label | project | check program | first tests |
 | 20 | The gate never commits fixes: `auto_fix` is 0 for every step | project | check program | day 0 |
-| 21 | Crew pushes run the gate as a check: no rule file line or profile `gate_command` starts the gate with a plain `git push no-mistakes`, a bare gate run or a short skip list | project | check program | day 0 |
+| 21 | Crew pushes run `baseline gate`, then `git push origin <branch>`: the rule file carries that line and no line starts a no-mistakes run | project | check program | day 0 |
 | 22 | One proof owner per project: `local`, or `ci:<workflow>` that the files back | project | check program, git hook | day 0 |
 
 ## The test picker
 
 `baseline tests` is the gate's test entry in a project whose profile names `"test_picker": "baseline tests"`.
-It is a `gates` entry with `after: test`, not `commands.test`: crew pushes skip the gate's test step, and `commands.test` with it.
+It is a `gates` entry with `after: test`, not `commands.test`, which runs in the no-mistakes test step.
 `baseline apply` writes that entry and moves an existing `commands.test` into it, and `baseline check` reports a gap until an entry runs `baseline tests`.
 It compares the branch with the default branch (`origin/HEAD`, then `origin/main`, `origin/master`, `main`, `master`) and adds uncommitted and new files.
 It reads the `picker` block from that default branch, so a change cannot loosen its own gate, and uses the branch's own block only while the default branch has none.
@@ -349,7 +353,7 @@ The profile's `picker` block:
 `test_files` are file patterns, where `*` also crosses folders.
 `run` names the picked tests with `{files}` (paths), `{dirs}` (Go packages such as `./internal/store`), `{modules}` (Python modules), `{only}` (`-only-testing:Target/Class` for `xcodebuild`) or `{classes}` (comma-separated class names, as Maven's `-Dtest=` takes them).
 `run_all` is the full suite, and `shared` is optional.
-The gate runs `baseline tests` from the computer's `PATH`.
+`baseline gate` runs the entry with this copy's `bin` folder first on `PATH`, so `baseline tests` is found.
 
 ## Project layout
 
@@ -364,6 +368,6 @@ rules/test-rules.md        the test rules every project's rule file points to
 hooks/pre-push             the shared hook the project shims point to
 templates/                 the starter AGENTS.md and the hook shim
 tests/                     sample projects and the report each one must print
-scripts/gate               what the gate runs: tests and the project's own check
+scripts/gate               the test entry `baseline gate` runs: the project's own check and tests
 ARCHITECTURE.md            how the parts fit together, drawn in Mermaid
 ```

@@ -1,5 +1,5 @@
 WARNING   1 one-rule-file    starter placeholders remain in AGENTS.md
-PASS      2 rule-file-small  AGENTS.md has 189 words and every path it names exists
+PASS      2 rule-file-small  AGENTS.md has 173 words and every path it names exists
 PASS      3 gate-settings    .no-mistakes.yaml has commands and no PR-Agent gate entry, no_ci matches
 PASS      4 push-hook        .githooks/pre-push set in this working copy
 PASS      5 agent-no-push    agent deny rule for git push --no-verify
@@ -18,7 +18,7 @@ NOT YET  17 lint-steps       no code yet
 NOT YET  18 install-scripts  no npm packages
 NOT YET  19 test-split       no tests yet
 PASS     20 auto-fix-off     auto_fix is 0 for every step: a failing check returns to the pusher
-PASS     21 crew-push        no rule file line pushes through the gate without the full crew skip list
-PASS     22 proof-owner      proof owner: local, the push hook asks for a gate run on the pushed tree
+PASS     21 crew-push        the rule file runs baseline gate, then git push origin <branch>, and no line starts a no-mistakes run
+PASS     22 proof-owner      proof owner: local, the push hook asks for a gate record for the pushed tree
 summary: 10 pass, 0 gap, 1 warning, 11 not yet
 next: nothing to fix

@@ -9,7 +9,7 @@ GAP       8 issue-first      the issue and branch rule is not in the baseline bl
 NOT YET   9 github-settings  read only when asked: check --github
 NOT YET  10 infisical        no secrets yet
 GAP      11 tests-lint       the gate has no test or lint command
-GAP      12 quick-check      the profile names no quick check: add quick_check to .baseline/profile.json
+GAP      12 quick-check      AGENTS.md does not name the quick check: baseline gate
 NOT YET  13 test-picker      no tests yet
 NOT YET  14 nightly-suite    no tests yet
 NOT YET  15 vision           no VISION.md; vision works after about 30 merges
@@ -19,6 +19,6 @@ NOT YET  18 install-scripts  no npm packages
 NOT YET  19 test-split       no tests yet
 GAP      20 auto-fix-off     .no-mistakes.yaml missing
 NOT YET  21 crew-push        no rule file yet
-PASS     22 proof-owner      proof owner: local, the push hook asks for a gate run on the pushed tree
+PASS     22 proof-owner      proof owner: local, the push hook asks for a gate record for the pushed tree
 summary: 1 pass, 11 gap, 0 warning, 10 not yet
 next: run baseline apply . to write the missing pieces

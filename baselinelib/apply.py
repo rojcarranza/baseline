@@ -13,19 +13,21 @@ GATE_LINT = "baseline lint ."
 STEPS = Project.AUTO_FIX_STEPS
 
 
-def crew_skips(text):
-    """Widen each crew push skip list in text to the full list, keeping any skip it has that is not on it."""
-    def widen(m):
-        have = [w for w in m.group(2).split(",") if w]
-        extra = [w for w in have if w not in checks.CREW_SKIPS]
-        return m.group(1) + ",".join(list(checks.CREW_SKIPS) + extra)
-    return checks.SKIP_RE.sub(widen, text)
+# The two ways a rule file line once started the gate for a crew push: a gate run with its options, and a push to the gate
+# with skip options. Inside or outside a code span, the match ends before the span's closing backtick or a trailing comment.
+OLD_CREW = re.compile(r"no-mistakes axi run(?:[ \t]+--[a-z-]+(?:(?:=|[ \t]+)[^\s`#-][^\s`#]*)?)*"
+                      r"|git push -o no-mistakes\.skip=[a-z,]+ no-mistakes <branch>")
+
+
+def crew_flow(text):
+    """Rewrite each text that starts the no-mistakes crew flow to the one command crew pushes run now."""
+    return OLD_CREW.sub("baseline gate", text)
 
 
 def _starter(p):
     text = (HOME / "templates" / "AGENTS.starter.md").read_text()
     text = text.replace("<Project name>", p.root.name)
-    return text.replace("{block}\n", block.render(p.rules, p.gate_command()))
+    return text.replace("{block}\n", block.render(p.rules))
 
 
 def _rule_files(p, notes):
@@ -39,7 +41,7 @@ def _rule_files(p, notes):
         out["AGENTS.md"] = _starter(p)
         agents = None
     if agents is not None:
-        new = crew_skips(block.replace(agents, p.rules, p.gate_command()))
+        new = crew_flow(block.replace(agents, p.rules))
         if new != p.read("AGENTS.md"):
             out["AGENTS.md"] = new
     if not pointer:
@@ -134,7 +136,7 @@ def _commands_test(lines):
 
 def _take_commands_test(lines, notes):
     """Remove commands.test and the comment lines right above it; return its value as written and those comments.
-    Crew pushes skip commands.test along with the test step."""
+    No-mistakes reads commands.test only in its own test step, not in a gates entry."""
     index = _commands_test(lines)
     if index is None:
         return lines, None, []
@@ -149,8 +151,8 @@ def _take_commands_test(lines, notes):
 
 
 def _add_test_gate(lines, value, notes, comments=()):
-    """The tests run as a gates entry after the test step, never as commands.test: crew pushes skip the
-    test step, which is the AI test agent, and commands.test is skipped with it. value is written as given."""
+    """The tests run as a gates entry after the test step, never as commands.test, which runs in no-mistakes'
+    own test step. value is written as given."""
     start = next((i for i, l in enumerate(lines) if l.startswith("gates:")), None)
     if start is None:
         return lines + ["gates:"] + ["  " + c for c in comments] + ["  - name: tests", "    after: test", "    command: " + value]

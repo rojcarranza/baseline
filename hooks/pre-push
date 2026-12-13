@@ -1,20 +1,18 @@
 #!/bin/sh
 # Shared pre-push hook. Git passes the remote name as $1, its URL as $2 and one line per ref on stdin.
-# A push to the gate's remote, no-mistakes, is the gate's own and only has its branch name checked.
-# A push to origin is the crew flow: the gate runs as a check only, with intent, review and push
-# skipped, then the same commit goes to origin. origin takes a branch only when the gate's newest
-# run for it finished at that exact commit with its lint and gate steps run and passed. The test
-# step may be skipped: it is the AI test agent and commands.test, so baseline keeps a project's
-# tests in gates entries after it, which a skip never skips. Three pushes need no gate run: a tmp/ branch,
-# a commit already on origin's default branch, and a commit of a project whose ci owns the proof: baseline
-# proof-owner answers that from the pushed commit's own files, and anything but ci means the gate run is asked.
-# The gate sets NO_MISTAKES_GATE for every agent it starts. A gate agent never pushes: the gate pushes
+# A push to the gate's remote, no-mistakes, is the owner's own and only has its branch name checked.
+# A push to origin is the crew flow: `baseline gate` runs lint and the tests on the committed tree and, on a
+# pass, writes a record named for that tree in the clone's shared git folder. origin takes a branch whose tip's
+# tree has a record. Three pushes need none: a tmp/ branch, a commit already on origin's default branch, and a
+# commit of a project whose ci owns the proof: baseline proof-owner answers that from the pushed commit's own
+# files, and anything but ci means a record is asked.
+# no-mistakes sets NO_MISTAKES_GATE for every agent it starts. Such an agent never pushes: no-mistakes pushes
 # the branch itself once every step passes.
 if [ -n "${NO_MISTAKES_GATE:-}" ]; then
   echo "baseline: push to '$1' refused from a no-mistakes gate agent. The gate pushes the branch itself once every step passes." >&2
   exit 1
 fi
-# The gate's run worktrees share its repository and take their hooks from its hooks folder, where
+# no-mistakes' run worktrees share its repository and take their hooks from its hooks folder, where
 # baseline apply puts this hook's shim. Only the gate's push step pushes from there, and it pushes to
 # a URL, never to a named remote, so git passes that URL as both $1 and $2.
 common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || :)
@@ -25,15 +23,11 @@ case "$common" in
     exit 1
     ;;
 esac
-# The crew flow's first step. Its skip list stays equal to CREW_SKIPS in baselinelib, the list baseline
-# apply writes into a project's crew push lines. Without it the gate's test agent can stop at an approval
-# question, and the run waits for an answer no agent gives.
-gate_first='git push -o no-mistakes.skip=pr,document,ci,test,intent,review,push no-mistakes'
 case "$1" in
   no-mistakes | origin) remote="$1" ;;
   *)
     echo "baseline: push to '$1' refused: a branch goes through the gate, then to origin." >&2
-    echo "baseline: run the gate first: $gate_first <branch>" >&2
+    echo "baseline: run the gate first: baseline gate" >&2
     echo "baseline: then push the same commit: git push origin <branch>" >&2
     exit 1
     ;;
@@ -68,40 +62,15 @@ while read -r _ local_sha remote_ref _; do
   top=$(git rev-parse --show-toplevel 2>/dev/null || :)
   owner=$("$baseline" proof-owner --commit="$local_sha" "$top" 2>/dev/null) || owner="local the proof owner could not be read"
   case "$owner" in ci\ *) continue ;; esac
-  if ! run=$(no-mistakes axi status --branch "$branch" 2>&1); then
-    echo "baseline: push of '$branch' to origin refused: could not read the gate's runs for it." >&2
-    status=1
+  # The records folder stays equal to RECORDS in baselinelib/gate.py, which writes it.
+  tree=$(git rev-parse "$local_sha^{tree}" 2>/dev/null || :)
+  common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || :)
+  if [ -n "$tree" ] && [ -f "$common/baseline/gate-records/$tree" ]; then
     continue
   fi
-  # The newest run comes first; its fields sit two spaces in and its step rows four,
-  # so the older runs' rows below are not read. The gate prints a value that reads like a
-  # number in double quotes, such as a commit id starting with 0 and a digit, so head_sha
-  # drops them before the comparison.
-  verdict=$(printf '%s\n' "$run" | awk -v sha="$local_sha" '
-    /^  status: /   { st = $2 }
-    /^  outcome: /  { oc = $2 }
-    /^  head_sha: / { hd = $2; gsub(/"/, "", hd) }
-    /^    [0-9]+,/ {
-      split($1, f, ",")
-      if (f[2] == "test" && f[4] != "completed" && f[4] != "skipped") bad = bad " test=" f[4]
-      if (f[2] == "lint" || f[2] ~ /^gate\./) {
-        checks++
-        if (f[4] != "completed") bad = bad " " f[2] "=" f[4]
-      }
-    }
-    END {
-      if (st != "completed") { print "the newest gate run is " (st == "" ? "missing" : st); exit }
-      if (oc != "passed" && oc != "passed-with-skips") { print "the newest gate run ended " oc; exit }
-      if (hd != sha) { print "the newest gate run checked " hd ", not " sha; exit }
-      if (checks == 0) { print "the newest gate run lists no lint or gate step"; exit }
-      if (bad != "") { print "checks not run or not passed:" bad; exit }
-      print "ok"
-    }')
-  if [ "$verdict" != "ok" ]; then
-    echo "baseline: push of '$branch' to origin refused: $verdict." >&2
-    echo "baseline: proof owner is local: ${owner#local }" >&2
-    echo "baseline: run the gate first: $gate_first $branch" >&2
-    status=1
-  fi
+  echo "baseline: push of '$branch' to origin refused: no gate record for tree ${tree:-unknown}." >&2
+  echo "baseline: proof owner is local: ${owner#local }" >&2
+  echo "baseline: run the gate first: baseline gate" >&2
+  status=1
 done
 exit $status
