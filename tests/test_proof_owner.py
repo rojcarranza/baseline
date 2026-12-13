@@ -8,7 +8,11 @@ Each expected line is typed by hand.
 """
 import json
 
-from baselinelib.checks import runs_on_default_branch, runs_on_pull_requests, workflow_triggers
+from baselinelib.checks import (
+    runs_on_default_branch,
+    runs_on_pull_requests,
+    workflow_triggers,
+)
 from tests import test_baseline as base
 from tests.fixtures import ROOT, baseline, make, run
 
