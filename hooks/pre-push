@@ -40,6 +40,7 @@ case "$1" in
 esac
 # inf/ is the prefix the Infinitary app gives task branches, and tmp/ the one it gives a branch pushed
 # only to request checks.
+# The type list stays equal to PROBE_BRANCHES in baselinelib/checks.py, which the proof-owner reader tries a push filter against.
 pattern='^refs/heads/(feat|fix|chore|test|refactor|docs|perf|ci|build|inf|tmp)/[a-z0-9][a-z0-9._-]*$'
 # A commit already on origin's default branch adds nothing a gate run could check. git runs this hook for
 # a --dry-run push too, so without this the dry run a task makes before its first edit is refused.

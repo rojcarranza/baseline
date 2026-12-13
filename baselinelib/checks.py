@@ -1,5 +1,4 @@
 """The checks, one per rule in rules/rules.json. Each returns (status, detail)."""
-import fnmatch
 import json
 import os
 import re
@@ -184,8 +183,24 @@ def workflow_triggers(text):
 # so a workflow in the pushed commit is not what runs there; only rule 3's no_ci check counts it.
 PR_EVENTS = {"pull_request", "merge_group"}
 DEFAULT_BRANCHES = ("main", "master")
-# Branch names the hook accepts, one per type: a push filter gives pull requests checks only when it lets them all in.
+# Branch names the hook accepts, one per type, kept equal to the type list in hooks/pre-push: a push filter gives pull requests checks only when it lets them all in.
 PROBE_BRANCHES = tuple(t + "/x" for t in ("feat", "fix", "chore", "test", "refactor", "docs", "perf", "ci", "build", "inf", "tmp"))
+
+
+def _glob(pattern):
+    """GitHub's branch pattern as a regular expression: ** is any characters, * and ? stay inside one path part."""
+    out, i = "", 0
+    while i < len(pattern):
+        two = pattern[i:i + 2]
+        if two == "**":
+            out, i = out + ".*", i + 2
+        elif pattern[i] == "*":
+            out, i = out + "[^/]*", i + 1
+        elif pattern[i] == "?":
+            out, i = out + "[^/]", i + 1
+        else:
+            out, i = out + re.escape(pattern[i]), i + 1
+    return out
 
 
 def _matches(patterns, branch):
@@ -193,7 +208,7 @@ def _matches(patterns, branch):
     included = False
     for pattern in patterns:
         negated = pattern.startswith("!")
-        if fnmatch.fnmatchcase(branch, pattern.removeprefix("!").replace("**", "*")):
+        if re.fullmatch(_glob(pattern.removeprefix("!")), branch):
             included = not negated
     return included
 
@@ -266,14 +281,16 @@ def test_entries(p):
     return [e for e in entries if isinstance(e, str) and e.strip() and not e.startswith("baseline tests")]
 
 
-COMMAND_SPLIT_RE = re.compile(r"&&|\|\||[;|(]")
+COMMAND_SEPARATOR_RE = re.compile(r"&&|\|\||[;|(]")
 
 
 def runs_entry(line, entry):
-    """True when a line of a workflow starts a command that is entry, the whole command and not a longer name."""
-    for segment in COMMAND_SPLIT_RE.split(line):
-        segment = segment.strip().removeprefix("- ").strip().removeprefix("run:").strip().lstrip("'\"")
-        if re.match(re.escape(entry) + r"(\s|['\"]|$)", segment):
+    """True when a command on a workflow line is entry, the whole command and not a longer name. A command starts at
+    the line's start or after a separator, and entry may itself hold a separator, so the rest of the line is matched."""
+    starts = [0] + [m.end() for m in COMMAND_SEPARATOR_RE.finditer(line)]
+    for start in starts:
+        rest = line[start:].strip().removeprefix("- ").strip().removeprefix("run:").strip().lstrip("'\"")
+        if re.match(re.escape(entry) + r"(\s|['\"]|$)", rest):
             return True
     return False
 
