@@ -174,7 +174,8 @@ The nightly suite (rule 13) may be `none: <reason>` when the claimed workflow al
 
 ### Baseline's own checks
 
-Baseline's workflow, `.github/workflows/checks.yml`, runs `scripts/gate` and `baseline lint .` on every pull request to main and on every push to main, on Linux, macOS and Windows.
+Baseline's workflow, `.github/workflows/checks.yml`, runs `scripts/gate` and `baseline lint .` on every pull request to main and on every push to main, on Linux and macOS.
+Windows is left out: the suite runs baseline's shell scripts and hooks as programs, and Windows cannot.
 Baseline is a public repository, so GitHub's standard runners cost nothing.
 No step calls a model.
 
