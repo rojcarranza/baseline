@@ -130,7 +130,8 @@ The setting is per project and is not set in the dotfiles global gate settings, 
 
 The shared hook lets a push reach the gate's remote, `no-mistakes`, as before.
 It also lets a crew push reach `origin` after a check-only gate run: skip intent, review and push, then push the same commit.
-`origin` takes a branch only when the gate's newest run for it finished at that exact commit, with its lint and gate steps run and passed.
+Two pushes to `origin` need no gate run: a `tmp/<words>` branch, which the app pushes only to request checks, and a commit already on origin's default branch, such as the dry run a task makes before its first edit (git runs the hook on `--dry-run`).
+Every other branch is taken only when the gate's newest run for it finished at that exact commit, with its lint and gate steps run and passed.
 The test step may be skipped: it is the AI test agent and `commands.test`, and the skip never reaches a gate step.
 So the tests run as a `gates` entry with `after: test`, and `baseline check` reports a gap while they sit under `commands.test`.
 Any other push to `origin` is refused, as is any other remote.
@@ -213,6 +214,7 @@ It rewrites only a doc that fails, so a doc within its listed count stays as it 
 
 `rules/test-rules.md` holds the rules for whoever writes or fixes a test, and the seventh working rule points every project to it.
 It asks three things of each test: it answers to six words (intent, fixture, failure, layer, owner and gate), it can fail, and its author saw it fail once.
+It also names how often the picker runs a test (T4): three times for each edited test file with no retries, and alone once, where the project's profile names `baseline tests`.
 
 The program checks the split between unit and integration tests.
 The profile names `unit_tests`, the command that runs only unit tests, and `unit_time_limit`, the seconds it allows one test, at most 60.

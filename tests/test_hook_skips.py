@@ -1,6 +1,6 @@
 """Pushes the shared pre-push hook lets through without a gate run.
 
-Intent source: BASE-46 part small-fixes. The app pushes tmp/<words> branches only to request checks, and git runs
+Intent: the app pushes tmp/<words> branches only to request checks, and git runs
 pre-push on a --dry-run push, which a task makes before its first edit.
 """
 from tests import test_baseline as base
@@ -14,14 +14,14 @@ class HookSkips(base.Sandbox):
     to_origin = base.Hook.to_origin
 
     def test_origin_takes_a_tmp_check_request_branch_without_a_gate_run(self):
-        """Intent: BASE-46 part small-fixes. The app pushes a tmp/<words> branch only to request checks."""
+        """Intent: the app pushes a tmp/<words> branch only to request checks, so origin takes it with no gate run."""
         failed = self.gate_run(outcome="failed")
         result = self.to_origin(failed, ref="refs/heads/tmp/check-windows-overlay")
         self.assertEqual((result.returncode, result.stderr), (0, ""))
         self.assertEqual(self.to_origin(failed, ref="refs/heads/inf/check-windows-overlay").returncode, 1)
 
     def test_a_dry_run_push_of_a_commit_already_on_the_default_branch_is_not_refused(self):
-        """Intent: BASE-46 part small-fixes. git runs pre-push on --dry-run, and a task makes one before its first edit."""
+        """Intent: git runs pre-push on --dry-run, and a task makes one before its first edit."""
         work = make(self.tmp, "docs")
         baseline(work, "apply")
         # The hook files are part of the setup commit, so main takes that commit first, as a merged setup does.

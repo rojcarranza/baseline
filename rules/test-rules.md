@@ -44,6 +44,9 @@ Every test answers to six words: intent, fixture, failure, layer, owner and gate
 
 ## T4. How many times a test runs
 
+This applies to a project whose profile names `baseline tests` as its test picker.
+A project with no picker keeps its agent app's own count.
+
 - `baseline tests` runs each edited test file three times, with no retries, and alone once.
   That count is the whole rule: it replaces any default of ten runs, such as an agent app's.
 - Nobody repeats those runs by hand, before or after the picker.
