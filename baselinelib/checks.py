@@ -658,12 +658,11 @@ def _proof_owner(p):
 
 
 def _quick_check(p):
-    status, detail = _profile_name(p, "quick_check", "quick check", False)
-    if status == PASS and p.profile()["quick_check"] != QUICK_CHECK:
-        return GAP, "the quick check is the gate run itself, so the profile names %s, not %s" % (QUICK_CHECK, p.profile()["quick_check"])
-    if status == PASS and QUICK_CHECK not in (p.read("AGENTS.md") or ""):
+    if not p.code_files():
+        return NOT_YET, "no code yet"
+    if QUICK_CHECK not in (p.read("AGENTS.md") or ""):
         return GAP, "AGENTS.md does not name the quick check: %s" % QUICK_CHECK
-    return status, detail
+    return PASS, "quick check: %s, named in AGENTS.md" % QUICK_CHECK
 
 
 def _test_picker(p):

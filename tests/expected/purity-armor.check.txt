@@ -9,7 +9,7 @@ GAP       8 issue-first      the issue and branch rule is not in the baseline bl
 NOT YET   9 github-settings  read only when asked: check --github
 NOT YET  10 infisical        no secrets yet
 GAP      11 tests-lint       commands.test runs in the no-mistakes test step, not as a gates entry: run baseline apply to move it into a gates entry
-GAP      12 quick-check      the profile names no quick check: add quick_check to .baseline/profile.json
+GAP      12 quick-check      AGENTS.md does not name the quick check: baseline gate
 GAP      13 test-picker      the profile names no test picker: add test_picker to .baseline/profile.json
 GAP      14 nightly-suite    the profile names no nightly suite: add nightly_suite to .baseline/profile.json
 NOT YET  15 vision           no VISION.md; vision works after about 30 merges

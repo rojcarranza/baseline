@@ -193,7 +193,6 @@ Write `.baseline/profile.json`. The program reads it. Leave out any key you cann
   "languages": ["swift"],
   "test_command": "swift test",
   "lint_steps": {"swift-format": "xcrun swift-format lint -s -r Sources Tests"},
-  "quick_check": "make quick",
   "test_picker": "baseline tests",
   "picker": {
     "test_files": ["*Tests/*Tests.swift"],
@@ -216,7 +215,6 @@ Write `.baseline/profile.json`. The program reads it. Leave out any key you cann
 - `test_command`: the command the project's own CI or scripts run, written exactly.
 - `lint_steps`: each lint command by a short name, written exactly.
   The baseline lint command runs every one and lists every failure.
-- `quick_check`: `baseline gate`, the one run before the push. The rule file names the same words.
 - `test_picker` and `nightly_suite`: the command that runs only the tests a change reaches, and the nightly full suite. `none: <reason>` is allowed for both.
 - `unit_tests`, `unit_time_limit` and `nightly_label`: the command that runs only unit tests, the seconds it allows one test (at most 60; 5 where the runner can limit a single test), and the label that sends a test to the nightly suite. `none: <reason>` is allowed for `unit_tests` and `nightly_label`.
 - `picker`: what `baseline tests` needs.

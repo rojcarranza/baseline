@@ -88,7 +88,7 @@ def counted(parent):
     counter = Path(parent) / "suite-runs"
     (work / ".baseline").mkdir()
     (work / ".baseline" / "profile.json").write_text(json.dumps({
-        "test_command": "echo run >> %s" % counter, "quick_check": "baseline gate"}))
+        "test_command": "echo run >> %s" % counter}))
     run(work, "git", "add", "-A")
     run(work, "git", "commit", "-qm", "chore: profile")
     baseline(work, "apply")

@@ -70,15 +70,13 @@ class QuickCheckNightlyAndFleet(base.Sandbox):
         (work / ".baseline").mkdir(exist_ok=True)
         (work / ".baseline" / "profile.json").write_text(json.dumps(values))
 
-    def test_quick_check_is_the_gate_run_named_in_the_profile_and_in_the_rule_file(self):
-        """Intent: BASE-46 part one-gate, the quick check is the same run that guards the push, baseline gate."""
+    def test_quick_check_is_the_gate_run_named_in_the_rule_file_only(self):
+        """Intent: BASE-46 part one-gate, the quick check is the same run that guards the push, baseline gate;
+        the captain chose that rule 12 reads the rule file alone and profiles drop the key."""
         work = make(self.tmp, "go")
         baseline(work, "apply")
-        self.profile(work, quick_check="make quick")
         self.assertEqual(base.Apply.check_line(work, "quick-check"),
-                         "GAP      12 quick-check      the quick check is the gate run itself, so the profile names baseline gate, not make quick")
-        self.profile(work, quick_check="baseline gate")
-        self.assertEqual(base.Apply.check_line(work, "quick-check"), "PASS     12 quick-check      quick check: baseline gate")
+                         "PASS     12 quick-check      quick check: baseline gate, named in AGENTS.md")
         (work / "AGENTS.md").write_text((work / "AGENTS.md").read_text().replace("`baseline gate`", "the gate"))
         self.assertEqual(base.Apply.check_line(work, "quick-check"),
                          "GAP      12 quick-check      AGENTS.md does not name the quick check: baseline gate")

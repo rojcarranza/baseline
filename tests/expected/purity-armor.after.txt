@@ -9,7 +9,7 @@ GAP       8 issue-first      rule in the block, but no hook checks branch names:
 NOT YET   9 github-settings  read only when asked: check --github
 NOT YET  10 infisical        no secrets yet
 PASS     11 tests-lint       the gate runs test and lint
-GAP      12 quick-check      the profile names no quick check: add quick_check to .baseline/profile.json
+PASS     12 quick-check      quick check: baseline gate, named in AGENTS.md
 GAP      13 test-picker      the profile names no test picker: add test_picker to .baseline/profile.json
 GAP      14 nightly-suite    the profile names no nightly suite: add nightly_suite to .baseline/profile.json
 NOT YET  15 vision           no VISION.md; vision works after about 30 merges
@@ -20,5 +20,5 @@ GAP      19 test-split       the profile names no unit test command: add unit_te
 PASS     20 auto-fix-off     auto_fix is 0 for every step: a failing check returns to the pusher
 PASS     21 crew-push        the rule file runs baseline gate, then git push origin <branch>, and no line starts a no-mistakes run
 PASS     22 proof-owner      proof owner: local, the push hook asks for a gate record for the pushed tree
-summary: 10 pass, 7 gap, 0 warning, 5 not yet
+summary: 11 pass, 6 gap, 0 warning, 5 not yet
 next: run baseline apply . to write the missing pieces

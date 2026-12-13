@@ -150,7 +150,7 @@ The baseline block's rule line says it: run `baseline gate`, then `git push orig
 `baseline apply` rewrites a `no-mistakes axi run` text in `AGENTS.md` or `CLAUDE.md`, and a `git push -o no-mistakes.skip=... no-mistakes <branch>` one, to `baseline gate`.
 `baseline check` shows a line that still starts a no-mistakes run or pushes to its remote as a gap on rule 21, with its file and line; apply leaves a plain push as written, because the words around it, such as "then PR" or "never origin", must change with it.
 A `gate_command` in the profile is no longer read, and rule 21 shows it as a gap.
-The quick check (rule 12) is the same run: the profile names `baseline gate`.
+The quick check (rule 12) is the same run: the rule file names `baseline gate`.
 
 ## Who owns the proof
 
@@ -305,7 +305,7 @@ The 22 rules, in `rules/rules.json`, each with an owner, an enforcer and when it
 | 9 | GitHub settings: delete merged branches; public projects protect main | github | check reads; a change asks you | day 0 |
 | 10 | Secrets live in Infisical | project | check program | first secret |
 | 11 | Tests and lint in the gate | baseline | gate | first code |
-| 12 | One quick-check command, `baseline gate`, named in the profile and the rule file | project | check program | first code |
+| 12 | One quick-check command, `baseline gate`, named in the rule file | project | check program | first code |
 | 13 | A test picker command, or `none: <reason>` | project | check program | first tests |
 | 14 | A nightly full suite on main, or `none: <reason>` | project | check program | first tests |
 | 15 | A vision file | project | reminder | about 30 merges |

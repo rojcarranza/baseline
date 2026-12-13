@@ -10,7 +10,6 @@
     "shellcheck": "shellcheck -f gcc hooks/pre-push templates/pre-push.shim .githooks/pre-push scripts/gate"
   },
   "uses_secrets": false,
-  "quick_check": "baseline gate",
   "test_picker": "none: the whole suite runs in about 65 seconds, and about 100 on a busy Mac",
   "nightly_suite": "none: no CI and no scheduler; the gate runs the whole suite on every push",
   "unit_tests": "none: every test builds a git working copy and runs the program, so all are integration tests",

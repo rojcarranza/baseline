@@ -33,7 +33,7 @@
     {"id": "tests-lint", "owner": "baseline", "enforcer": "gate", "when": "first code",
      "text": "Tests and lint for the language run in the gate"},
     {"id": "quick-check", "owner": "project", "enforcer": "check program", "when": "first code",
-     "text": "One quick-check command, `baseline gate`, named in the profile and in the rule file: the same run that guards the push, so it runs lint and the tests once"},
+     "text": "One quick-check command, `baseline gate`, named in the rule file: the same run that guards the push, so it runs lint and the tests once"},
     {"id": "test-picker", "owner": "project", "enforcer": "check program", "when": "first tests",
      "text": "A test picker command, named in the profile, runs only the tests a change reaches; none: <reason> says why a project has none"},
     {"id": "nightly-suite", "owner": "project", "enforcer": "check program", "when": "first tests",
