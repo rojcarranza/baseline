@@ -3,7 +3,7 @@
 Intent source: the proof-owner rule in rules/rules.json. The profile's proof_owner names local or ci:<workflow>;
 the reader answers ci only when that workflow is in the pushed commit, gives a pull request checks and runs
 the project's test entry, and answers local with the reason otherwise. The push hook, check, apply and rules
-11, 12 and 14 ask it.
+11 and 14, and baseline gate, ask it.
 Each expected line is typed by hand.
 """
 import json
@@ -196,6 +196,21 @@ class Check(Projects):
             work = self.project(claim, workflow, extra)
             (work / ".no-mistakes.yaml").write_text('no_ci: true\ncommands:\n  lint: "baseline lint ."\n')
             self.assertEqual(self.line(work, "tests-lint"), want)
+
+
+class GateTestEntry(Projects):
+    def test_a_ci_project_runs_only_a_picker_entry_never_a_gates_entry_for_the_whole_suite(self):
+        """Intent: the approved plan's words, in a ci project the local check is lint and picked tests."""
+        from baselinelib.gate import test_commands
+        from baselinelib.project import Project
+        full = 'gates:\n  - name: tests\n    after: test\n    command: "%s"\n' % TEST
+        for claim, workflow, want in ((CLAIM, ON_PR, []), (None, None, [TEST])):
+            work = self.project(claim, workflow)
+            (work / ".no-mistakes.yaml").write_text(full)
+            self.assertEqual(test_commands(Project(work)), want)
+        picked = self.project(CLAIM, ON_PR, {"test_picker": "baseline tests"})
+        (picked / ".no-mistakes.yaml").write_text(full + '  - name: picked\n    after: test\n    command: "baseline tests"\n')
+        self.assertEqual(test_commands(Project(picked)), ["baseline tests"])
 
 
 class Apply(Projects):

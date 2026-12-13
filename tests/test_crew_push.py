@@ -1,7 +1,7 @@
 """Rule 21, crew push: the rule file carries the line run baseline gate, then git push origin, and no line starts a no-mistakes run.
 
 Intent source: BASE-46 part one-gate, which replaces issue #66's crew skip list. The rule files below quote real
-projects' lines: a Go project's code block before its fix, and a skills project's prose.
+projects' lines: a Go project's code block, whole, before its fix, and a skills project's prose.
 """
 from tests import test_baseline as base
 from tests.fixtures import baseline, make, run
@@ -18,8 +18,9 @@ Push through `git push no-mistakes <branch>`, never `origin`: the
 OLD_CREW = """# app - instructions for agents
 ## Run and test
 ```bash
-no-mistakes axi run --skip pr,document,ci,test,intent,review,push --intent-file <file> --wait 9m   # the gate for crew pushes
+no-mistakes axi run --skip pr,document,ci,test,intent,review,push --intent-file <file> --wait 9m   # the gate for crew pushes; a plain `git push no-mistakes` pauses at an approval question, so use this, then `git push origin <branch>`
 ```
+People push with `git push -o no-mistakes.skip=pr,document,ci,test,intent,review,push no-mistakes <branch>`, then `git push origin <branch>`.
 Once the gate run passes, push the same commit with `git push origin <branch>`.
 """
 PASS = "PASS     21 crew-push        the rule file runs baseline gate, then git push origin <branch>, and no line starts a no-mistakes run"
@@ -49,10 +50,13 @@ class CrewPush(base.Sandbox):
 
     def test_an_old_gate_run_line_is_a_gap_until_apply_rewrites_it(self):
         work = self.rule_file("AGENTS.md", OLD_CREW)
-        self.assertIn("a line at AGENTS.md:4 starts a no-mistakes run", self.crew_push(work))
+        self.assertIn("a line at AGENTS.md:4, AGENTS.md:6 starts a no-mistakes run", self.crew_push(work))
         baseline(work, "apply")
-        self.assertEqual(self.crew_push(work), PASS)
-        self.assertIn("```bash\nbaseline gate   # the gate for crew pushes\n```", (work / "AGENTS.md").read_text())
+        text = (work / "AGENTS.md").read_text()
+        self.assertIn("baseline gate   # the gate for crew pushes; a plain `git push no-mistakes` pauses", text)
+        self.assertIn("People push with `baseline gate`, then `git push origin <branch>`.", text)
+        # The plain push named inside the comment stays as written, because the words around it change with it.
+        self.assertIn("a line at AGENTS.md:4 starts a no-mistakes run", self.crew_push(work))
 
     def test_apply_writes_the_crew_line_into_the_block_and_check_passes(self):
         """Intent: every project's rule line says run baseline gate, then git push origin <branch>."""
@@ -73,5 +77,6 @@ class CrewPush(base.Sandbox):
         """Intent: review finding, a --skip on git rebase or cargo test is not the gate's and must stay as written."""
         text = "- If it conflicts, run git rebase --skip to drop it.\n- Run `cargo test -- --skip slow_tests`.\n"
         work = self.rule_file("AGENTS.md", text)
+        self.assertTrue(self.crew_push(work).startswith("PASS     21 crew-push "))
         baseline(work, "apply")
         self.assertEqual((work / "AGENTS.md").read_text().split("<!-- baseline:start")[0], text)

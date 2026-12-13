@@ -8,7 +8,7 @@ GAP       7 size-limit       the gate does not run baseline size
 GAP       8 issue-first      the issue and branch rule is not in the baseline block
 NOT YET   9 github-settings  read only when asked: check --github
 NOT YET  10 infisical        no secrets yet
-GAP      11 tests-lint       commands.test runs only in the gate's test step, which crew pushes skip: run baseline apply to move it into a gates entry
+GAP      11 tests-lint       commands.test is read only by the no-mistakes test step, not by a gates entry: run baseline apply to move it into a gates entry
 GAP      12 quick-check      the profile names no quick check: add quick_check to .baseline/profile.json
 GAP      13 test-picker      the profile names no test picker: add test_picker to .baseline/profile.json
 GAP      14 nightly-suite    the profile names no nightly suite: add nightly_suite to .baseline/profile.json
@@ -18,7 +18,7 @@ GAP      17 lint-steps       the gate's lint does not run baseline lint .
 NOT YET  18 install-scripts  no npm packages
 GAP      19 test-split       the profile names no unit test command: add unit_tests to .baseline/profile.json
 GAP      20 auto-fix-off     auto_fix must be 0 for rebase, lint, test, document, ci, review: the gate never commits fixes
-PASS     21 crew-push        the rule file runs baseline gate, then git push origin <branch>, and no line starts a no-mistakes run
+PASS     21 crew-push        no line starts a no-mistakes run; rule 1 asks for the baseline block that carries the baseline gate line
 PASS     22 proof-owner      proof owner: local, the push hook asks for a gate record for the pushed tree
 summary: 2 pass, 14 gap, 0 warning, 6 not yet
 next: run baseline apply . to write the missing pieces

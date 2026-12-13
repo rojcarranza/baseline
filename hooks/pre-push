@@ -6,13 +6,13 @@
 # tree has a record. Three pushes need none: a tmp/ branch, a commit already on origin's default branch, and a
 # commit of a project whose ci owns the proof: baseline proof-owner answers that from the pushed commit's own
 # files, and anything but ci means a record is asked.
-# The gate sets NO_MISTAKES_GATE for every agent it starts. A gate agent never pushes: the gate pushes
+# no-mistakes sets NO_MISTAKES_GATE for every agent it starts. Such an agent never pushes: no-mistakes pushes
 # the branch itself once every step passes.
 if [ -n "${NO_MISTAKES_GATE:-}" ]; then
   echo "baseline: push to '$1' refused from a no-mistakes gate agent. The gate pushes the branch itself once every step passes." >&2
   exit 1
 fi
-# The gate's run worktrees share its repository and take their hooks from its hooks folder, where
+# no-mistakes' run worktrees share its repository and take their hooks from its hooks folder, where
 # baseline apply puts this hook's shim. Only the gate's push step pushes from there, and it pushes to
 # a URL, never to a named remote, so git passes that URL as both $1 and $2.
 common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || :)

@@ -466,6 +466,8 @@ def _crew_push(p):
         problems.append(".baseline/profile.json gate_command is no longer read: remove it")
     if problems:
         return GAP, "; ".join(problems)
+    if not found:
+        return PASS, "no line starts a no-mistakes run; rule 1 asks for the baseline block that carries the baseline gate line"
     return PASS, "the rule file runs baseline gate, then git push origin <branch>, and no line starts a no-mistakes run"
 
 
@@ -563,8 +565,8 @@ def _tests_lint(p):
     own_lint = own_lint_segments(commands.get("lint", ""))
     if "baseline lint" in commands.get("lint", "") and isinstance(p.profile().get("lint_steps"), dict):
         own_lint = own_lint or list(p.profile()["lint_steps"])
-    # Crew pushes skip the gate's test step, and commands.test with it, so only a gates entry after the test step
-    # runs the tests on every push.
+    # commands.test is read only by the no-mistakes test step, so only a gates entry after the test step
+    # runs under both no-mistakes and baseline gate.
     suite = any(g.get("after") == "test" for g in p.gates())
     # The pull request's checks run the whole suite there, so the gate needs lint only.
     ci = proof_owner(p).owner == "ci"
@@ -573,7 +575,7 @@ def _tests_lint(p):
     if missing:
         return GAP, "the gate has no %s command" % " or ".join(missing)
     if not suite:
-        return GAP, "commands.test runs only in the gate's test step, which crew pushes skip: run baseline apply to move it into a gates entry"
+        return GAP, "commands.test is read only by the no-mistakes test step, not by a gates entry: run baseline apply to move it into a gates entry"
     return PASS, "the gate runs lint, and the project's ci runs the tests on pull requests" if ci else "the gate runs test and lint"
 
 
@@ -671,7 +673,7 @@ def _test_picker(p):
         if found:
             return GAP, found[0]
         if not any(g.get("after") == "test" and g.get("command", "").startswith("baseline tests") for g in p.gates()):
-            return GAP, "no gates entry after the test step runs baseline tests, so crew pushes never run it: run baseline apply"
+            return GAP, "no gates entry after the test step runs baseline tests: run baseline apply"
     return status, detail
 
 

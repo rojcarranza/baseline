@@ -18,7 +18,7 @@ GAP      17 lint-steps       the gate's lint does not run baseline lint .
 NOT YET  18 install-scripts  no npm packages
 NOT YET  19 test-split       no tests yet
 GAP      20 auto-fix-off     .no-mistakes.yaml missing
-PASS     21 crew-push        the rule file runs baseline gate, then git push origin <branch>, and no line starts a no-mistakes run
+PASS     21 crew-push        no line starts a no-mistakes run; rule 1 asks for the baseline block that carries the baseline gate line
 PASS     22 proof-owner      proof owner: local, the push hook asks for a gate record for the pushed tree
 summary: 2 pass, 11 gap, 0 warning, 9 not yet
 next: run baseline apply . to write the missing pieces

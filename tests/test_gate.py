@@ -143,3 +143,15 @@ class Gate(base.Sandbox):
         self.assertEqual(len(self.log(work)), 1)
         self.assertTrue(re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ tree=[0-9a-f]{40} result=pass lint=\d+\.\ds tests=\d+\.\ds",
                                      self.log(work)[0]))
+
+    def test_a_step_that_rewrites_a_tracked_file_leaves_no_record(self):
+        """Intent: review finding, a record names a tree that passed as committed, so a step that changes it fails the gate."""
+        work, counter = counted(self.tmp)
+        (work / ".no-mistakes.yaml").write_text((work / ".no-mistakes.yaml").read_text().replace(
+            "echo run >> %s" % counter, "echo formatted >> README.md"))
+        run(work, "git", "add", "-A")
+        run(work, "git", "commit", "-qm", "chore: formatter")
+        result = baseline(work, "gate")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("gate: failed: changed tracked files (README.md); no record written", result.stdout.splitlines())
+        self.assertFalse((self.common_path(work) / "baseline" / "gate-records" / self.tree(work)).exists())

@@ -158,7 +158,7 @@ Every project has one proof owner, named in `.baseline/profile.json` as `proof_o
 `local` is the default: the push hook asks for a gate record for the pushed tree, as above.
 `ci:<workflow file>`, such as `ci:.github/workflows/ci.yml`, says the project's own workflow runs the gate on every pull request.
 The hook then asks for no record.
-One reader, `baseline proof-owner`, decides, and the hook, `baseline check`, `baseline apply` and rules 11, 12 and 14 all ask it.
+One reader, `baseline proof-owner`, decides, and the hook, `baseline check`, `baseline apply`, `baseline gate` and rules 11 and 14 all ask it.
 It answers `ci` only when all three hold, read from the pushed commit when the hook asks and from the working copy otherwise:
 1. the named file is under `.github/workflows` and is in the project;
 2. it gives a pull request checks: it runs on `pull_request` or `merge_group` for main or master, or on a push that every branch other than main and master gets, with `branches`, `branches-ignore` and `!` read as GitHub reads them;
@@ -320,7 +320,7 @@ The 22 rules, in `rules/rules.json`, each with an owner, an enforcer and when it
 ## The test picker
 
 `baseline tests` is the gate's test entry in a project whose profile names `"test_picker": "baseline tests"`.
-It is a `gates` entry with `after: test`, not `commands.test`: crew pushes skip the gate's test step, and `commands.test` with it.
+It is a `gates` entry with `after: test`, not `commands.test`, which only the no-mistakes test step reads.
 `baseline apply` writes that entry and moves an existing `commands.test` into it, and `baseline check` reports a gap until an entry runs `baseline tests`.
 It compares the branch with the default branch (`origin/HEAD`, then `origin/main`, `origin/master`, `main`, `master`) and adds uncommitted and new files.
 It reads the `picker` block from that default branch, so a change cannot loosen its own gate, and uses the branch's own block only while the default branch has none.

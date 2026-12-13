@@ -396,8 +396,8 @@ class Settings(Picker):
                          "GAP      13 test-picker      picker.run must name the tests with one of {files}, {dirs}, {modules}, {only}, {classes}")
         (work / ".baseline" / "profile.json").write_text(json.dumps(
             {"test_command": "python3 -m unittest", "test_picker": "baseline tests", "picker": PYTHON_PICKER}))
-        no_entry = ("GAP      13 test-picker      no gates entry after the test step runs baseline tests,"
-                    " so crew pushes never run it: run baseline apply")
+        no_entry = ("GAP      13 test-picker      no gates entry after the test step runs baseline tests:"
+                    " run baseline apply")
         self.assertEqual(base.Apply.check_line(work, "test-picker"), no_entry)
         (work / ".no-mistakes.yaml").write_text("commands:\n  test: \"baseline tests\"\n")
         self.assertEqual(base.Apply.check_line(work, "test-picker"), no_entry)
@@ -405,7 +405,7 @@ class Settings(Picker):
         self.assertEqual(base.Apply.check_line(work, "test-picker"), "PASS     13 test-picker      test picker: baseline tests")
 
     def test_setup_moves_an_existing_gate_test_command_into_the_picker_entry(self):
-        # An earlier baseline setup wrote the full suite as commands.test, which crew pushes skip.
+        # An earlier baseline setup wrote the full suite as commands.test, which only the no-mistakes test step reads.
         work = self.project({**PYTHON, ".no-mistakes.yaml": (
             "no_ci: true\nallow_repo_commands: false\ncommands:\n  lint: \"baseline lint .\"\n"
             "  test: \"python3 -m unittest discover -s tests -t .\"\n")},

@@ -136,7 +136,7 @@ def _commands_test(lines):
 
 def _take_commands_test(lines, notes):
     """Remove commands.test and the comment lines right above it; return its value as written and those comments.
-    Crew pushes skip commands.test along with the test step."""
+    No-mistakes reads commands.test only in its own test step, not in a gates entry."""
     index = _commands_test(lines)
     if index is None:
         return lines, None, []
@@ -151,8 +151,8 @@ def _take_commands_test(lines, notes):
 
 
 def _add_test_gate(lines, value, notes, comments=()):
-    """The tests run as a gates entry after the test step, never as commands.test: crew pushes skip the
-    test step, which is the AI test agent, and commands.test is skipped with it. value is written as given."""
+    """The tests run as a gates entry after the test step, never as commands.test, which only no-mistakes'
+    own test step reads. value is written as given."""
     start = next((i for i, l in enumerate(lines) if l.startswith("gates:")), None)
     if start is None:
         return lines + ["gates:"] + ["  " + c for c in comments] + ["  - name: tests", "    after: test", "    command: " + value]
