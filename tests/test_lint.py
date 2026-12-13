@@ -271,7 +271,9 @@ class Rules(base.Sandbox):
         work = set_up(self, {})
         self.assertEqual(base.Apply.check_line(work, "lint-steps"),
                          "GAP      17 lint-steps       no lint step runs a linter for go (golangci-lint)")
-        commit(work, {".baseline/profile.json": json.dumps({"test_command": "go test ./...", "lint_steps": {"go": "golangci-lint run"}})})
+        # A stand-in that runs on every computer: apply lists only a step that ran, and golangci-lint is not
+        # installed everywhere. The language check reads only that the step's command names golangci-lint.
+        commit(work, {".baseline/profile.json": json.dumps({"test_command": "go test ./...", "lint_steps": {"go": "echo golangci-lint run"}})})
         run(work, "git", "branch", "-qD", "chore/baseline-setup")
         base.baseline(work, "apply")
         self.assertEqual(base.Apply.check_line(work, "lint-steps"),
