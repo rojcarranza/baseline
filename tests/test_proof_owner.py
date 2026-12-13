@@ -231,4 +231,4 @@ class HookInAScratchClone(Projects):
     def test_a_local_project_is_asked_for_proof_as_before(self):
         pushed, _ = self.push(None, ON_PR)
         self.assertNotEqual(pushed.returncode, 0)
-        self.assertIn("baseline: proof owner is local: the profile makes no ci claim.", pushed.stderr)
+        self.assertIn("baseline: proof owner is local: the profile makes no ci claim", pushed.stderr)

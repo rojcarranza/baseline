@@ -98,7 +98,7 @@ while read -r _ local_sha remote_ref _; do
     }')
   if [ "$verdict" != "ok" ]; then
     echo "baseline: push of '$branch' to origin refused: $verdict." >&2
-    echo "baseline: proof owner is local: ${owner#local }." >&2
+    echo "baseline: proof owner is local: ${owner#local }" >&2
     echo "baseline: run the gate first: $gate_first $branch" >&2
     status=1
   fi
