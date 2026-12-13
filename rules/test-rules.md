@@ -42,6 +42,16 @@ Every test answers to six words: intent, fixture, failure, layer, owner and gate
 - See it fail, restore the code, and report the break and the failure.
 - A test you cannot make fail is yours to repair: make it able to fail, or cut its name and checks to what it proves, and say which.
 
+## T4. How many times a test runs
+
+This applies to a project whose profile names `baseline tests` as its test picker.
+A project with no picker keeps its agent app's own count.
+
+- `baseline tests` runs each edited test file three times, with no retries, and alone once.
+  That count is the whole rule: it replaces any default of ten runs, such as an agent app's.
+- Nobody repeats those runs by hand, before or after the picker.
+  A test that passes the picker's three runs has passed the repeat rule.
+
 ## What the program checks
 
 - **No retries, no new sleeps.** `baseline lint` refuses every test retry setting, and a sleep in a test beyond the ones listed at setup.

@@ -101,7 +101,9 @@ flowchart TD
     remote -->|origin| name
     name -->|no| refuse
     name -->|yes, no-mistakes| gate[gate runs]
-    name -->|yes, origin| run{newest gate run passed<br/>at this exact commit,<br/>lint and gate steps run?}
+    name -->|yes, origin| skip{tmp/ branch, or commit<br/>already on the default branch?}
+    skip -->|yes| origin
+    skip -->|no| run{newest gate run passed<br/>at this exact commit,<br/>lint and gate steps run?}
     run -->|no| refuse
     run -->|yes| origin[branch reaches origin]
 ```

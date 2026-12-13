@@ -902,6 +902,7 @@ class Hook(Sandbox):
         run(self.tmp, "git", "init", "-q", "--bare", str(remote))
         run(work, "git", "remote", "set-url", "origin", str(remote))
         run(work, "git", "config", "core.hooksPath", ".githooks")
+        run(work, "git", "commit", "-q", "--allow-empty", "-m", "fix: a")
         env = {"BASELINE_HOME": str(self.tmp / "none"), **self.gate_run(head=self.OTHER)}
         direct = run(work, "git", "push", "origin", "HEAD:refs/heads/fix/a", env=env)
         self.assertIn("push of 'fix/a' to origin refused", direct.stderr)

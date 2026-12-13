@@ -5,7 +5,8 @@
 # skipped, then the same commit goes to origin. origin takes a branch only when the gate's newest
 # run for it finished at that exact commit with its lint and gate steps run and passed. The test
 # step may be skipped: it is the AI test agent and commands.test, so baseline keeps a project's
-# tests in gates entries after it, which a skip never skips.
+# tests in gates entries after it, which a skip never skips. Two pushes need no gate run: a tmp/ branch,
+# and a commit already on origin's default branch.
 # The gate sets NO_MISTAKES_GATE for every agent it starts. A gate agent never pushes: the gate pushes
 # the branch itself once every step passes.
 if [ -n "${NO_MISTAKES_GATE:-}" ]; then
@@ -36,19 +37,31 @@ case "$1" in
     exit 1
     ;;
 esac
-# inf/ is the prefix the Infinitary app gives task branches.
-pattern='^refs/heads/(feat|fix|chore|test|refactor|docs|perf|ci|build|inf)/[a-z0-9][a-z0-9._-]*$'
+# inf/ is the prefix the Infinitary app gives task branches, and tmp/ the one it gives a branch pushed
+# only to request checks.
+pattern='^refs/heads/(feat|fix|chore|test|refactor|docs|perf|ci|build|inf|tmp)/[a-z0-9][a-z0-9._-]*$'
+# A commit already on origin's default branch adds nothing a gate run could check. git runs this hook for
+# a --dry-run push too, so without this the dry run a task makes before its first edit is refused.
+on_default_branch() {
+  for ref in refs/remotes/origin/HEAD refs/remotes/origin/main refs/remotes/origin/master; do
+    git merge-base --is-ancestor "$1" "$ref" 2>/dev/null && return 0
+  done
+  return 1
+}
 zero=0000000000000000000000000000000000000000
 status=0
 while read -r _ local_sha remote_ref _; do
   [ "$local_sha" = "$zero" ] && continue
   if ! printf '%s\n' "$remote_ref" | grep -Eq "$pattern"; then
-    echo "baseline: branch '$remote_ref' must be named <type>/<topic> (feat, fix, chore, test, refactor, docs, perf, ci, build or inf)" >&2
+    echo "baseline: branch '$remote_ref' must be named <type>/<topic> (feat, fix, chore, test, refactor, docs, perf, ci, build, inf or tmp)" >&2
     status=1
     continue
   fi
   [ "$remote" = origin ] || continue
   branch=${remote_ref#refs/heads/}
+  # A tmp/ branch is a throwaway that only asks for checks, so no gate run is asked for.
+  case "$branch" in tmp/*) continue ;; esac
+  on_default_branch "$local_sha" && continue
   if ! run=$(no-mistakes axi status --branch "$branch" 2>&1); then
     echo "baseline: push of '$branch' to origin refused: could not read the gate's runs for it." >&2
     status=1
