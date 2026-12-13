@@ -173,6 +173,9 @@ def workflow_triggers(text):
     triggers = {}
     for event, value, children in walked:
         filters = _filters(children)
+        # GitHub reads ?, + and [] in a branch pattern as repetition and a character class; the reader models none.
+        if any(c in pattern for key in ("branches", "branches-ignore") for pattern in filters.get(key, []) for c in "?+["):
+            filters["?"] = []
         if value == "?" or (value and value not in ("{}", "[]", "null", "~")):
             filters["?"] = []
         triggers[event] = filters
@@ -188,7 +191,8 @@ PROBE_BRANCHES = tuple(t + "/x" for t in ("feat", "fix", "chore", "test", "refac
 
 
 def _glob(pattern):
-    """GitHub's branch pattern as a regular expression: ** is any characters, * and ? stay inside one path part."""
+    """GitHub's branch pattern as a regular expression: ** is any characters and * stays inside one path part.
+    A pattern with ?, + or [ never gets here: workflow_triggers marks its event unread."""
     out, i = "", 0
     while i < len(pattern):
         two = pattern[i:i + 2]
@@ -196,8 +200,6 @@ def _glob(pattern):
             out, i = out + ".*", i + 2
         elif pattern[i] == "*":
             out, i = out + "[^/]*", i + 1
-        elif pattern[i] == "?":
-            out, i = out + "[^/]", i + 1
         else:
             out, i = out + re.escape(pattern[i]), i + 1
     return out

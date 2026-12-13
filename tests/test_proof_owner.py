@@ -134,7 +134,9 @@ class Reader(Projects):
         self.assertIs(runs_on_pull_requests(HEAD % "  push:\n    branches: ['**', '!main']"), True)
         self.assertIs(runs_on_pull_requests(HEAD % "  push:\n    branches: ['*']"), False)
         self.assertIs(runs_on_pull_requests(HEAD % "  push:\n    branches: ['*', '*/**']"), True)
-        self.assertIs(runs_on_pull_requests(HEAD % "  pull_request:\n    branches: ['m?in']"), True)
+        for pattern in ("m?in", "ma+in", "[m]ain"):
+            self.assertIsNone(runs_on_pull_requests(HEAD % ("  pull_request:\n    branches: ['%s']" % pattern)))
+        self.assertIsNone(runs_on_pull_requests(HEAD % "  push:\n    branches-ignore: ['release-?']"))
         self.assertIs(runs_on_pull_requests(HEAD % "  push:\n    branches-ignore: [main]"), True)
         self.assertIs(runs_on_pull_requests(HEAD % "  pull_request:\n    branches: ['release/**']"), False)
         self.assertIs(runs_on_pull_requests(HEAD % "  pull_request:\n    branches: ['**', '!main', '!master']"), False)
