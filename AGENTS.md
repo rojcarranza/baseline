@@ -9,7 +9,7 @@ The skill is `skills/baseline/SKILL.md`, the program is `bin/baseline`, and the 
 ## Run and test
 - Run: `bin/baseline help`
 - Quick check and gate, one run before the one push: `bin/baseline gate` (`baseline gate` where installed)
-- Tests: `scripts/gate`, the test entry `baseline gate` runs
+- Tests: `scripts/gate`, the test entry the checks workflow runs on every pull request; `baseline gate` runs lint only
 <!-- baseline:start v3 - kept current by baseline -->
 ## Working rules
 - Find or create the issue first. Name the branch `<type>/<short-topic>`.

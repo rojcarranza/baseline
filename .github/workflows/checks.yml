@@ -2,8 +2,8 @@ name: checks
 
 # The proof for baseline's own pull requests: the gate's test entry and lint, on Linux and macOS, where
 # past failures showed that only another system finds them. No step calls a model.
-# Windows is left out: the suite runs the project's shell scripts and hooks as programs, which Windows
-# cannot execute (WinError 193), so a Windows run fails many tests for that reason alone.
+# Windows is left out: the suite assumes a POSIX system and about 30 of its 194 tests fail there (hooks and
+# scripts started as programs, line endings in files the tests write, Windows paths passed to sh -c, signal.SIGHUP).
 on:
   pull_request:
     branches: [main]

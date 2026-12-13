@@ -175,7 +175,7 @@ The nightly suite (rule 13) may be `none: <reason>` when the claimed workflow al
 ### Baseline's own checks
 
 Baseline's workflow, `.github/workflows/checks.yml`, runs `scripts/gate` and `baseline lint .` on every pull request to main and on every push to main, on Linux and macOS.
-Windows is left out: the suite runs baseline's shell scripts and hooks as programs, and Windows cannot.
+Windows is left out: the suite assumes a POSIX system, and about 30 of its 194 tests fail on Windows, from starting hooks and scripts as programs, line endings in files the tests write, Windows paths passed to `sh -c`, `signal.SIGHUP`, and doctor, fleet and picker output.
 Baseline is a public repository, so GitHub's standard runners cost nothing.
 No step calls a model.
 Baseline's profile names `proof_owner` as `ci:.github/workflows/checks.yml`, so its push hook asks for no gate record and its gate runs lint only.
@@ -367,6 +367,6 @@ rules/test-rules.md        the test rules every project's rule file points to
 hooks/pre-push             the shared hook the project shims point to
 templates/                 the starter AGENTS.md and the hook shim
 tests/                     sample projects and the report each one must print
-scripts/gate               the test entry `baseline gate` runs: the project's own check and tests
+scripts/gate               the test entry the checks workflow runs: the project's own check and tests
 ARCHITECTURE.md            how the parts fit together, drawn in Mermaid
 ```
