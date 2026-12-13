@@ -128,7 +128,7 @@ It refuses a working copy with uncommitted changes, so it checks what the push c
 On the committed tree it runs the profile's lint steps through `baseline lint`, then the project's test entry, and lists every failure in one report.
 The test entry is `baseline tests` where the profile names the picker, else the profile's `test_command`, then each command in the profile's `extra_tests` list.
 Extra tests are for checks the picker and the test command do not reach, such as guard scripts; they always run, ci project included.
-A project whose ci owns the proof runs the picker only.
+A project whose ci owns the proof runs the picker and the extra tests, never `test_command`.
 It does not rebase and needs no intent file.
 The gate runs nothing of no-mistakes.
 
@@ -169,7 +169,7 @@ The hook prints that reason when it refuses a push.
 `baseline check` shows the fact under rule 20.
 A `ci` claim the files do not back is a gap there.
 In a ci project the tests-lint rule asks for lint only.
-The gate run of such a project is lint and picked tests, never the whole suite.
+The gate run of such a project is lint, picked tests and extra tests, never the whole suite.
 The nightly suite (rule 13) may be `none: <reason>` when the claimed workflow also runs on pushes to main, because that run counts as the nightly suite.
 No project claims `ci` yet, baseline included.
 

@@ -236,8 +236,8 @@ class ExtraTestsCheck(Projects):
 
 
 class GateTestEntry(Projects):
-    def test_a_ci_project_runs_only_a_picker_entry_never_the_whole_suite(self):
-        """Intent: the approved plan's words, in a ci project the local check is lint and picked tests."""
+    def test_a_ci_project_runs_the_picker_and_extra_tests_never_the_whole_suite(self):
+        """Intent: the approved plan's words, in a ci project the local check is lint and picked tests; the captain's extra-key choice adds the profile's extra tests."""
         from baselinelib.gate import test_commands
         from baselinelib.project import Project
         guards = {"extra_tests": ["scripts/guards.sh"]}
