@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 
 from . import apply, checks, doctor, fleet, gated, lint, picker, readme, scan, size
-from .project import HOME, Project, UsageError
+from .project import HOME, CommitProject, Project, UsageError
 
 README_LINK = "https://github.com/rojcarranza/baseline#how-the-rule-file-is-set-up"
 USAGE = """baseline - one standard setup for personal projects
@@ -23,6 +23,9 @@ commands:
                               run only the tests the change reaches, as the profile's picker block says: edited
                               tests three times and alone once; everything when the change is empty, unreadable
                               or touches shared setup; exit 1 when a run fails or the time budget runs out
+  proof-owner [--commit=<ref>] [project]
+                              who owns the project's proof, ci or local, and why: one line, ci or local first;
+                              from the project's files, or from the commit the push hook is asked about
   readme [--write]            check the README's seven rules against rules/rules.json, or rewrite them
 
 project defaults to the current folder. With no command, baseline shows the project's state.
@@ -65,6 +68,8 @@ def main(argv, out=print):
     flags, positional = _split(rest)
     base = [f.split("=", 1)[1] for f in flags if command == "tests" and f.startswith("--base=")]
     flags = [f for f in flags if not (command == "tests" and f.startswith("--base="))]
+    commit = [f.split("=", 1)[1] for f in flags if command == "proof-owner" and f.startswith("--commit=")]
+    flags = [f for f in flags if not (command == "proof-owner" and f.startswith("--commit="))]
     unknown = [f for f in flags if f not in ALLOWED_FLAGS.get(command, set())]
     if unknown and command != "help":
         out("error: unknown option '%s' for '%s'" % (unknown[0], command or "baseline"))
@@ -87,6 +92,14 @@ def main(argv, out=print):
         if command == "readme":
             target = Path(positional[0]) if positional else HOME / "README.md"
             return readme.run(target, "--write" in flags, out)
+        if command == "proof-owner":
+            if len(commit) > 1 or (commit and not commit[0]) or len(positional) > 1:
+                raise UsageError("proof-owner takes one --commit=<ref> and one project")
+            path = positional[0] if positional else "."
+            project = CommitProject(path, commit[0]) if commit else Project(path)
+            proof = checks.proof_owner(project)
+            out("%s %s" % (proof.owner, proof.reason))
+            return 0
         if command in ("", "check", "apply", "lint", "scan", "size", "tests"):
             path = positional[0] if positional else "."
             project = Project(path)

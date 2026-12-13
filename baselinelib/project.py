@@ -194,3 +194,24 @@ class Project:
 
     def gate_command(self):
         return self.profile().get("gate_command", DEFAULT_GATE)
+
+
+class CommitProject(Project):
+    """A project read from one commit instead of its working copy, so a reader answers for what a push carries."""
+
+    def __init__(self, path, commit):
+        super().__init__(path)
+        self.commit = commit
+        if git(self.root, "cat-file", "-e", commit + "^{commit}", check=False).returncode != 0:
+            raise UsageError("not a commit in this working copy: %s" % commit)
+
+    def read(self, rel):
+        out = git(self.root, "cat-file", "blob", "%s:%s" % (self.commit, rel), check=False)
+        return out.stdout if out.returncode == 0 else None
+
+    def exists(self, rel):
+        return git(self.root, "cat-file", "-e", "%s:%s" % (self.commit, rel), check=False).returncode == 0
+
+    def files(self):
+        out = git(self.root, "ls-tree", "-r", "--name-only", "-z", self.commit).stdout
+        return sorted(n for n in out.split("\0") if n)

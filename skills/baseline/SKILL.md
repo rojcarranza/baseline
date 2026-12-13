@@ -84,7 +84,12 @@ Read before you change anything.
    A file generator gets a step that runs it and fails when its output differs from the committed files.
    Where the code has layers, a step checks their imports: depguard in golangci-lint for Go, package targets for Swift.
 3. **Gate.** Read .no-mistakes.yaml if it exists. Note its commands, its gates entries and whether the project has CI workflows; only a workflow that runs on `push`, `pull_request`, `pull_request_target` or `merge_group` is CI, so a project whose workflows run only by hand, on a schedule or on comments declares `no_ci: true`. Test suites stay, even one that tests the review-gate script; the PR-Agent review entry, which names pr-agent or calls review-gate.py, goes, because the gate runs no AI step. The program writes `auto_fix` at 0 for rebase, lint, test, document, ci and review: a failing check returns to the pusher, and the gate never commits fixes. The zeros do not stop the docs pass's first-run edits or the lint step's own safe fixes in a project with no lint command; tell the owner so.
+   A workflow that runs only on pushes to main gives a pull request no checks, so it is not CI: a push counts only on a branch other than main.
 4. **Quick check, test picker and nightly suite.** Read the scripts folder, the build files and any scheduler or workflow for three commands: the one quick check a crewmate runs before pushing (lint on changed files and a build, in seconds), the one that runs only the tests a change reaches, and the one that runs the full suite nightly on the main branch. The baseline's own picker is `baseline tests`: when the project has tests and no picker of its own, use it, write its `picker` block (see "The profile") and make the gate's test entry `baseline tests`. The tests run as a `gates` entry with `after: test`, never as `commands.test`: crew pushes skip the gate's test step, and `commands.test` with it. The apply command moves an existing `commands.test` into that entry, and the check reports a gap while the tests sit under `commands.test` and, with the picker, until an entry runs `baseline tests`. Where a project has no nightly suite, write `none: <reason>`, never an invented command; `none: <reason>` for the picker is only for a project whose whole suite takes seconds. The quick check has no `none`: stop and tell the owner.
+   Every project is `local` and stays so unless the owner asks to move its proof to CI.
+   Offer `ci` only where a workflow file already runs the project's test entry on `pull_request`, or on a push to a branch other than main.
+   Say that every pull request then pays for a hosted run, and write the claim as `proof_owner` in the profile: `ci:` and the workflow's path.
+   A claim the files do not back is a gap, and the push hook still asks for a gate run.
 5. **Unit and nightly tests.**
    Read the test setup for three facts: the command that runs only unit tests, the time limit it sets for a test, and the label that marks tests needing a network, a simulator or a real service so they run nightly.
    A unit test stays in memory; a test that starts programs is an integration test.
@@ -221,6 +226,7 @@ Write `.baseline/profile.json`. The program reads it. Leave out any key you cann
   `budget_seconds` is the most the gate's test entry may take: measure the full suite and leave room.
   The picker reads this block from the default branch, so a change to it takes effect once it merges.
   `shared` is optional: patterns of files every test depends on, such as a fixture outside a test folder.
+- `proof_owner`: who owns the proof, `local` (the default; leave it out) or `ci:<workflow file>`, and no other key says it.
 - `gate_command`: the command that pushes through the gate. Leave it out to use the default, the crew flow: the gate run with the full crew skip list, then `git push origin <branch>`. A `gate_command` with no full skip list is a gap on the crew push rule.
 - `generated_folders`: folders whose files a tool writes, by their path from the project's top.
   The size limit, the lint searches and the check for a linter per language skip them; the secret scanner still reads them.

@@ -7,7 +7,7 @@ Set up by hand, each project drifts from the last one, and nothing says which pi
 
 **baseline** is a skill and a check program.
 The skill reads a project, new or existing, and tailors the parts that depend on it.
-The program checks 21 rules, writes the fixed pieces on a branch, and tells you what is missing on the computer.
+The program checks 22 rules, writes the fixed pieces on a branch, and tells you what is missing on the computer.
 You approve one pull request.
 
 - **Checked, not remembered** - each rule names one owner and one program that enforces it.
@@ -51,7 +51,7 @@ no-mistakes, backpass and vision also leave a file in a project, once the projec
 ```mermaid
 flowchart LR
     read["Read the project<br/>languages, tests, lint,<br/>rule files, hooks, long files<br/>(the skill)"]
-    check["Check 21 rules<br/>pass, gap, warning or not yet<br/>(the program)"]
+    check["Check 22 rules<br/>pass, gap, warning or not yet<br/>(the program)"]
     fix["Tailor the fix<br/>gate commands, project facts,<br/>long file list<br/>(skill + program)"]
     pr["One pull request<br/>through the gate<br/>(you approve it)"]
     read --> check --> fix --> pr
@@ -145,6 +145,31 @@ Its test step can then stop at an approval question that no crew push answers, a
 `baseline check` shows such a line as a gap on rule 21, with its file and line, and does the same for a bare gate run, a bare rule line, a `gate_command` in the profile with no full skip list, and a skip list that leaves a step out.
 Apply widens a short list but leaves a plain push as written, because the words around it, such as "then PR" or "never origin", must change with it.
 The skill offers you the crew flow in its place.
+
+## Who owns the proof
+
+Every project has one proof owner, named in `.baseline/profile.json` as `proof_owner`.
+`local` is the default: the push hook asks for a gate run on the pushed tree, as above.
+`ci:<workflow file>`, such as `ci:.github/workflows/ci.yml`, says the project's own workflow runs the gate on every pull request.
+The hook then asks for no gate run.
+One reader, `baseline proof-owner`, decides, and the hook, `baseline check`, `baseline apply` and rules 11, 12 and 14 all ask it.
+It answers `ci` only when all three hold, read from the pushed commit when the hook asks and from the working copy otherwise:
+1. the named file is under `.github/workflows` and is in the project;
+2. it gives a pull request checks: it runs on `pull_request`, `pull_request_target` or `merge_group`, or on a push to a branch other than main or master;
+3. one line of it holds one of the project's test entries whole: the profile's `test_command`, `commands.test` or a `gates` entry after the test step.
+
+A workflow that runs only on pushes to main, or only on tags, a schedule, a manual start or a comment, gives a pull request no checks.
+Rule 3's `no_ci` check reads the same way, so such a workflow is no CI there either.
+
+In every other case, a wrong claim included, it answers `local` with the reason, so a claim fails closed.
+The hook prints that reason when it refuses a push.
+`baseline check` shows the fact under rule 22.
+A `ci` claim the files do not back is a gap there.
+In a ci project the tests-lint rule asks for lint only.
+The quick check (rule 12) is lint and picked tests, never the whole suite.
+The nightly suite (rule 14) may be `none: <reason>` when the claimed workflow also runs on pushes to main, because that run counts as the nightly suite.
+`baseline apply` writes the gate's test entry as the picker, or none, never the whole suite.
+No project claims `ci` yet, baseline included.
 
 ## Pushes from the gate
 
