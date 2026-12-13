@@ -7,7 +7,7 @@ Set up by hand, each project drifts from the last one, and nothing says which pi
 
 **baseline** is a skill and a check program.
 The skill reads a project, new or existing, and tailors the parts that depend on it.
-The program checks 22 rules, writes the fixed pieces on a branch, and tells you what is missing on the computer.
+The program checks 20 rules, writes the fixed pieces on a branch, and tells you what is missing on the computer.
 You approve one pull request.
 
 - **Checked, not remembered** - each rule names one owner and one program that enforces it.
@@ -43,7 +43,7 @@ With no command the program prints the project's state, a two-line summary of th
   kun and vision are skills with no command, so doctor counts each one as present when `~/.claude/skills/<name>/SKILL.md` exists; the other eight are commands on your PATH.
 
 The ten tools are no-mistakes, backpass, kun, lavish-axi, quota-axi, chrome-devtools-axi, gh-axi, vision, treehouse and tasks-axi.
-Seven of them only need to be on the computer.
+Eight of them only need to be on the computer.
 backpass and vision also leave a file in a project, once the project can use it.
 
 ## How it works
@@ -51,7 +51,7 @@ backpass and vision also leave a file in a project, once the project can use it.
 ```mermaid
 flowchart LR
     read["Read the project<br/>languages, tests, lint,<br/>rule files, hooks, long files<br/>(the skill)"]
-    check["Check 22 rules<br/>pass, gap, warning or not yet<br/>(the program)"]
+    check["Check 20 rules<br/>pass, gap, warning or not yet<br/>(the program)"]
     fix["Tailor the fix<br/>gate commands, project facts,<br/>long file list<br/>(skill + program)"]
     pr["One pull request<br/>through the gate<br/>(you approve it)"]
     read --> check --> fix --> pr

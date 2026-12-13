@@ -159,6 +159,13 @@ class Apply(Sandbox):
                 self.assertEqual(run(work, "git", "ls-remote", "--heads", "origin").stdout.split()[1:], ["refs/heads/main"])
                 self.assertEqual(baseline(work, "check").stdout, (EXPECTED / (name + ".after.txt")).read_text())
 
+    def test_apply_commits_a_hand_written_profile_with_the_setup(self):
+        work = make(self.tmp, "swift")
+        (work / ".baseline").mkdir()
+        (work / ".baseline" / "profile.json").write_text(json.dumps({"test_command": "swift test", "lint_steps": {"swiftlint": "swiftlint"}}))
+        baseline(work, "apply")
+        self.assertEqual(run(work, "git", "show", "--stat", "--format=", "HEAD").stdout.count(".baseline/profile.json"), 1)
+
     def test_second_run_changes_nothing(self):
         for name in SAMPLES:
             with self.subTest(sample=name):
@@ -226,7 +233,7 @@ class Apply(Sandbox):
     def test_apply_narrows_its_old_push_deny_and_keeps_the_projects_entries(self):
         """Intent: the owner's choice for the agent's push rule: deny only pushes that skip the push hook.
 
-        Apply removes only its former Bash(git push:*), keeps a project's own entries, and rule 5 gaps until it does.
+        Apply removes only its former Bash(git push:*), keeps a project's own entries, and the agent-no-push rule gaps until it does.
         """
         work = make(self.tmp, "docs")
         (work / ".claude").mkdir()
@@ -234,13 +241,13 @@ class Apply(Sandbox):
             "allow": ["Bash(ls:*)"], "deny": ["Bash(git push:*)", "Bash(git push origin:*)"]}}))
         run(work, "git", "add", "-A")
         run(work, "git", "commit", "-qm", "chore: agent settings")
-        rule5 = lambda: next(l for l in baseline(work, "check").stdout.splitlines() if " agent-no-push " in l)
-        self.assertEqual(rule5(), "GAP       4 agent-no-push    deny rule Bash(git push:*) blocks every push; run apply to narrow it")
+        agent_no_push = lambda: next(l for l in baseline(work, "check").stdout.splitlines() if " agent-no-push " in l)
+        self.assertEqual(agent_no_push(), "GAP       4 agent-no-push    deny rule Bash(git push:*) blocks every push; run apply to narrow it")
         baseline(work, "apply")
         self.assertEqual(json.loads((work / ".claude" / "settings.json").read_text()), {"permissions": {
             "allow": ["Bash(ls:*)"],
             "deny": ["Bash(git push origin:*)", "Bash(git push *--no-verify*)"]}})
-        self.assertEqual(rule5(), "PASS      4 agent-no-push    agent deny rule for git push --no-verify")
+        self.assertEqual(agent_no_push(), "PASS      4 agent-no-push    agent deny rule for git push --no-verify")
         self.assertEqual(baseline(work, "apply").stdout.splitlines()[0], "nothing to do: every piece apply writes is already in place")
 
     def test_projects_own_pre_push_hook_is_never_replaced(self):

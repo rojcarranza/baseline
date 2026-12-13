@@ -63,7 +63,7 @@ def _tests(p):
     commands = test_commands(p)
     if not commands:
         return None, ["no test entry: the profile names none, or the project's ci runs the whole suite"]
-    # A gates entry written as `baseline tests` must reach this program, wherever the shell's PATH has it.
+    # The profile's `baseline tests` picker must reach this program, wherever the shell's PATH has it.
     env = {**os.environ, "PATH": "%s%s%s" % (HOME / "bin", os.pathsep, os.environ.get("PATH", ""))}
     code, shown = 0, []
     for command in commands:

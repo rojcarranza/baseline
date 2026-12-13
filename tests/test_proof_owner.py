@@ -1,4 +1,4 @@
-"""Rule 20, proof-owner: one fact per project, who owns its proof, decided by one reader.
+"""Rule proof-owner: one fact per project, who owns its proof, decided by one reader.
 
 Intent source: the proof-owner rule in rules/rules.json. The profile's proof_owner names local or ci:<workflow>;
 the reader answers ci only when that workflow is in the pushed commit, gives a pull request checks and runs
@@ -8,7 +8,7 @@ Each expected line is typed by hand.
 """
 import json
 
-from baselinelib.checks import runs_on_default_branch, runs_on_pull_requests
+from baselinelib.checks import runs_on_default_branch, runs_on_pull_requests, workflow_triggers
 from tests import test_baseline as base
 from tests.fixtures import ROOT, baseline, make, run
 
@@ -117,6 +117,36 @@ class Reader(Projects):
         self.assertEqual(self.answer(work), "ci .github/workflows/ci.yml runs the test entry on pull requests\n")
         self.assertEqual(self.answer(work, "--commit=" + head),
                          "local the claimed workflow .github/workflows/ci.yml is not in the project\n")
+
+    def test_each_way_of_writing_on_gives_its_events(self):
+        """Intent: the approved plan keeps the workflow reader and its tests; this reader owns every form of on:."""
+        manual = ("name: check\non:\n  workflow_dispatch:\n    inputs:\n      computer:\n        type: string\n"
+                  "jobs:\n  verify:\n    runs-on: ubuntu-latest\n    steps:\n      - run: ./verify.sh\n")
+        cases = {
+            "on: workflow_dispatch # by hand\n": ["workflow_dispatch"],
+            "on: [push, workflow_dispatch]\n": ["push", "workflow_dispatch"],
+            "on: {workflow_dispatch: {inputs: {a: {type: string}}}, push: {}}\n": ["workflow_dispatch", "push"],
+            "\"on\":\n  workflow_dispatch:\n": ["workflow_dispatch"],
+            "on:\n  # nightly too\n  workflow_dispatch:\n  schedule:\n    - cron: '0 3 * * *'\njobs: {}\n":
+                ["workflow_dispatch", "schedule"],
+            "on:\n  - workflow_dispatch\n  - pull_request\n": ["workflow_dispatch", "pull_request"],
+            "on:\n- workflow_dispatch\njobs: {}\n": ["workflow_dispatch"],
+            manual: ["workflow_dispatch"],
+        }
+        for text, events in cases.items():
+            with self.subTest(text=text):
+                self.assertEqual(list(workflow_triggers(text)), events)
+        for text in ("name: check\n", "on: {workflow_dispatch:\n", "on:\njobs: {}\n"):
+            with self.subTest(text=text):
+                self.assertIsNone(workflow_triggers(text))
+
+    def test_manual_scheduled_and_comment_workflows_give_a_pull_request_no_checks(self):
+        schedule = "name: lock\non:\n  workflow_dispatch:\n  schedule:\n    - cron: \"0 6 * * 1\"\njobs: {}\n"
+        comment = "name: close\non:\n  issue_comment:\n    types: [created]\njobs: {}\n"
+        for text, want in ((schedule, False), (comment, False), ("on: [merge_group, schedule]\njobs: {}\n", True),
+                           ("name: build\non: [push,\n  pull_request]\njobs: {}\n", None)):
+            with self.subTest(text=text):
+                self.assertIs(runs_on_pull_requests(text), want)
 
     def test_branch_filters_decide_whether_a_pull_request_gets_checks(self):
         self.assertIs(runs_on_pull_requests(ON_PR), True)

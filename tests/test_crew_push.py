@@ -1,4 +1,4 @@
-"""Rule 21, crew push: the rule file carries the line run baseline gate, then git push origin, and no line starts a no-mistakes run.
+"""Rule crew-push, crew push: the rule file carries the line run baseline gate, then git push origin, and no line starts a no-mistakes run.
 
 Intent source: BASE-46 part one-gate, which replaces issue #66's crew skip list. The rule files below quote real
 projects' lines: a Go project's code block, whole, before its fix, and a skills project's prose.

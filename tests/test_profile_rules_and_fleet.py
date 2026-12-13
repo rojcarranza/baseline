@@ -72,7 +72,7 @@ class QuickCheckNightlyAndFleet(base.Sandbox):
 
     def test_quick_check_is_the_gate_run_named_in_the_rule_file_only(self):
         """Intent: BASE-46 part one-gate, the quick check is the same run that guards the push, baseline gate;
-        the captain chose that rule 12 reads the rule file alone and profiles drop the key."""
+        the captain chose that the quick-check rule reads the rule file alone and profiles drop the key."""
         work = make(self.tmp, "go")
         baseline(work, "apply")
         self.assertEqual(base.Apply.check_line(work, "quick-check"),

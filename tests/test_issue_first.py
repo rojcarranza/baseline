@@ -1,6 +1,6 @@
-"""Rule 8, issue first and named branches, holds only where the baseline push hook runs.
+"""Rule issue-first, issue first and named branches, holds only where the baseline push hook runs.
 
-Intent source: issue #23, rule 8 passed while no hook checked branch names.
+Intent source: issue #23, the issue-first rule passed while no hook checked branch names.
 A project's own hook is owned by the purity-armor sample's expected report after apply.
 """
 from tests import test_baseline as base

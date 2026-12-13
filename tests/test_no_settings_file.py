@@ -18,11 +18,10 @@ class NoSettingsFile(base.Sandbox):
         for name in SAMPLES:
             with self.subTest(sample=name):
                 work = make(self.tmp, name)
-                without = baseline(work, "check")
                 (work / ".no-mistakes.yaml").write_text(SETTINGS)
                 run(work, "git", "add", "-A")
                 run(work, "git", "commit", "-qm", "chore: settings")
-                self.assertEqual(baseline(work, "check").stdout, without.stdout)
+                self.assertEqual(baseline(work, "check").stdout, (base.EXPECTED / (name + ".check.txt")).read_text())
 
     def test_the_rule_list_has_no_gate_settings_or_auto_fix_rule(self):
         out = baseline(make(self.tmp, "docs"), "check").stdout
