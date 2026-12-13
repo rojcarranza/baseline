@@ -101,7 +101,7 @@ class QuickCheckNightlyAndFleet(base.Sandbox):
 
     def test_a_nightly_none_beside_a_real_picker_is_a_gap(self):
         work = make(self.tmp, "go")
-        self.profile(work, test_command="go test ./...", quick_check="none: later", test_picker="scripts/pick",
+        self.profile(work, test_command="go test ./...", test_picker="scripts/pick",
                      nightly_suite="none: later")
         self.assertEqual(base.Apply.check_line(work, "nightly-suite"),
                          "GAP      14 nightly-suite    the test picker skips tests on each push, so the nightly suite must run the full suite: name it")
