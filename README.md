@@ -171,7 +171,13 @@ A `ci` claim the files do not back is a gap there.
 In a ci project the tests-lint rule asks for lint only.
 The gate run of such a project is lint, picked tests and extra tests, never the whole suite.
 The nightly suite (rule 13) may be `none: <reason>` when the claimed workflow also runs on pushes to main, because that run counts as the nightly suite.
-No project claims `ci` yet, baseline included.
+
+### Baseline's own checks
+
+Baseline's workflow, `.github/workflows/checks.yml`, runs `scripts/gate` and `baseline lint .` on every pull request to main and on every push to main, on Linux, macOS and Windows.
+Baseline is a public repository, so GitHub's standard runners cost nothing.
+No step calls a model.
+A red run on main is for the owner's own Automation rule, which starts one repair task; a red run on a pull request stays with that change's own crewmate.
 
 ## Pushes from the gate
 

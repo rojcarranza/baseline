@@ -1,0 +1,39 @@
+name: checks
+
+# The proof for baseline's own pull requests: the gate's test entry and lint, on the three systems a
+# past failure showed on (BASE-13 Windows, BASE-22 Linux, BASE-47 Mac). No step calls a model.
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: checks (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v6
+      - name: Test entry
+        run: scripts/gate
+      - name: Lint
+        run: python3 bin/baseline lint .
