@@ -178,6 +178,7 @@ Baseline's workflow, `.github/workflows/checks.yml`, runs `scripts/gate` and `ba
 Windows is left out: the suite runs baseline's shell scripts and hooks as programs, and Windows cannot.
 Baseline is a public repository, so GitHub's standard runners cost nothing.
 No step calls a model.
+Baseline's profile names `proof_owner` as `ci:.github/workflows/checks.yml`, so its push hook asks for no gate record and its gate runs lint only.
 
 ## Pushes from the gate
 
