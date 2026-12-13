@@ -1,5 +1,5 @@
-PASS      1 one-rule-file    AGENTS.md, one-line CLAUDE.md and current block v2
-PASS      2 rule-file-small  AGENTS.md has 386 words and every path it names exists
+PASS      1 one-rule-file    AGENTS.md, one-line CLAUDE.md and current block v3
+PASS      2 rule-file-small  AGENTS.md has 372 words and every path it names exists
 PASS      3 gate-settings    .no-mistakes.yaml has commands and no PR-Agent gate entry, no_ci matches
 GAP       4 push-hook        .githooks/pre-push is not the baseline shim
 PASS      5 agent-no-push    agent deny rule for git push --no-verify
@@ -18,7 +18,7 @@ GAP      17 lint-steps       the gate's lint chains python3 scripts/check_links.
 NOT YET  18 install-scripts  no npm packages
 GAP      19 test-split       the profile names no unit test command: add unit_tests to .baseline/profile.json
 PASS     20 auto-fix-off     auto_fix is 0 for every step: a failing check returns to the pusher
-PASS     21 crew-push        no rule file line pushes through the gate without the full crew skip list
-PASS     22 proof-owner      proof owner: local, the push hook asks for a gate run on the pushed tree
+PASS     21 crew-push        the rule file runs baseline gate, then git push origin <branch>, and no line starts a no-mistakes run
+PASS     22 proof-owner      proof owner: local, the push hook asks for a gate record for the pushed tree
 summary: 10 pass, 7 gap, 0 warning, 5 not yet
 next: run baseline apply . to write the missing pieces

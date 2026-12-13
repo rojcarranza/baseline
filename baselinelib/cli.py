@@ -1,8 +1,20 @@
-"""Command line: check, apply, lint, doctor, fleet, gated, scan, size, tests, readme. It never asks a question and never reads stdin."""
+"""Command line: check, apply, gate, lint, doctor, fleet, gated, scan, size, tests, readme. It never asks a question and never reads stdin."""
 import sys
 from pathlib import Path
 
-from . import apply, checks, doctor, fleet, gated, lint, picker, readme, scan, size
+from . import (
+    apply,
+    checks,
+    doctor,
+    fleet,
+    gate,
+    gated,
+    lint,
+    picker,
+    readme,
+    scan,
+    size,
+)
 from .project import HOME, CommitProject, Project, UsageError
 
 README_LINK = "https://github.com/rojcarranza/baseline#how-the-rule-file-is-set-up"
@@ -13,6 +25,7 @@ usage: baseline <command> [project]
 commands:
   check [--github] [project]  one line per rule: pass, gap, warning or not yet; exit 1 when a gap exists; changes nothing
   apply [project]             write and commit the missing pieces on the current branch, or on a new chore/baseline-setup from the default branch or a detached head; never pushes; a second run changes nothing
+  gate [project]              the one run before a push: refuses uncommitted changes, then runs lint and the test entry on the committed tree, lists every failure, and on a pass writes a record for the tree that the push hook reads; a second run at the same tree passes at once
   lint [--fix] [project]      run every lint step in the profile and the baseline's searches, size and scan included; list every failure; exit 1 when a finding is new or a list grew; --fix splits doc lines with more than one sentence in each doc that fails
   fleet                       check every project on the fleet list; one line each; exit 1 when one is out of step or not found
   doctor                      list the ten tools and the per-computer pieces as present or missing; installs nothing
@@ -100,7 +113,7 @@ def main(argv, out=print):
             proof = checks.proof_owner(project)
             out("%s %s" % (proof.owner, proof.reason))
             return 0
-        if command in ("", "check", "apply", "lint", "scan", "size", "tests"):
+        if command in ("", "check", "apply", "gate", "lint", "scan", "size", "tests"):
             path = positional[0] if positional else "."
             project = Project(path)
             if command == "":
@@ -116,11 +129,12 @@ def main(argv, out=print):
                 gaps = [r for r in results if r[2] == checks.GAP]
                 out("summary: " + _tally(results))
                 # apply before init would put the shim in the gate of the clone the remote was copied from.
-                first = "run no-mistakes init, then " if any(r[3] == checks.UNKNOWN_GATE for r in gaps) else "run "
-                out("next: %s" % (first + "baseline apply . to write the missing pieces" if gaps else "nothing to fix"))
+                out("next: %s" % ("run baseline apply . to write the missing pieces" if gaps else "nothing to fix"))
                 return 1 if gaps else 0
             if command == "apply":
                 return apply.run(project, out)
+            if command == "gate":
+                return gate.run(project, out)
             if command == "lint":
                 return lint.run(project, out, "--fix" in flags)
             if command == "tests":

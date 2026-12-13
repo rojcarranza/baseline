@@ -5,7 +5,7 @@
 ## Run and test
 - <how to run it>
 - <how to test it>
-- <how to run the quick check>
+- Quick check: `baseline gate`
 {block}
 ## Project rules
 <Rules that are true only in this project.>

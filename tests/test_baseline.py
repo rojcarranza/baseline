@@ -6,7 +6,6 @@ Expected reports live in tests/expected and were reviewed by hand against the ru
 import base64
 import hashlib
 import json
-import os
 import re
 import shutil
 import subprocess
@@ -81,10 +80,10 @@ class CheckReports(Sandbox):
         work = make(self.tmp, "docs")
         baseline(work, "apply")
         agents = work / "AGENTS.md"
-        agents.write_text(agents.read_text().replace("baseline:start v2", "baseline:start v0"))
+        agents.write_text(agents.read_text().replace("baseline:start v3", "baseline:start v0"))
         run(work, "git", "commit", "-qam", "chore: age the block")
         line = [l for l in baseline(work, "check").stdout.splitlines() if " one-rule-file " in l][0]
-        self.assertEqual(line, "WARNING   1 one-rule-file    baseline block is v0, current is v2")
+        self.assertEqual(line, "WARNING   1 one-rule-file    baseline block is v0, current is v3")
 
     def rule_file_line(self, extra):
         work = make(self.tmp, "docs")
@@ -96,11 +95,11 @@ class CheckReports(Sandbox):
 
     def test_rule_file_over_1200_words_warns(self):
         line = self.rule_file_line("word " * 1200)
-        self.assertEqual(line, "WARNING   2 rule-file-small  AGENTS.md has 1389 words, over the 1200-word warning; prune it")
+        self.assertEqual(line, "WARNING   2 rule-file-small  AGENTS.md has 1373 words, over the 1200-word warning; prune it")
 
     def test_rule_file_over_1500_words_is_a_gap(self):
         line = self.rule_file_line("word " * 1500)
-        self.assertEqual(line, "GAP       2 rule-file-small  AGENTS.md has 1689 words, over the 1500-word ceiling; prune it")
+        self.assertEqual(line, "GAP       2 rule-file-small  AGENTS.md has 1673 words, over the 1500-word ceiling; prune it")
 
     def test_rule_file_naming_a_missing_path_is_a_gap_and_a_real_path_is_not(self):
         line = self.rule_file_line("See `docs/missing.md`, `README.md` and `docs/guide.md`, not `a b/c`, `src/*.go` or `https://x.test/a/b`.\n")
@@ -264,21 +263,23 @@ class Apply(Sandbox):
         baseline(work, "apply")
         self.assertIn('  lint: "baseline lint ."', (work / ".no-mistakes.yaml").read_text())
 
-    def test_apply_moves_a_set_up_projects_crew_push_line_to_the_full_skip_list(self):
-        """Intent: apply moves set-up projects' crew push lines to the full skip list."""
+    def test_apply_moves_a_set_up_projects_old_crew_push_lines_to_baseline_gate(self):
+        """Intent: BASE-46 part one-gate, apply rewrites set-up projects' crew push lines to run baseline gate."""
         work = make(self.tmp, "docs")
         (work / "AGENTS.md").write_text(
             "# Notes\n\n## Branches\n\n- Agents run the gate with `no-mistakes axi run --skip pr,document,ci,test`, then stop.\n"
             "- People push with `git push -o no-mistakes.skip=pr,document,ci,test no-mistakes <branch>`.\n"
-            "- A line with a custom skip: `no-mistakes axi run --skip pr,lint`.\n")
+            "- Run `no-mistakes axi run --intent-file <file> --skip pr,document,ci,test,intent,review,push`, then `git push origin <branch>`.\n"
+            "- If it conflicts, run git rebase --skip to drop it.\n")
         run(work, "git", "add", "-A")
         run(work, "git", "commit", "-qm", "docs: agents")
         baseline(work, "apply")
-        full = "pr,document,ci,test,intent,review,push"
         text = (work / "AGENTS.md").read_text()
-        self.assertIn("`no-mistakes axi run --skip %s`, then stop." % full, text)
-        self.assertIn("`git push -o no-mistakes.skip=%s no-mistakes <branch>`" % full, text)
-        self.assertIn("`no-mistakes axi run --skip %s,lint`" % full, text)
+        self.assertEqual(text.split("<!-- baseline:start")[0], (
+            "# Notes\n\n## Branches\n\n- Agents run the gate with `baseline gate`, then stop.\n"
+            "- People push with `baseline gate`.\n"
+            "- Run `baseline gate`, then `git push origin <branch>`.\n"
+            "- If it conflicts, run git rebase --skip to drop it.\n"))
         self.assertEqual(baseline(work, "apply").stdout.splitlines()[0], "nothing to do: every piece apply writes is already in place")
 
     def test_apply_narrows_its_old_push_deny_and_keeps_the_projects_entries(self):
@@ -776,108 +777,14 @@ class NoCommand(Sandbox):
 
 
 class Hook(Sandbox):
-    # Commit ids from real gate runs that no-mistakes printed bare. It prints an id that reads like a number in
-    # quotes, such as an all-digit one, so a made-up id like 1111... would not match what the gate prints.
-    GATED = "f6752d19c854c943d04f45b8a34e9741f6766561"
-    OTHER = "b70365a72f61851690dc0e76891afe7c462abcb0"
-
-    def hook(self, remote, *refs, sha=GATED, env=None):
+    def hook(self, remote, *refs, sha="f6752d19c854c943d04f45b8a34e9741f6766561"):
         lines = "".join("%s %s %s %s\n" % (r[0], sha, r[1], "0" * 40) for r in refs)
         # The temporary folder keeps the hook out of the gate's run worktree when the gate runs these tests.
         return subprocess.run([str(ROOT / "hooks" / "pre-push"), remote, "url"], input=lines, capture_output=True, text=True,
-                              cwd=self.tmp, env={**fixtures.clean_environ(), **(env or {})})
+                              cwd=self.tmp, env=fixtures.clean_environ())
 
     def test_the_gate_remote_is_allowed(self):
         self.assertEqual(self.hook("no-mistakes", ("refs/heads/fix/a", "refs/heads/fix/a")).returncode, 0)
-
-    def gate_run(self, head=GATED, status="completed", outcome="passed-with-skips",
-                 steps=(("lint", "completed"), ("test", "skipped"), ("gate.docs-check", "completed"))):
-        """A stand-in no-mistakes that prints one run in the format the hook reads; head is printed as given."""
-        rows = "".join("    %d,%s,x,%s\n" % (i, name, state) for i, (name, state) in enumerate(steps))
-        bin_dir = self.tmp / "gate-bin"
-        bin_dir.mkdir(exist_ok=True)
-        stub = bin_dir / "no-mistakes"
-        stub.write_text("#!/bin/sh\ncat <<'EOT'\nrun:\n  status: %s\n  outcome: %s\n  head_sha: %s\n  steps:\n%sEOT\n"
-                        % (status, outcome, head, rows))
-        stub.chmod(0o755)
-        return {"PATH": "%s:%s" % (bin_dir, os.environ["PATH"])}
-
-    def to_origin(self, env, ref="refs/heads/inf/a-topic", sha=GATED):
-        return self.hook("origin", (ref, ref), sha=sha, env=env)
-
-    def test_origin_takes_the_commit_a_passing_gate_run_checked_even_with_the_test_step_skipped(self):
-        """Intent: part 4's crew flow, a gate run skipping intent, review and push, then a push of that commit to origin."""
-        result = self.to_origin(self.gate_run())
-        self.assertEqual((result.returncode, result.stderr), (0, ""))
-
-    def test_origin_takes_a_gated_commit_the_gate_prints_in_quotes(self):
-        """Intent: issue #54. no-mistakes quotes a commit id that starts with 0 and a digit; origin takes the commit its
-        passing run checked, and refuses a later one, naming the gate's commit without the quotes."""
-        quoted = "08493aba8ddf07bfa9e7d7ef01eeee24f70dff2d"
-        env = self.gate_run(head='"%s"' % quoted)
-        result = self.to_origin(env, sha=quoted)
-        self.assertEqual((result.returncode, result.stderr), (0, ""))
-        later = self.to_origin(env, sha=self.OTHER)
-        self.assertEqual(later.returncode, 1)
-        self.assertIn("push of 'inf/a-topic' to origin refused: the newest gate run checked %s, not %s." % (quoted, self.OTHER),
-                      later.stderr)
-
-    def test_origin_refuses_a_push_the_gate_did_not_check(self):
-        """Intent: a push that was not checked by a passing gate run stays refused."""
-        cases = {
-            "another commit": ({"head": self.OTHER}, "the newest gate run checked %s, not %s" % (self.OTHER, self.GATED)),
-            "a failed run": ({"outcome": "failed"}, "the newest gate run ended failed"),
-            "a run still going": ({"status": "running", "outcome": ""}, "the newest gate run is running"),
-            "a lint step that did not pass": ({"steps": (("lint", "failed"), ("test", "skipped"))},
-                                              "checks not run or not passed: lint=failed"),
-            "a gate step that did not run": ({"steps": (("lint", "completed"), ("gate.docs-check", "skipped"))},
-                                             "checks not run or not passed: gate.docs-check=skipped"),
-            "a failed test step": ({"steps": (("lint", "completed"), ("test", "failed"))},
-                                   "checks not run or not passed: test=failed"),
-            "no lint or gate step": ({"steps": (("test", "skipped"),)}, "the newest gate run lists no lint or gate step"),
-        }
-        for name, (kwargs, reason) in cases.items():
-            with self.subTest(name):
-                result = self.to_origin(self.gate_run(**kwargs))
-                self.assertEqual(result.returncode, 1)
-                self.assertIn("push of 'inf/a-topic' to origin refused: %s." % reason, result.stderr)
-                self.assertIn("run the gate first: git push -o no-mistakes.skip=pr,document,ci,test,intent,review,push no-mistakes inf/a-topic",
-                              result.stderr)
-
-    def test_origin_is_refused_when_the_gates_runs_cannot_be_read(self):
-        empty = self.tmp / "no-gate"
-        empty.mkdir()
-        (empty / "no-mistakes").write_text("#!/bin/sh\nexit 1\n")
-        (empty / "no-mistakes").chmod(0o755)
-        result = self.to_origin({"PATH": "%s:%s" % (empty, os.environ["PATH"])})
-        self.assertEqual(result.returncode, 1)
-        self.assertIn("could not read the gate's runs for it", result.stderr)
-
-    def test_origin_still_refuses_a_misnamed_branch_and_a_tag(self):
-        env = self.gate_run()
-        bad = self.to_origin(env, ref="refs/heads/my-branch")
-        self.assertEqual(bad.returncode, 1)
-        self.assertIn("must be named <type>/<topic>", bad.stderr)
-        tag = self.to_origin(env, ref="refs/tags/v1")
-        self.assertEqual(tag.returncode, 1)
-        self.assertIn("must be named <type>/<topic>", tag.stderr)
-
-    def test_another_remote_is_refused_with_the_crew_flow(self):
-        """Intent: issue #67. The refusal names the crew flow's two steps, never a plain git push no-mistakes."""
-        result = self.hook("upstream", ("refs/heads/inf/a-topic", "refs/heads/inf/a-topic"))
-        self.assertEqual((result.returncode, result.stderr), (1, (
-            "baseline: push to 'upstream' refused: a branch goes through the gate, then to origin.\n"
-            "baseline: run the gate first: git push -o no-mistakes.skip=pr,document,ci,test,intent,review,push no-mistakes <branch>\n"
-            "baseline: then push the same commit: git push origin <branch>\n")))
-
-    def test_a_real_git_push_to_origin_goes_through_the_shim_after_a_passing_gate_run(self):
-        work = make(self.tmp, "docs")
-        baseline(work, "apply")
-        head = run(work, "git", "rev-parse", "HEAD").stdout.strip()
-        env = {"BASELINE_HOME": str(ROOT), **self.gate_run(head=head)}
-        pushed = run(work, "git", "push", "origin", "chore/baseline-setup", env=env)
-        self.assertEqual(pushed.returncode, 0, pushed.stderr)
-        self.assertIn("refs/heads/chore/baseline-setup", run(work, "git", "ls-remote", "--heads", "origin").stdout)
 
     def test_branch_names_follow_type_slash_topic(self):
         self.assertEqual(self.hook("no-mistakes", ("refs/heads/inf/build-baseline-87c8",) * 2).returncode, 0)
@@ -885,14 +792,23 @@ class Hook(Sandbox):
         self.assertEqual(bad.returncode, 1)
         self.assertIn("must be named <type>/<topic>", bad.stderr)
 
-    def test_a_real_git_push_to_origin_the_gate_did_not_check_is_refused_through_the_shim(self):
+    def test_another_remote_is_refused_with_the_crew_flow(self):
+        """Intent: issue #67 and BASE-46 part one-gate. The refusal names the crew flow's two steps, baseline gate and a push to origin."""
+        result = self.hook("upstream", ("refs/heads/inf/a-topic", "refs/heads/inf/a-topic"))
+        self.assertEqual((result.returncode, result.stderr), (1, (
+            "baseline: push to 'upstream' refused: a branch goes through the gate, then to origin.\n"
+            "baseline: run the gate first: baseline gate\n"
+            "baseline: then push the same commit: git push origin <branch>\n")))
+
+    def test_origin_still_refuses_a_misnamed_branch_and_a_tag(self):
         work = make(self.tmp, "docs")
         baseline(work, "apply")
-        env = {"BASELINE_HOME": str(ROOT), **self.gate_run(head=self.OTHER)}
-        pushed = run(work, "git", "push", "origin", "chore/baseline-setup", env=env)
-        self.assertNotEqual(pushed.returncode, 0)
-        self.assertIn("push of 'chore/baseline-setup' to origin refused: the newest gate run checked", pushed.stderr)
-        self.assertEqual(run(work, "git", "ls-remote", "--heads", "origin").stdout.split()[1:], ["refs/heads/main"])
+        env = {"BASELINE_HOME": str(ROOT)}
+        for ref in ("refs/heads/my-branch", "refs/tags/v1"):
+            with self.subTest(ref=ref):
+                pushed = run(work, "git", "push", "origin", "HEAD:" + ref, env=env)
+                self.assertEqual(pushed.returncode, 1)
+                self.assertIn("must be named <type>/<topic>", pushed.stderr)
 
     def test_this_projects_own_shim_runs_its_own_hook_on_a_computer_without_a_copy(self):
         work = self.tmp / "self"
@@ -903,9 +819,9 @@ class Hook(Sandbox):
         run(work, "git", "remote", "set-url", "origin", str(remote))
         run(work, "git", "config", "core.hooksPath", ".githooks")
         run(work, "git", "commit", "-q", "--allow-empty", "-m", "fix: a")
-        env = {"BASELINE_HOME": str(self.tmp / "none"), **self.gate_run(head=self.OTHER)}
+        env = {"BASELINE_HOME": str(self.tmp / "none")}
         direct = run(work, "git", "push", "origin", "HEAD:refs/heads/fix/a", env=env)
-        self.assertIn("push of 'fix/a' to origin refused", direct.stderr)
+        self.assertIn("push of 'fix/a' to origin refused: no gate record for tree", direct.stderr)
         run(work, "git", "remote", "add", "no-mistakes", str(remote))
         gated = run(work, "git", "push", "no-mistakes", "HEAD:refs/heads/fix/a", env=env)
         self.assertEqual(gated.returncode, 0, gated.stderr)
@@ -970,7 +886,7 @@ class SkillShape(unittest.TestCase):
     def test_starter_template_matches_the_programs_template(self):
         shown = self.skill.split("```\n# <Project name>")[1].split("```")[0]
         shown_lines = [l for l in ("# <Project name>" + shown).splitlines() if l != "(seven rules, written by the program)"]
-        rendered = block.render(load_rules(), "x").splitlines()
+        rendered = block.render(load_rules()).splitlines()
         marker_lines = [rendered[0], rendered[1], rendered[-1]]
         want = []
         for line in (ROOT / "templates" / "AGENTS.starter.md").read_text().splitlines():

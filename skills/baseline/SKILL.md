@@ -85,11 +85,11 @@ Read before you change anything.
    Where the code has layers, a step checks their imports: depguard in golangci-lint for Go, package targets for Swift.
 3. **Gate.** Read .no-mistakes.yaml if it exists. Note its commands, its gates entries and whether the project has CI workflows; only a workflow that runs on `push`, `pull_request`, `pull_request_target` or `merge_group` is CI, so a project whose workflows run only by hand, on a schedule or on comments declares `no_ci: true`. Test suites stay, even one that tests the review-gate script; the PR-Agent review entry, which names pr-agent or calls review-gate.py, goes, because the gate runs no AI step. The program writes `auto_fix` at 0 for rebase, lint, test, document, ci and review: a failing check returns to the pusher, and the gate never commits fixes. The zeros do not stop the docs pass's first-run edits or the lint step's own safe fixes in a project with no lint command; tell the owner so.
    A workflow that runs only on pushes to main gives a pull request no checks, so it is not CI: a push counts only when its filter lets in every crew branch, such as `inf/<topic>`.
-4. **Quick check, test picker and nightly suite.** Read the scripts folder, the build files and any scheduler or workflow for three commands: the one quick check a crewmate runs before pushing (lint on changed files and a build, in seconds), the one that runs only the tests a change reaches, and the one that runs the full suite nightly on the main branch. The baseline's own picker is `baseline tests`: when the project has tests and no picker of its own, use it, write its `picker` block (see "The profile") and make the gate's test entry `baseline tests`. The tests run as a `gates` entry with `after: test`, never as `commands.test`: crew pushes skip the gate's test step, and `commands.test` with it. The apply command moves an existing `commands.test` into that entry, and the check reports a gap while the tests sit under `commands.test` and, with the picker, until an entry runs `baseline tests`. Where a project has no nightly suite, write `none: <reason>`, never an invented command; `none: <reason>` for the picker is only for a project whose whole suite takes seconds. The quick check has no `none`: stop and tell the owner.
+4. **Quick check, test picker and nightly suite.** Read the scripts folder, the build files and any scheduler or workflow for two commands: the one that runs only the tests a change reaches, and the one that runs the full suite nightly on the main branch. The quick check is not one to find: it is `baseline gate`, the run a crewmate makes before pushing, which runs lint and the test entry once and writes the record the push hook reads. The baseline's own picker is `baseline tests`: when the project has tests and no picker of its own, use it, write its `picker` block (see "The profile") and make the gate's test entry `baseline tests`. The tests run as a `gates` entry with `after: test`, never as `commands.test`: crew pushes skip the gate's test step, and `commands.test` with it. The apply command moves an existing `commands.test` into that entry, and the check reports a gap while the tests sit under `commands.test` and, with the picker, until an entry runs `baseline tests`. Where a project has no nightly suite, write `none: <reason>`, never an invented command; `none: <reason>` for the picker is only for a project whose whole suite takes seconds.
    Every project is `local` and stays so unless the owner asks to move its proof to CI.
    Offer `ci` only where a workflow file already runs the project's test entry on `pull_request`, or on a push with no branch filter or one that lets every branch in.
    Say that every pull request then pays for a hosted run, and write the claim as `proof_owner` in the profile: `ci:` and the workflow's path.
-   A claim the files do not back is a gap, and the push hook still asks for a gate run.
+   A claim the files do not back is a gap, and the push hook still asks for a gate record.
 5. **Unit and nightly tests.**
    Read the test setup for three facts: the command that runs only unit tests, the time limit it sets for a test, and the label that marks tests needing a network, a simulator or a real service so they run nightly.
    A unit test stays in memory; a test that starts programs is an integration test.
@@ -134,14 +134,14 @@ Then:
 
 The program has written the fixed pieces. You now write the pieces that depend on the project, on the same branch, and commit them.
 
-1. **Project facts in AGENTS.md.** Replace each placeholder in the starter file with what you read: what the project is, its layout, how to run it, how to test it, and the quick check written exactly as the profile names it. Keep it short. A fact the code already shows does not belong.
+1. **Project facts in AGENTS.md.** Replace each placeholder in the starter file with what you read: what the project is, its layout, how to run it, how to test it, and the quick check, `baseline gate`. Keep it short. A fact the code already shows does not belong.
 2. **Project rules.** Move rules that are true only in this project under "Project rules". Drop a rule the personal rule file already holds. Move a rule needed only for some tasks into a project skill and name it in one line.
 3. **Existing rule text.** Keep the owner's words. Move, prune a duplicate, never rewrite meaning.
    The path check reads every backticked word with a slash as a path.
    For a word that is not a path, such as a branch name or a package path, offer the owner the same words without the backticks.
    Never change it without their yes.
-   A line that pushes with a plain `git push no-mistakes` is a gap on the crew push rule: it sends no skip list, so the gate's test agent can stop at an approval question and the run waits.
-   Offer the owner the crew flow in its place: the gate runs as a check with the crew skip list, `pr,document,ci,test,intent,review,push`, then the same commit goes to `origin`.
+   A line that pushes with a plain `git push no-mistakes` is a gap on the crew push rule, and so is a line that starts a no-mistakes run: crew pushes run `baseline gate`, then `git push origin <branch>`.
+   The program rewrites a no-mistakes run text to `baseline gate`; offer the owner the same words for a plain push.
    Words around it that no longer hold, such as "then PR" or "never origin", change with it, and only with their yes.
 4. **The block.** Leave the baseline block as the program wrote it.
 
@@ -155,8 +155,8 @@ The starter rule file is the output template:
 ## Run and test
 - <how to run it>
 - <how to test it>
-- <how to run the quick check>
-<!-- baseline:start v2 - kept current by baseline -->
+- Quick check: `baseline gate`
+<!-- baseline:start v3 - kept current by baseline -->
 ## Working rules
 (seven rules, written by the program)
 <!-- baseline:end -->
@@ -216,7 +216,7 @@ Write `.baseline/profile.json`. The program reads it. Leave out any key you cann
 - `test_command`: the command the project's own CI or scripts run, written exactly.
 - `lint_steps`: each lint command by a short name, written exactly.
   The baseline lint command runs every one and lists every failure.
-- `quick_check`: the one command run before the push. Written exactly, and the rule file names the same words.
+- `quick_check`: `baseline gate`, the one run before the push. The rule file names the same words.
 - `test_picker` and `nightly_suite`: the command that runs only the tests a change reaches, and the nightly full suite. `none: <reason>` is allowed for both.
 - `unit_tests`, `unit_time_limit` and `nightly_label`: the command that runs only unit tests, the seconds it allows one test (at most 60; 5 where the runner can limit a single test), and the label that sends a test to the nightly suite. `none: <reason>` is allowed for `unit_tests` and `nightly_label`.
 - `picker`: what `baseline tests` needs.
@@ -227,7 +227,6 @@ Write `.baseline/profile.json`. The program reads it. Leave out any key you cann
   The picker reads this block from the default branch, so a change to it takes effect once it merges.
   `shared` is optional: patterns of files every test depends on, such as a fixture outside a test folder.
 - `proof_owner`: who owns the proof, `local` (the default; leave it out) or `ci:<workflow file>`, and no other key says it.
-- `gate_command`: the command that pushes through the gate. Leave it out to use the default, the crew flow: the gate run with the full crew skip list, then `git push origin <branch>`. A `gate_command` with no full skip list is a gap on the crew push rule.
 - `generated_folders`: folders whose files a tool writes, by their path from the project's top.
   The size limit, the lint searches and the check for a linter per language skip them; the secret scanner still reads them.
 - `uses_secrets`: true only when you saw a file that shows it.
@@ -246,7 +245,6 @@ Write `.baseline/profile.json`. The program reads it. Leave out any key you cann
 - The check reports a code file that grew past its listed size, or a rule file path that does not exist.
 - A lint step fails without naming a file and line, so its findings cannot be listed.
 - The project has npm packages and no allowlist for install scripts: ask which packages may run them.
-- The project has no quick check you can name from a file.
 - The gate holds a PR-Agent entry the program cannot remove, such as a flow-style gates list.
 - A command printed a failure you do not understand.
 - The apply command's second run changes anything.

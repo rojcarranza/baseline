@@ -1,8 +1,8 @@
 {
-  "version": 2,
+  "version": 3,
   "working_rules": [
     "Find or create the issue first. Name the branch `<type>/<short-topic>`.",
-    "Run the quick check, then push once through the gate: {gate}.",
+    "Run `baseline gate`, then `git push origin <branch>`.",
     "Secrets live in Infisical. Never commit one or put one on a command line.",
     "No code file over 1,000 lines.",
     "Keep the README and documents current in the same pull request.",
@@ -17,7 +17,7 @@
     {"id": "gate-settings", "owner": "project", "enforcer": "check program", "when": "day 0",
      "text": "Gate settings in .no-mistakes.yaml: project commands off, no AI review gate entry, no_ci matching reality"},
     {"id": "push-hook", "owner": "baseline", "enforcer": "git hook", "when": "day 0",
-     "text": "Direct pushes are refused: .githooks/pre-push, with the hook folder set in each working copy"},
+     "text": "Direct pushes are refused: .githooks/pre-push lets a branch reach origin only when its tree has a baseline gate record, and baseline gate sets the hook folder in each clone"},
     {"id": "agent-no-push", "owner": "project", "enforcer": "Claude Code", "when": "day 0",
      "text": "The coding agent may not skip the push hook: a deny rule in .claude/settings.json refuses git push with --no-verify"},
     {"id": "no-secrets", "owner": "baseline", "enforcer": "gate", "when": "day 0",
@@ -33,7 +33,7 @@
     {"id": "tests-lint", "owner": "baseline", "enforcer": "gate", "when": "first code",
      "text": "Tests and lint for the language run in the gate"},
     {"id": "quick-check", "owner": "project", "enforcer": "check program", "when": "first code",
-     "text": "One quick-check command, named in the profile and in the rule file, run before the one push"},
+     "text": "One quick-check command, `baseline gate`, named in the profile and in the rule file: the same run that guards the push, so it runs lint and the tests once"},
     {"id": "test-picker", "owner": "project", "enforcer": "check program", "when": "first tests",
      "text": "A test picker command, named in the profile, runs only the tests a change reaches; none: <reason> says why a project has none"},
     {"id": "nightly-suite", "owner": "project", "enforcer": "check program", "when": "first tests",
@@ -51,9 +51,9 @@
     {"id": "auto-fix-off", "owner": "project", "enforcer": "check program", "when": "day 0",
      "text": "The gate never commits fixes: auto_fix is 0 for rebase, lint, test, document, ci and review in .no-mistakes.yaml"},
     {"id": "crew-push", "owner": "project", "enforcer": "check program", "when": "day 0",
-     "text": "Crew pushes run the gate as a check only: no rule file line or profile gate_command starts it with a plain git push no-mistakes, a bare gate run or a short crew skip list"},
+     "text": "Crew pushes run `baseline gate`, then `git push origin <branch>`: the rule file carries that line and no line starts a no-mistakes run"},
     {"id": "proof-owner", "owner": "project", "enforcer": "check program and push hook", "when": "day 0",
-     "text": "One proof owner per project, named in the profile: local, where the push hook asks for a gate run on the pushed tree, or ci:<workflow>, where that workflow in the pushed commit runs the test entry on pull requests and the hook asks for none; a claim the files do not back counts as local"}
+     "text": "One proof owner per project, named in the profile: local, where the push hook asks for a gate record for the pushed tree, or ci:<workflow>, where that workflow in the pushed commit runs the test entry on pull requests and the hook asks for none; a claim the files do not back counts as local"}
   ],
   "tools": ["no-mistakes", "backpass", "kun", "lavish-axi", "quota-axi", "chrome-devtools-axi", "gh-axi", "vision", "treehouse", "tasks-axi"],
   "skill_tools": ["kun", "vision"],

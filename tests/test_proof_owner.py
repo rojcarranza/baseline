@@ -160,35 +160,22 @@ class Check(Projects):
 
     def test_the_fact_shows_under_rule_22(self):
         self.assertEqual(self.line(self.project(), "proof-owner"),
-                         "PASS     22 proof-owner      proof owner: local, the push hook asks for a gate run on the pushed tree")
+                         "PASS     22 proof-owner      proof owner: local, the push hook asks for a gate record for the pushed tree")
         self.assertEqual(self.line(self.project(CLAIM, ON_PR), "proof-owner"),
                          "PASS     22 proof-owner      proof owner: ci, .github/workflows/ci.yml runs the test entry on pull requests")
 
     def test_a_ci_claim_the_files_do_not_back_is_a_gap(self):
         self.assertEqual(self.line(self.project(CLAIM), "proof-owner"),
                          "GAP      22 proof-owner      the profile claims ci proof, but the claimed workflow "
-                         ".github/workflows/ci.yml is not in the project: the push hook asks for a gate run until the claim holds")
+                         ".github/workflows/ci.yml is not in the project: the push hook asks for a gate record until the claim holds")
         self.assertEqual(self.line(self.project(CLAIM, ON_MAIN_PUSH), "proof-owner"),
                          "GAP      22 proof-owner      the profile claims ci proof, but the claimed workflow "
                          ".github/workflows/ci.yml gives a pull request no checks: it does not run on pull requests, or only on "
-                         "pushes to main: the push hook asks for a gate run until the claim holds")
+                         "pushes to main: the push hook asks for a gate record until the claim holds")
         self.assertEqual(self.line(self.project(CLAIM, ON_PR_NO_TESTS), "proof-owner"),
                          "GAP      22 proof-owner      the profile claims ci proof, but the claimed workflow "
                          ".github/workflows/ci.yml does not run the test entry: python3 -m unittest discover -s tests -t .: "
-                         "the push hook asks for a gate run until the claim holds")
-
-    def test_rule_12_in_a_ci_project_is_lint_and_picked_tests_not_the_whole_suite(self):
-        whole = self.project(CLAIM, ON_PR, {"quick_check": TEST})
-        (whole / "AGENTS.md").write_text("Quick check: " + TEST + "\n")
-        self.assertEqual(self.line(whole, "quick-check"),
-                         "GAP      12 quick-check      the project's ci runs the tests on every pull request, so the quick check is "
-                         "lint and picked tests, not the whole suite: " + TEST)
-        lint = self.project(CLAIM, ON_PR, {"quick_check": "make lint"})
-        (lint / "AGENTS.md").write_text("Quick check: make lint\n")
-        self.assertEqual(self.line(lint, "quick-check"), "PASS     12 quick-check      quick check: make lint")
-        local = self.project(None, None, {"quick_check": TEST})
-        (local / "AGENTS.md").write_text("Quick check: " + TEST + "\n")
-        self.assertEqual(self.line(local, "quick-check"), "PASS     12 quick-check      quick check: " + TEST)
+                         "the push hook asks for a gate record until the claim holds")
 
     def test_rule_14_counts_the_main_branch_run_as_the_nightly_suite(self):
         extra = {"test_picker": "make picked", "nightly_suite": "none: the main branch run is the full suite"}
@@ -230,8 +217,7 @@ class Apply(Projects):
 
 
 class HookInAScratchClone(Projects):
-    """The shared hook in a clone with the shim set: a stand-in gate reports a failed run, so a push passes
-    only where the reader answers ci."""
+    """The shared hook in a clone with the shim set and no gate record: a push passes only where the reader answers ci."""
 
     def push(self, claim, workflow, commit_workflow=True):
         work = self.fresh()
@@ -247,15 +233,14 @@ class HookInAScratchClone(Projects):
             if commit_workflow:
                 run(work, "git", "add", "-A")
                 run(work, "git", "commit", "-qm", "ci: tests")
-        env = {"BASELINE_HOME": str(ROOT), **base.Hook.gate_run(self, outcome="failed")}
-        pushed = run(work, "git", "push", "origin", "chore/baseline-setup", env=env)
+        tree = run(work, "git", "rev-parse", "HEAD^{tree}").stdout.strip()
+        pushed = run(work, "git", "push", "origin", "chore/baseline-setup", env={"BASELINE_HOME": str(ROOT)})
         on_origin = "refs/heads/chore/baseline-setup" in run(work, "git", "ls-remote", "--heads", "origin").stdout
-        return pushed, on_origin
+        return pushed, on_origin, tree
 
-    GATE_LINES = ("baseline: push of 'chore/baseline-setup' to origin refused: the newest gate run ended failed.\n"
+    GATE_LINES = ("baseline: push of 'chore/baseline-setup' to origin refused: no gate record for tree %s.\n"
                   "baseline: proof owner is local: %s\n"
-                  "baseline: run the gate first: git push -o no-mistakes.skip=pr,document,ci,test,intent,review,push "
-                  "no-mistakes chore/baseline-setup\n")
+                  "baseline: run the gate first: baseline gate\n")
 
     @staticmethod
     def baseline_lines(pushed):
@@ -270,20 +255,21 @@ class HookInAScratchClone(Projects):
         for workflow, why in ((None, absent), (ON_MAIN_PUSH, none), (ON_MAIN_PUSH_ONE_LINE, unread), (ON_PUSH_MAIN_AND_DEVELOP, none),
                               (ON_PR_NO_TESTS, "the claimed workflow .github/workflows/ci.yml does not run the test entry: " + TEST),
                               (ON_PR_INSTALL_ONLY, "the claimed workflow .github/workflows/ci.yml does not run the test entry: " + TEST)):
-            pushed, on_origin = self.push(CLAIM, workflow)
+            pushed, on_origin, tree = self.push(CLAIM, workflow)
             self.assertNotEqual(pushed.returncode, 0, why)
             self.assertFalse(on_origin)
-            self.assertEqual(self.baseline_lines(pushed), self.GATE_LINES % why)
-        pushed, on_origin = self.push(CLAIM, ON_PR)
+            self.assertEqual(self.baseline_lines(pushed), self.GATE_LINES % (tree, why))
+        pushed, on_origin, _ = self.push(CLAIM, ON_PR)
         self.assertEqual((pushed.returncode, on_origin, self.baseline_lines(pushed)), (0, True, ""), pushed.stderr)
 
     def test_a_workflow_that_is_not_in_the_pushed_commit_does_not_back_the_claim(self):
-        pushed, on_origin = self.push(CLAIM, ON_PR, commit_workflow=False)
+        pushed, on_origin, tree = self.push(CLAIM, ON_PR, commit_workflow=False)
         self.assertNotEqual(pushed.returncode, 0)
         self.assertFalse(on_origin)
-        self.assertEqual(self.baseline_lines(pushed), self.GATE_LINES % "the claimed workflow .github/workflows/ci.yml is not in the project")
+        self.assertEqual(self.baseline_lines(pushed),
+                         self.GATE_LINES % (tree, "the claimed workflow .github/workflows/ci.yml is not in the project"))
 
-    def test_a_local_project_is_asked_for_proof_as_before(self):
-        pushed, _ = self.push(None, ON_PR)
+    def test_a_local_project_is_asked_for_a_record_as_before(self):
+        pushed, _, tree = self.push(None, ON_PR)
         self.assertNotEqual(pushed.returncode, 0)
-        self.assertEqual(self.baseline_lines(pushed), self.GATE_LINES % "the profile makes no ci claim")
+        self.assertEqual(self.baseline_lines(pushed), self.GATE_LINES % (tree, "the profile makes no ci claim"))

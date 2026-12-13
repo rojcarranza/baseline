@@ -6,10 +6,11 @@ import subprocess
 from pathlib import Path
 
 from . import block, lint, picker, scan, size
-from .project import CREW_SKIPS, HOME, SKIPPED_PARTS, UsageError, git
+from .project import HOME, SKIPPED_PARTS, UsageError, git
 
 PASS, GAP, WARNING, NOT_YET = "pass", "gap", "warning", "not yet"
 GITHUB_COMMAND = "BASELINE_GITHUB_COMMAND"
+QUICK_CHECK = "baseline gate"
 
 
 def _rule_file(p):
@@ -27,7 +28,7 @@ def _rule_file(p):
     version = p.rules["version"]
     if found[0] < version:
         return WARNING, "baseline block is v%d, current is v%d" % (found[0], version)
-    if found[1] != block.render(p.rules, p.gate_command()):
+    if found[1] != block.render(p.rules):
         return WARNING, "baseline block differs from the current rules"
     if block.has_placeholders(agents):
         return WARNING, "starter placeholders remain in AGENTS.md"
@@ -389,34 +390,8 @@ def gate_problem(p):
     return None
 
 
-UNKNOWN_GATE = ("no-mistakes does not know this working copy, so the push hook cannot read its gate runs and refuses "
-                "every push to origin: run no-mistakes init, then baseline apply .")
-
-
-def gate_reader_problem(p):
-    """Why the push hook could not read this working copy's gate runs, so it refuses every push to origin; None when it can."""
-    # The hook asks `no-mistakes axi status --branch <pushed branch>`; whether no-mistakes knows the working copy
-    # does not depend on the branch, and on a detached head --branch has no exact name to take.
-    branch = git(p.root, "symbolic-ref", "--quiet", "--short", "HEAD", check=False).stdout.strip()
-    try:
-        out = subprocess.run(["no-mistakes", "axi", "status"] + (["--branch", branch] if branch else []), cwd=p.root,
-                             capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL, check=False)
-    except (OSError, subprocess.TimeoutExpired) as error:
-        said = "could not run (%s)" % type(error).__name__
-    else:
-        if out.returncode == 0:
-            return None
-        said = (out.stdout.strip() or out.stderr.strip() or "exit %d" % out.returncode).splitlines()[0]
-        # no-mistakes knows a clone only after init ran in it, and init points the remote at the clone's own gate,
-        # whose hooks folder apply then guards.
-        if "not initialized" in said:
-            return UNKNOWN_GATE
-    return "the push hook cannot read the gate's runs here, so it refuses every push to origin; no-mistakes axi status %s" % said
-
-
 def _push_hook(p):
-    # Before the hook folders: apply in a clone no-mistakes does not know puts the shim in another clone's gate.
-    problem = gate_reader_problem(p) or shim_problem(p) or gate_problem(p)
+    problem = shim_problem(p) or gate_problem(p)
     if problem:
         return GAP, problem
     if gate_hooks(p) is not None:
@@ -447,11 +422,8 @@ def _agent_no_push(p):
     return PASS, "agent deny rule for git push --no-verify"
 
 
-# A skip list sits after --skip on a gate run line, wherever it falls in the same code span: --intent-file <file> --skip ...
-# is as common as --skip first. Another tool's --skip (git rebase --skip) is not a crew list and stays unread.
-SKIP_RE = re.compile(r"(no-mistakes axi run\b[^`\n]*?--skip[ =]|no-mistakes\.skip=)([a-z,]+)")
-# Where a line starts the gate: a gate run, or the baseline block's own rule line, whatever command follows it.
-GATE_START_RE = re.compile(r"no-mistakes axi run\b|push once through the gate:")
+# A line that still starts the no-mistakes gate run: crew pushes run baseline gate, which has no second tool in the push path.
+GATE_START_RE = re.compile(r"no-mistakes axi run\b")
 # The words after git push, up to the end of a Markdown code span; the remote is the first word that is not an option.
 GIT_PUSH_RE = re.compile(r"\bgit push((?:[ \t]+[^\s`]+)*)")
 PUSH_OPTIONS_WITH_VALUE = {"-o", "--push-option", "--repo", "--receive-pack", "--exec"}
@@ -471,20 +443,9 @@ def _pushes_to_gate(line):
     return False
 
 
-def crew_push_lines(text):
-    """The lines of text that start a gate run without the full crew skip list: (number, missing skips), where
-    missing is None for a gate start with no skip list at all."""
-    found = []
-    for number, line in enumerate(text.splitlines(), 1):
-        lists = SKIP_RE.findall(line)
-        if lists:
-            missing = [s for s in CREW_SKIPS if any(s not in found_list.split(",") for _, found_list in lists)]
-            if missing:
-                found.append((number, missing))
-        # A line that names a skip list follows the crew flow, even when it also warns against a plain push.
-        elif _pushes_to_gate(line) or GATE_START_RE.search(line):
-            found.append((number, None))
-    return found
+def gate_start_lines(text):
+    """The line numbers of text that start a no-mistakes gate run or push to the gate's remote."""
+    return [n for n, line in enumerate(text.splitlines(), 1) if _pushes_to_gate(line) or GATE_START_RE.search(line)]
 
 
 def _crew_push(p):
@@ -492,31 +453,20 @@ def _crew_push(p):
     files = [(name, text) for name, text in files if text is not None]
     if not files:
         return NOT_YET, "no rule file yet"
-    plain, short, missing = [], [], set()
-    command = p.profile().get("gate_command")
-    # A gate_command is a gate start whatever its words, so it needs a full list; the default carries one.
-    profile_gap = command is not None and not (SKIP_RE.search(command) and not crew_push_lines(command))
-    for name, text in files:
-        for number, lacks in crew_push_lines(text):
-            if lacks is None:
-                plain.append("%s:%d" % (name, number))
-            else:
-                short.append("%s:%d" % (name, number))
-                missing.update(lacks)
     problems = []
-    if plain:
-        problems.append("a gate start with no skip list at %s (a plain git push no-mistakes, a bare gate run or a bare rule line) "
-                        "runs the gate's agent steps, and its test step can stop for an approval: run the gate with the crew "
-                        "skip list %s, then push to origin" % (", ".join(plain), ",".join(CREW_SKIPS)))
-    if short:
-        problems.append("the crew skip list at %s leaves out %s: run baseline apply . to widen it" % (
-            ", ".join(short), ",".join(s for s in CREW_SKIPS if s in missing)))
-    if profile_gap:
-        problems.append(".baseline/profile.json gate_command starts the gate without the full crew skip list: "
-                        "remove it to use the default")
+    found = block.find(p.read("AGENTS.md"))
+    # No block at all is rule 1's gap; this rule asks only that a block there carries the line.
+    if found and p.rules["working_rules"][1] not in found[1]:
+        problems.append("the baseline block does not carry the crew push line, run baseline gate then git push origin <branch>: run baseline apply .")
+    old = ["%s:%d" % (name, n) for name, text in files for n in gate_start_lines(text)]
+    if old:
+        problems.append("a line at %s starts a no-mistakes run or pushes to its remote: crew pushes run baseline gate, "
+                        "then git push origin <branch>; baseline apply . rewrites a no-mistakes run line, a push to the remote is yours to change" % ", ".join(old))
+    if "gate_command" in p.profile():
+        problems.append(".baseline/profile.json gate_command is no longer read: remove it")
     if problems:
         return GAP, "; ".join(problems)
-    return PASS, "no rule file line pushes through the gate without the full crew skip list"
+    return PASS, "the rule file runs baseline gate, then git push origin <branch>, and no line starts a no-mistakes run"
 
 
 def env_ignored(p):
@@ -701,18 +651,16 @@ def _proof_owner(p):
     if proof.owner == "ci":
         return PASS, "proof owner: ci, %s" % proof.reason
     if proof.claimed:
-        return GAP, "the profile claims ci proof, but %s: the push hook asks for a gate run until the claim holds" % proof.reason
-    return PASS, "proof owner: local, the push hook asks for a gate run on the pushed tree"
+        return GAP, "the profile claims ci proof, but %s: the push hook asks for a gate record until the claim holds" % proof.reason
+    return PASS, "proof owner: local, the push hook asks for a gate record for the pushed tree"
 
 
 def _quick_check(p):
     status, detail = _profile_name(p, "quick_check", "quick check", False)
-    if status == PASS and proof_owner(p).owner == "ci" and p.profile()["quick_check"] in test_entries(p):
-        return GAP, "the project's ci runs the tests on every pull request, so the quick check is lint and picked tests, not the whole suite: %s" % p.profile()["quick_check"]
-    if status == PASS and p.profile()["quick_check"].startswith("none"):
-        return GAP, "the quick check has no none: name the command"
-    if status == PASS and p.profile()["quick_check"] not in (p.read("AGENTS.md") or ""):
-        return GAP, "AGENTS.md does not name the quick check: %s" % p.profile()["quick_check"]
+    if status == PASS and p.profile()["quick_check"] != QUICK_CHECK:
+        return GAP, "the quick check is the gate run itself, so the profile names %s, not %s" % (QUICK_CHECK, p.profile()["quick_check"])
+    if status == PASS and QUICK_CHECK not in (p.read("AGENTS.md") or ""):
+        return GAP, "AGENTS.md does not name the quick check: %s" % QUICK_CHECK
     return status, detail
 
 

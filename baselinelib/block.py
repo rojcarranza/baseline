@@ -5,9 +5,9 @@ BLOCK_RE = re.compile(
     r"<!-- baseline:start v(\d+) - kept current by baseline -->\n.*?<!-- baseline:end -->\n?", re.S)
 
 
-def render(rules, gate):
+def render(rules):
     lines = ["<!-- baseline:start v%d - kept current by baseline -->" % rules["version"], "## Working rules"]
-    lines += ["- " + r.replace("{gate}", gate) for r in rules["working_rules"]]
+    lines += ["- " + r for r in rules["working_rules"]]
     lines.append("<!-- baseline:end -->")
     return "\n".join(lines) + "\n"
 
@@ -18,8 +18,8 @@ def find(text):
     return (int(m.group(1)), m.group(0)) if m else None
 
 
-def replace(text, rules, gate):
-    new = render(rules, gate)
+def replace(text, rules):
+    new = render(rules)
     if BLOCK_RE.search(text):
         return BLOCK_RE.sub(lambda _: new, text, count=1)
     marker = "## Project rules"
