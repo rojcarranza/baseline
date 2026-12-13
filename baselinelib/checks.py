@@ -1,4 +1,5 @@
 """The checks, one per rule in rules/rules.json. Each returns (status, detail)."""
+import fnmatch
 import json
 import os
 import re
@@ -84,18 +85,23 @@ def _flow_items(body):
     return [n for n in names if n]
 
 
-def workflow_events(text):
-    """The events under a workflow's top-level on: key, in its word, [list], {map} or block form; None when unread."""
+def _walk_on(text):
+    """The events under a workflow's top-level on: key, in its word, [list], {map} or block form, as (event, value,
+    children): value is the text after the event's own colon and children the deeper lines under it. None when unread."""
     lines = text.splitlines()
     start = next((i for i, l in enumerate(lines) if ON_KEY_RE.match(l)), None)
     if start is None:
         return None
     inline = _uncomment(ON_KEY_RE.match(lines[start]).group(1)).strip()
     if inline[:1] in ("[", "{"):
-        return _flow_items(inline[1:-1]) if inline[-1:] == {"[": "]", "{": "}"}[inline[0]] else None
+        if inline[-1:] != {"[": "]", "{": "}"}[inline[0]]:
+            return None
+        # A {map} may carry filters in nested braces, which the reader does not parse.
+        value = "?" if inline[0] == "{" and any(k in inline for k in FILTER_KEYS + OTHER_FILTER_KEYS) else ""
+        return [(e, value, []) for e in _flow_items(inline[1:-1])] or None
     if inline:
-        return [inline.strip("'\"")]
-    events, indent = [], None
+        return [(inline.strip("'\""), "", [])]
+    found, indent = [], None
     for line in lines[start + 1:]:
         body = _uncomment(line)
         if not body.strip():
@@ -109,8 +115,20 @@ def workflow_events(text):
             break
         if depth == indent:
             item = body.strip()
-            events.append((item[1:] if item.startswith("-") else item.split(":")[0]).strip().strip("'\""))
-    return events or None
+            if item.startswith("-"):
+                found.append((item[1:].strip().strip("'\""), "", []))
+            else:
+                name, _, value = item.partition(":")
+                found.append((name.strip().strip("'\""), value.strip(), []))
+        elif found:
+            found[-1][2].append(body)
+    return found or None
+
+
+def workflow_events(text):
+    """The events under a workflow's top-level on: key; None when unread."""
+    walked = _walk_on(text)
+    return None if walked is None else [event for event, _, _ in walked]
 
 
 def _flow_values(text):
@@ -121,13 +139,17 @@ def _flow_values(text):
 
 
 FILTER_KEYS = ("branches", "branches-ignore", "tags")
+# Filters that narrow a run further; the reader does not model them, so an event that has one is unread.
+OTHER_FILTER_KEYS = ("types", "paths", "paths-ignore")
 
 
 def _filters(children):
-    """The branches, branches-ignore and tags lists in the lines under one event, each as a list of patterns."""
+    """The lines under one event as {key: patterns}; a key the reader does not model is "?"."""
     found = {}
     for i, line in enumerate(children):
         key, _, rest = line.strip().partition(":")
+        if key in OTHER_FILTER_KEYS:
+            found["?"] = []
         if key not in FILTER_KEYS:
             continue
         rest = _uncomment(rest).strip()
@@ -144,92 +166,75 @@ def _filters(children):
 
 
 def workflow_triggers(text):
-    """Each event under a workflow's on: key with its filters ({} when none), or None when the events are unread.
-    A filter the reader cannot read is the key "?", so no answer rests on it."""
-    events = workflow_events(text)
-    if events is None:
+    """Each event under a workflow's on: key with its filters, or None when the events are unread. An event whose
+    filters are not fully read, such as a value on its own line or a paths filter, carries the key "?"."""
+    walked = _walk_on(text)
+    if walked is None:
         return None
-    lines = text.splitlines()
-    start = next(i for i, l in enumerate(lines) if ON_KEY_RE.match(l))
-    inline = _uncomment(ON_KEY_RE.match(lines[start]).group(1)).strip()
-    triggers = {e: {} for e in events}
-    if inline:
-        if inline[:1] == "{" and any(k in inline for k in FILTER_KEYS):
-            triggers = {e: {"?": []} for e in events}
-        return triggers
-    current, indent = None, None
-    children = {e: [] for e in events}
-    for line in lines[start + 1:]:
-        body = _uncomment(line)
-        if not body.strip():
-            continue
-        depth = len(body) - len(body.lstrip())
-        if depth == 0 and not (body.startswith("-") and indent in (None, 0)):
-            break
-        indent = depth if indent is None else indent
-        if depth < indent:
-            break
-        if depth == indent:
-            item = body.strip()
-            current = None if item.startswith("-") else item.split(":")[0].strip().strip("'\"")
-        elif current in children:
-            children[current].append(body)
-    return {e: _filters(children[e]) for e in events}
+    triggers = {}
+    for event, value, children in walked:
+        filters = _filters(children)
+        if value == "?" or (value and value not in ("{}", "[]", "null", "~")):
+            filters["?"] = []
+        triggers[event] = filters
+    return triggers
 
 
-# The events that give a pull request checks of their own; a push gives one only on a branch other than the default.
-PR_EVENTS = {"pull_request", "pull_request_target", "merge_group"}
-DEFAULT_BRANCHES = {"main", "master"}
+# The events that give a pull request checks of their own. pull_request_target runs the base branch's workflow,
+# so a workflow in the pushed commit is not what runs there; only rule 3's no_ci check counts it.
+PR_EVENTS = {"pull_request", "merge_group"}
+DEFAULT_BRANCHES = ("main", "master")
+# Branch names the hook accepts, one per type: a push filter gives pull requests checks only when it lets them all in.
+PROBE_BRANCHES = tuple(t + "/x" for t in ("feat", "fix", "chore", "test", "refactor", "docs", "perf", "ci", "build", "inf", "tmp"))
 
 
-def _reaches(filters, branches):
-    """True when the branches filter in filters, whose names a pattern list matches, lets a push or pull request
-    onto one of branches through. A glob such as ** or inf/** is taken to match any branch but the default only
-    when it is not the bare default name."""
-    if "tags" in filters and "branches" not in filters and "branches-ignore" not in filters:
-        return False
-    wanted = filters.get("branches")
-    ignored = filters.get("branches-ignore")
-    if wanted is not None:
-        return any(w in branches or "*" in w for w in wanted)
-    if ignored is not None:
-        return not any(i in branches or i == "**" for i in ignored)
-    return True
+def _matches(patterns, branch):
+    """GitHub's reading of a branch list: patterns in order, a ! pattern takes a match back out."""
+    included = False
+    for pattern in patterns:
+        negated = pattern.startswith("!")
+        if fnmatch.fnmatchcase(branch, pattern.removeprefix("!").replace("**", "*")):
+            included = not negated
+    return included
 
 
-def runs_on_pull_requests(text):
-    """True when a pull request to the default branch gets this workflow's checks: it runs on a pull request, a merge
-    group, or a push to a branch other than the default; False when it does not; None when its events are unread."""
+def _lets_in(filters, branch):
+    """True when the branches or branches-ignore filter lets a push or pull request on branch through."""
+    if "branches" in filters:
+        return _matches(filters["branches"], branch)
+    if "branches-ignore" in filters:
+        return not _matches([p for p in filters["branches-ignore"] if not p.startswith("!")], branch)
+    return "tags" not in filters
+
+
+def runs_on_pull_requests(text, with_target=False):
+    """True when a pull request to the default branch gets this workflow's checks: it runs on a pull request or a
+    merge group that takes the default branch, or on a push that every other branch gets; with_target also counts
+    pull_request_target. False when it does not; None when its events or filters are unread."""
     triggers = workflow_triggers(text)
     if triggers is None:
         return None
     unread = False
     for event, filters in triggers.items():
         if "?" in filters:
-            unread = True
-        elif (event in PR_EVENTS and _reaches(filters, DEFAULT_BRANCHES)) or (event == "push" and _reaches_other_branch(filters)):
+            unread = unread or event in PR_EVENTS | {"push", "pull_request_target"}
+        elif event in PR_EVENTS | ({"pull_request_target"} if with_target else set()):
+            if any(_lets_in(filters, b) for b in DEFAULT_BRANCHES):
+                return True
+        elif event == "push" and all(_lets_in(filters, b) for b in PROBE_BRANCHES):
             return True
     return None if unread else False
 
 
-def _reaches_other_branch(filters):
-    if "tags" in filters and "branches" not in filters and "branches-ignore" not in filters:
-        return False
-    wanted, ignored = filters.get("branches"), filters.get("branches-ignore")
-    if wanted is not None:
-        return any(w not in DEFAULT_BRANCHES for w in wanted)
-    return ignored is None or "**" not in ignored
-
-
 def runs_on_default_branch(text):
-    """True when a push to the default branch runs this workflow; None when its events are unread."""
+    """True when a push to the default branch runs this workflow; None when its events or filters are unread."""
     triggers = workflow_triggers(text)
     if triggers is None:
         return None
     filters = triggers.get("push")
     if filters is None:
         return False
-    return None if "?" in filters else _reaches(filters, DEFAULT_BRANCHES)
+    return None if "?" in filters else any(_lets_in(filters, b) for b in DEFAULT_BRANCHES)
 
 
 def ci_workflows(p):
@@ -237,7 +242,7 @@ def ci_workflows(p):
     found = []
     for f in p.files():
         is_workflow = f.startswith(".github/workflows/") and f.endswith((".yml", ".yaml"))
-        if is_workflow and runs_on_pull_requests(p.read(f) or "") is not False:
+        if is_workflow and runs_on_pull_requests(p.read(f) or "", with_target=True) is not False:
             found.append(f)
     return found
 
@@ -257,7 +262,20 @@ def test_entries(p):
     """The commands that run the project's tests: the profile's test_command and the gate's test entries."""
     entries = [p.profile().get("test_command"), p.gate_commands().get("test")]
     entries += [g.get("command") for g in p.gates() if g.get("after") == "test"]
-    return [e for e in entries if isinstance(e, str) and e.strip()]
+    # The picker runs only the tests a change reaches, so it is not the suite a workflow must run.
+    return [e for e in entries if isinstance(e, str) and e.strip() and not e.startswith("baseline tests")]
+
+
+COMMAND_SPLIT_RE = re.compile(r"&&|\|\||[;|(]")
+
+
+def runs_entry(line, entry):
+    """True when a line of a workflow starts a command that is entry, the whole command and not a longer name."""
+    for segment in COMMAND_SPLIT_RE.split(line):
+        segment = segment.strip().removeprefix("- ").strip().removeprefix("run:").strip().lstrip("'\"")
+        if re.match(re.escape(entry) + r"(\s|['\"]|$)", segment):
+            return True
+    return False
 
 
 def proof_owner(p):
@@ -284,7 +302,7 @@ def proof_owner(p):
     if not entries:
         return Proof("local", "the project names no test entry for the workflow to run", claimed=True)
     lines = [_uncomment(l) for l in text.splitlines()]
-    if not any(entry in line for entry in entries for line in lines):
+    if not any(runs_entry(line, entry) for entry in entries for line in lines):
         return Proof("local", "the claimed workflow %s does not run the test entry: %s" % (path, " or ".join(entries)), claimed=True)
     return Proof("ci", "%s runs the test entry on pull requests" % path, claimed=True, workflow=path,
                  main=runs_on_default_branch(text) is True)

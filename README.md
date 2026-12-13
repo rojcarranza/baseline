@@ -130,7 +130,7 @@ The setting is per project and is not set in the dotfiles global gate settings, 
 
 The shared hook lets a push reach the gate's remote, `no-mistakes`, as before.
 It also lets a crew push reach `origin` after a check-only gate run: skip intent, review and push, then push the same commit.
-Two pushes to `origin` need no gate run: a `tmp/<words>` branch, which the app pushes only to request checks, and a commit already on origin's default branch, such as the dry run a task makes before its first edit (git runs the hook on `--dry-run`).
+Three pushes to `origin` need no gate run: a `tmp/<words>` branch, which the app pushes only to request checks, a commit of a project whose ci owns the proof (see "Who owns the proof"), and a commit already on origin's default branch, such as the dry run a task makes before its first edit (git runs the hook on `--dry-run`).
 Every other branch is taken only when the gate's newest run for it finished at that exact commit, with its lint and gate steps run and passed.
 The test step may be skipped: it is the AI test agent and `commands.test`, and the skip never reaches a gate step.
 So the tests run as a `gates` entry with `after: test`, and `baseline check` reports a gap while they sit under `commands.test`.
@@ -155,11 +155,13 @@ The hook then asks for no gate run.
 One reader, `baseline proof-owner`, decides, and the hook, `baseline check`, `baseline apply` and rules 11, 12 and 14 all ask it.
 It answers `ci` only when all three hold, read from the pushed commit when the hook asks and from the working copy otherwise:
 1. the named file is under `.github/workflows` and is in the project;
-2. it gives a pull request checks: it runs on `pull_request`, `pull_request_target` or `merge_group`, or on a push to a branch other than main or master;
-3. one line of it holds one of the project's test entries whole: the profile's `test_command`, `commands.test` or a `gates` entry after the test step.
+2. it gives a pull request checks: it runs on `pull_request` or `merge_group` for main or master, or on a push that every branch other than main and master gets, with `branches`, `branches-ignore` and `!` read as GitHub reads them;
+3. one line of it starts a command that is one of the project's test entries whole: the profile's `test_command`, `commands.test` or a `gates` entry after the test step, never the picker; `pip install pytest` does not run a `pytest` entry, nor `make test-deps` a `make test` entry.
 
-A workflow that runs only on pushes to main, or only on tags, a schedule, a manual start or a comment, gives a pull request no checks.
-Rule 3's `no_ci` check reads the same way, so such a workflow is no CI there either.
+A workflow that gives the pushed commit no run on a pull request, such as one on pushes to main only, or only on tags, a schedule, a manual start or a comment, gives a pull request no checks.
+A `types`, `paths` or `paths-ignore` filter, or `pull_request_target` alone, leaves the answer `local`.
+The last runs the base branch's file, not the pushed one.
+Rule 3's `no_ci` check reads the same way, so such a workflow is no CI there either, except that it still counts `pull_request_target` and a filter it cannot read.
 
 In every other case, a wrong claim included, it answers `local` with the reason, so a claim fails closed.
 The hook prints that reason when it refuses a push.
@@ -279,11 +281,12 @@ To gate a project, add it under `gated_projects` with the commands its CI runs, 
 | `baseline scan [project]` | The secret scanner. Never prints a value. A line that is not a secret takes the marker `baseline:allow-secret`; only you decide that |
 | `baseline size [project]` | The size check: a warning from 900 lines, a failure for a file over 1,000 lines that is new, or any listed file that grew |
 | `baseline tests [project]` | The test picker for a project's gate test entry, which runs only the tests the change reaches (see "The test picker"); `--list` prints the choice and runs nothing, `--base=<ref>` names the branch to compare with, and it exits 1 when a run fails or the time budget runs out |
+| `baseline proof-owner [--commit=<ref>] [project]` | Who owns the project's proof, `ci` or `local`, with the reason on one line; reads the pushed commit when `--commit` is given (see "Who owns the proof") |
 | `baseline readme` | Checks this page's seven rules against `rules/rules.json` |
 
 Exit codes: 0 ok, 1 a gap or finding, 2 a usage error.
 
-The 21 rules, in `rules/rules.json`, each with an owner, an enforcer and when it applies:
+The 22 rules, in `rules/rules.json`, each with an owner, an enforcer and when it applies:
 
 | # | Rule | Owner | Enforced by | When |
 | --- | --- | --- | --- | --- |
@@ -308,6 +311,7 @@ The 21 rules, in `rules/rules.json`, each with an owner, an enforcer and when it
 | 19 | Unit tests apart from integration tests: a unit command with a time limit, and a nightly label | project | check program | first tests |
 | 20 | The gate never commits fixes: `auto_fix` is 0 for every step | project | check program | day 0 |
 | 21 | Crew pushes run the gate as a check: no rule file line or profile `gate_command` starts the gate with a plain `git push no-mistakes`, a bare gate run or a short skip list | project | check program | day 0 |
+| 22 | One proof owner per project: `local`, or `ci:<workflow>` that the files back | project | check program, git hook | day 0 |
 
 ## The test picker
 

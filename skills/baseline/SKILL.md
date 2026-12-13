@@ -18,7 +18,7 @@ metadata:
 You are running the **baseline** skill.
 Bring one project up to the owner's standard setup, and leave it as one pull request the owner can approve.
 
-The **baseline program** does everything that is fixed: it checks 21 rules, writes the missing pieces and lists what is missing on the computer.
+The **baseline program** does everything that is fixed: it checks 22 rules, writes the missing pieces and lists what is missing on the computer.
 You do what needs judgment: read the project, write its profile, fill in what depends on the project, and stop when you cannot tell.
 
 This file is the complete agent contract.

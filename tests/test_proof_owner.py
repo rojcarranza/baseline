@@ -1,8 +1,9 @@
-"""Part proof-owner of BASE-46's approved plan: one fact per project, who owns its proof, decided by one reader.
+"""Rule 22, proof-owner: one fact per project, who owns its proof, decided by one reader.
 
-Intent source: the captain's approved plan. The profile's proof_owner names local or ci:<workflow>; the reader
-answers ci only when that workflow is in the pushed commit, runs on pull requests and runs the project's test
-entry, and answers local with the reason otherwise. The push hook, check, apply and rules 11, 12 and 14 ask it.
+Intent source: the proof-owner rule in rules/rules.json. The profile's proof_owner names local or ci:<workflow>;
+the reader answers ci only when that workflow is in the pushed commit, gives a pull request checks and runs
+the project's test entry, and answers local with the reason otherwise. The push hook, check, apply and rules
+11, 12 and 14 ask it.
 Each expected line is typed by hand.
 """
 import json
@@ -17,6 +18,9 @@ HEAD = "name: ci\non:\n%s\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps
 ON_PR = HEAD % "  pull_request:" + "      - run: " + TEST + "\n"
 ON_MAIN_PUSH = HEAD % "  push:\n    branches: [main]" + "      - run: " + TEST + "\n"
 ON_PR_NO_TESTS = HEAD % "  pull_request:" + "      - run: echo built\n"
+ON_MAIN_PUSH_ONE_LINE = HEAD % "  push: { branches: [main] }" + "      - run: " + TEST + "\n"
+ON_PUSH_MAIN_AND_DEVELOP = HEAD % "  push:\n    branches: [main, develop]" + "      - run: " + TEST + "\n"
+ON_PR_INSTALL_ONLY = HEAD % "  pull_request:" + "      - run: pip install pytest\n"
 ON_PR_AND_MAIN = HEAD % "  pull_request:\n  push:\n    branches:\n      - main" + "      - run: " + TEST + "\n"
 CLAIM = "ci:" + FILE
 
@@ -72,6 +76,28 @@ class Reader(Projects):
                          "local the claimed workflow .github/workflows/ci.yml does not run the test entry: "
                          "python3 -m unittest discover -s tests -t .\n")
 
+    def test_a_filter_on_the_events_own_line_or_a_narrow_push_filter_or_an_install_line_is_local(self):
+        base = "local the claimed workflow .github/workflows/ci.yml gives a pull request no checks: "
+        self.assertEqual(self.answer(self.project(CLAIM, ON_MAIN_PUSH_ONE_LINE)), base + "its events cannot be read\n")
+        self.assertEqual(self.answer(self.project(CLAIM, ON_PUSH_MAIN_AND_DEVELOP)),
+                         base + "it does not run on pull requests, or only on pushes to main\n")
+        self.assertEqual(self.answer(self.project("ci:.github/workflows/ci.yml", ON_PR_INSTALL_ONLY, {"test_command": "pytest"})),
+                         "local the claimed workflow .github/workflows/ci.yml does not run the test entry: pytest\n")
+
+    def test_a_test_entry_is_run_only_by_a_command_that_is_that_entry_whole(self):
+        from baselinelib.checks import runs_entry
+        self.assertTrue(runs_entry("      - run: make test", "make test"))
+        self.assertTrue(runs_entry("        make lint && make test -j4", "make test"))
+        self.assertTrue(runs_entry("      - run: \"pytest\"", "pytest"))
+        self.assertFalse(runs_entry("      - run: make test-deps", "make test"))
+        self.assertFalse(runs_entry("      - run: pip install pytest", "pytest"))
+        self.assertFalse(runs_entry("      - name: pytest", "pytest"))
+
+    def test_the_picker_is_not_a_test_entry(self):
+        work = self.project(CLAIM, HEAD % "  pull_request:" + "      - run: baseline tests\n", {"test_command": "none"})
+        (work / ".no-mistakes.yaml").write_text("gates:\n  - name: picked\n    after: test\n    command: baseline tests\n")
+        self.assertEqual(self.answer(work), "local the claimed workflow .github/workflows/ci.yml does not run the test entry: none\n")
+
     def test_a_true_claim_is_ci(self):
         self.assertEqual(self.answer(self.project(CLAIM, ON_PR)),
                          "ci .github/workflows/ci.yml runs the test entry on pull requests\n")
@@ -100,6 +126,16 @@ class Reader(Projects):
         self.assertIs(runs_on_pull_requests(HEAD % "  pull_request:\n    branches: [main]"), True)
         self.assertIs(runs_on_pull_requests(HEAD % "  schedule:\n    - cron: '0 3 * * *'"), False)
         self.assertIsNone(runs_on_pull_requests("name: x\non: {push: {branches: [main]}}\n"))
+        self.assertIs(runs_on_pull_requests(ON_MAIN_PUSH_ONE_LINE), None)
+        self.assertIs(runs_on_pull_requests(ON_PUSH_MAIN_AND_DEVELOP), False)
+        self.assertIs(runs_on_pull_requests(HEAD % "  push:\n    branches: ['**', '!main']"), True)
+        self.assertIs(runs_on_pull_requests(HEAD % "  push:\n    branches-ignore: [main]"), True)
+        self.assertIs(runs_on_pull_requests(HEAD % "  pull_request:\n    branches: ['release/**']"), False)
+        self.assertIs(runs_on_pull_requests(HEAD % "  pull_request:\n    branches: ['**', '!main', '!master']"), False)
+        self.assertIsNone(runs_on_pull_requests(HEAD % "  pull_request:\n    types: [closed]"))
+        self.assertIsNone(runs_on_pull_requests(HEAD % "  pull_request:\n    paths: ['src/**']"))
+        self.assertIs(runs_on_pull_requests(HEAD % "  pull_request_target:"), False)
+        self.assertIs(runs_on_pull_requests(HEAD % "  pull_request_target:", with_target=True), True)
         self.assertIs(runs_on_default_branch(ON_MAIN_PUSH), True)
         self.assertIs(runs_on_default_branch(ON_PR), False)
 
@@ -208,27 +244,38 @@ class HookInAScratchClone(Projects):
         on_origin = "refs/heads/chore/baseline-setup" in run(work, "git", "ls-remote", "--heads", "origin").stdout
         return pushed, on_origin
 
+    GATE_LINES = ("baseline: push of 'chore/baseline-setup' to origin refused: the newest gate run ended failed.\n"
+                  "baseline: proof owner is local: %s\n"
+                  "baseline: run the gate first: git push -o no-mistakes.skip=pr,document,ci,test,intent,review,push "
+                  "no-mistakes chore/baseline-setup\n")
+
+    @staticmethod
+    def baseline_lines(pushed):
+        """What the hook printed, without git's own error line, which holds a temporary path."""
+        return "".join(l + "\n" for l in pushed.stderr.splitlines() if l.startswith("baseline:"))
+
     def test_a_false_claim_is_refused_with_the_reason_and_a_true_claim_reaches_origin(self):
-        for claim, workflow, why in (
-                (CLAIM, None, "the claimed workflow .github/workflows/ci.yml is not in the project"),
-                (CLAIM, ON_MAIN_PUSH, "gives a pull request no checks"),
-                (CLAIM, ON_PR_NO_TESTS, "does not run the test entry")):
-            pushed, on_origin = self.push(claim, workflow)
+        absent = "the claimed workflow .github/workflows/ci.yml is not in the project"
+        none = ("the claimed workflow .github/workflows/ci.yml gives a pull request no checks: "
+                "it does not run on pull requests, or only on pushes to main")
+        unread = ("the claimed workflow .github/workflows/ci.yml gives a pull request no checks: its events cannot be read")
+        for workflow, why in ((None, absent), (ON_MAIN_PUSH, none), (ON_MAIN_PUSH_ONE_LINE, unread), (ON_PUSH_MAIN_AND_DEVELOP, none),
+                              (ON_PR_NO_TESTS, "the claimed workflow .github/workflows/ci.yml does not run the test entry: " + TEST),
+                              (ON_PR_INSTALL_ONLY, "the claimed workflow .github/workflows/ci.yml does not run the test entry: " + TEST)):
+            pushed, on_origin = self.push(CLAIM, workflow)
             self.assertNotEqual(pushed.returncode, 0, why)
             self.assertFalse(on_origin)
-            self.assertIn("push of 'chore/baseline-setup' to origin refused: the newest gate run ended failed.", pushed.stderr)
-            self.assertIn("baseline: proof owner is local: ", pushed.stderr)
-            self.assertIn(why, pushed.stderr)
+            self.assertEqual(self.baseline_lines(pushed), self.GATE_LINES % why)
         pushed, on_origin = self.push(CLAIM, ON_PR)
-        self.assertEqual((pushed.returncode, on_origin), (0, True), pushed.stderr)
+        self.assertEqual((pushed.returncode, on_origin, self.baseline_lines(pushed)), (0, True, ""), pushed.stderr)
 
     def test_a_workflow_that_is_not_in_the_pushed_commit_does_not_back_the_claim(self):
         pushed, on_origin = self.push(CLAIM, ON_PR, commit_workflow=False)
         self.assertNotEqual(pushed.returncode, 0)
         self.assertFalse(on_origin)
-        self.assertIn("is not in the project", pushed.stderr)
+        self.assertEqual(self.baseline_lines(pushed), self.GATE_LINES % "the claimed workflow .github/workflows/ci.yml is not in the project")
 
     def test_a_local_project_is_asked_for_proof_as_before(self):
         pushed, _ = self.push(None, ON_PR)
         self.assertNotEqual(pushed.returncode, 0)
-        self.assertIn("baseline: proof owner is local: the profile makes no ci claim", pushed.stderr)
+        self.assertEqual(self.baseline_lines(pushed), self.GATE_LINES % "the profile makes no ci claim")
