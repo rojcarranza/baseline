@@ -213,6 +213,7 @@ Write `.baseline/profile.json`. The program reads it. Leave out any key you cann
 
 - `languages`: the languages of the project's own code.
 - `test_command`: the command the project's own CI or scripts run, written exactly.
+- `extra_tests`: a list of commands the gate always runs beside the picker or `test_command`, for tests those do not reach, such as guard scripts a settings file used to run.
 - `lint_steps`: each lint command by a short name, written exactly.
   The baseline lint command runs every one and lists every failure.
 - `test_picker` and `nightly_suite`: the command that runs only the tests a change reaches, and the nightly full suite. `none: <reason>` is allowed for both.

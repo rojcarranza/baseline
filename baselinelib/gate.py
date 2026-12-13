@@ -43,14 +43,16 @@ def _turn_hook_on(p, out):
 
 def test_commands(p):
     """The commands that run the project's tests, in order: the picker when the profile names baseline tests, else the
-    profile's test command. A project whose ci owns the proof runs only the picker, because ci runs the whole suite."""
+    profile's test command, then each of the profile's extra_tests. A project whose ci owns the proof runs only the
+    picker, because ci runs the whole suite; extra tests are checks that ci does not run, so they always run."""
     picker = p.profile().get("test_picker")
+    main = []
     if isinstance(picker, str) and picker.startswith("baseline tests"):
-        return [picker]
-    if checks.proof_owner(p).owner == "ci":
-        return []
-    own = p.profile().get("test_command")
-    return [own] if isinstance(own, str) and own.strip() else []
+        main = [picker]
+    elif checks.proof_owner(p).owner != "ci":
+        own = p.profile().get("test_command")
+        main = [own] if isinstance(own, str) and own.strip() else []
+    return main + checks.extra_tests(p)
 
 
 def _lint(p):

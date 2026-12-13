@@ -59,6 +59,25 @@ class Gate(base.Sandbox):
         self.assertRegex(lines[-2], r"^\S+ tree=%s result=pass lint=\d+\.\ds tests=\d+\.\ds$" % tree)
         self.assertRegex(lines[-1], r"^\S+ tree=%s result=pass-recorded$" % tree)
 
+    def set_profile(self, work, **keys):
+        path = work / ".baseline" / "profile.json"
+        path.write_text(json.dumps({**json.loads(path.read_text()), **keys}))
+        run(work, "git", "add", "-A")
+        run(work, "git", "commit", "-qm", "chore: profile")
+
+    def test_extra_tests_run_beside_the_test_command_and_a_failing_one_fails_the_gate(self):
+        """Intent: the captain chose a profile field for the tests only a settings file held, such as guard scripts."""
+        work, counter = counted(self.tmp)
+        guard = self.tmp / "guard-runs"
+        self.set_profile(work, extra_tests=["echo guard >> %s" % guard, "echo 'GUARD BROKEN'; exit 4"])
+        result = baseline(work, "gate")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual((suite_runs(counter), suite_runs(guard)), (1, 1))
+        lines = result.stdout.splitlines()
+        self.assertIn("  `echo 'GUARD BROKEN'; exit 4` exited 4", lines)
+        self.assertIn("  GUARD BROKEN", lines)
+        self.assertEqual(lines[-2], "gate: failed: tests; no record written")
+
     def test_a_new_tree_runs_the_suite_again_and_an_empty_commit_keeps_the_record(self):
         work, counter = counted(self.tmp)
         baseline(work, "gate")

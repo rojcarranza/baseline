@@ -516,10 +516,20 @@ def _infisical(p):
     return NOT_YET, "no secrets yet"
 
 
+def extra_tests(p):
+    """The profile's extra_tests: commands the gate always runs beside the picker or test command, for tests those
+    do not reach, such as guard scripts. Anything but a list of non-empty text is read as none."""
+    value = p.profile().get("extra_tests")
+    return [c for c in value if isinstance(c, str) and c.strip()] if isinstance(value, list) else []
+
+
 def _tests_lint(p):
     if not p.code_files():
         return NOT_YET, "no code yet"
     steps = p.profile().get("lint_steps")
+    extra = p.profile().get("extra_tests")
+    if extra is not None and (not isinstance(extra, list) or len(extra_tests(p)) != len(extra)):
+        return GAP, "extra_tests in .baseline/profile.json must be a list of commands, each non-empty text"
     # The pull request's checks run the whole suite there, so the gate needs lint only.
     ci = proof_owner(p).owner == "ci"
     suite = ci or has_tests(p)
@@ -585,7 +595,7 @@ def _profile_name(p, key, label, needs_tests):
 
 
 def has_tests(p):
-    return bool(p.profile().get("test_command"))
+    return bool(p.profile().get("test_command") or extra_tests(p))
 
 
 def _proof_owner(p):

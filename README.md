@@ -126,7 +126,8 @@ The tool itself is an optional second opinion outside the app: run it by hand wh
 One command, `baseline gate`, owns a crew push's checks, so no second tool sits in the push path and each check runs once.
 It refuses a working copy with uncommitted changes, so it checks what the push carries.
 On the committed tree it runs the profile's lint steps through `baseline lint`, then the project's test entry, and lists every failure in one report.
-The test entry is `baseline tests` where the profile names the picker, else the profile's `test_command`.
+The test entry is `baseline tests` where the profile names the picker, else the profile's `test_command`, then each command in the profile's `extra_tests` list.
+Extra tests are for checks the picker and the test command do not reach, such as guard scripts; they always run, ci project included.
 A project whose ci owns the proof runs the picker only.
 It does not rebase and needs no intent file.
 The gate runs nothing of no-mistakes.

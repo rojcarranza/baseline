@@ -223,12 +223,29 @@ class Check(Projects):
             self.assertEqual(self.line(self.project(claim, workflow, extra), "tests-lint"), want)
 
 
+class ExtraTestsCheck(Projects):
+    def test_extra_tests_must_be_a_list_of_commands_and_count_as_tests(self):
+        line = lambda work: base.Apply.check_line(work, "tests-lint")
+        lint = {"lint_steps": {"compile": "true"}}
+        self.assertEqual(line(self.project(None, None, {**lint, "test_command": "", "extra_tests": ["scripts/guards.sh"]})),
+                         "PASS     10 tests-lint       the gate runs test and lint")
+        self.assertEqual(line(self.project(None, None, {**lint, "extra_tests": "scripts/guards.sh"})),
+                         "GAP      10 tests-lint       extra_tests in .baseline/profile.json must be a list of commands, each non-empty text")
+        self.assertEqual(line(self.project(None, None, {**lint, "extra_tests": ["ok", ""]})),
+                         "GAP      10 tests-lint       extra_tests in .baseline/profile.json must be a list of commands, each non-empty text")
+
+
 class GateTestEntry(Projects):
     def test_a_ci_project_runs_only_a_picker_entry_never_the_whole_suite(self):
         """Intent: the approved plan's words, in a ci project the local check is lint and picked tests."""
         from baselinelib.gate import test_commands
         from baselinelib.project import Project
-        for claim, workflow, extra, want in ((CLAIM, ON_PR, None, []), (None, None, None, [TEST]),
+        guards = {"extra_tests": ["scripts/guards.sh"]}
+        for claim, workflow, extra, want in ((CLAIM, ON_PR, guards, ["scripts/guards.sh"]),
+                                             (None, None, guards, [TEST, "scripts/guards.sh"]),
+                                             (CLAIM, ON_PR, {**guards, "test_picker": "baseline tests"},
+                                              ["baseline tests", "scripts/guards.sh"]),
+                                             (CLAIM, ON_PR, None, []), (None, None, None, [TEST]),
                                              (CLAIM, ON_PR, {"test_picker": "baseline tests"}, ["baseline tests"]),
                                              (None, None, {"test_picker": "baseline tests"}, ["baseline tests"])):
             self.assertEqual(test_commands(Project(self.project(claim, workflow, extra))), want)
