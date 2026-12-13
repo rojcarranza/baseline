@@ -12,9 +12,10 @@ permissions:
   contents: read
 
 concurrency:
-  group: checks-${{ github.ref }}
-  # A push to main keeps its own result, so a red main names the commit that broke it.
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # A pull request's newer push replaces its older run; every push to main has a group of its own, so each
+  # main commit keeps a result and a red main names the commit that broke it.
+  group: checks-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: true
 
 jobs:
   checks:
