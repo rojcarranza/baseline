@@ -13,7 +13,8 @@ permissions:
 
 concurrency:
   group: checks-${{ github.ref }}
-  cancel-in-progress: true
+  # A push to main keeps its own result, so a red main names the commit that broke it.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   checks:
@@ -28,11 +29,16 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v7
+      # Only the Linux runner image ships shellcheck; the lint step and the suite's lint tests both run it.
+      - name: Install shellcheck
+        if: runner.os != 'Linux'
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then brew install shellcheck; else choco install shellcheck -y --no-progress; fi
       - name: Test entry
         run: scripts/gate
       - name: Lint
