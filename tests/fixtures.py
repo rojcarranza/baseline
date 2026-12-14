@@ -57,7 +57,7 @@ def clean_environ():
 
 def run(cwd, *args, env=None, stdin=subprocess.DEVNULL):
     merged = {**clean_environ(), **IDENTITY, **(env or {})}
-    return subprocess.run(args, cwd=cwd, capture_output=True, text=True, env=merged, stdin=stdin)
+    return subprocess.run(args, cwd=cwd, capture_output=True, text=True, encoding="utf-8", env=merged, stdin=stdin)
 
 
 def baseline(cwd, *args, env=None):
