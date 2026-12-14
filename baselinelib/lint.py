@@ -447,6 +447,12 @@ def _from_top(project, text):
     return text
 
 
+def _project_path(project, path):
+    """A path as a tool wrote it, in full, from ./ or with a Windows tool's backslashes, as the project lists its files."""
+    path = _from_top(project, path).replace("\\", "/")
+    return path[2:] if path.startswith("./") else path
+
+
 def _located(project, check, output, files):
     """The findings a step's output places in a project file, each shown in one line from its path on:
     Maven's level and absolute path in front would push the file and line past the 120-character cut."""
@@ -465,19 +471,19 @@ def _located(project, check, output, files):
             located.append((check, place[0], place[1], ("%s:%d: %s" % (place[0], place[1], caret.group(1)))[:120]))
         else:
             m = LOCATION.match(text)
-            # A Windows tool writes backslashes; the project's files are listed with slashes.
-            path = m.group(1).replace("\\", "/") if m else None
+            path = _project_path(project, m.group(1)) if m else None
             if path in files and not (arrow and above.startswith(NOTES)):
                 what = path + text[m.end(1):] + (": " + above if arrow and above else "")
                 located.append((check, path, int(m.group(2)), what[:120]))
-        if text.replace("\\", "/") in files:
-            header = text.replace("\\", "/")
+        alone = _project_path(project, text)
+        if alone in files:
+            header = alone
         elif not text:
             header = None
         start = SHELLCHECK_PLACE.match(text)
         if start:
-            # Findings in a file outside the project, such as one a script sources, are not counted.
-            path = _from_top(project, start.group(1)).replace("\\", "/")
+            # Findings in a file outside the project, such as one a script sources or a build writes, are not counted.
+            path = _project_path(project, start.group(1))
             place = (path, int(start.group(2))) if path in files else None
         above = line.strip()
     return located

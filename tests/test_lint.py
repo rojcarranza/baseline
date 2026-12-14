@@ -501,11 +501,14 @@ class RustNotes(base.Sandbox):
 
 
 # What ESLint 10.17.0 printed for `eslint .` on ESLINT_SAMPLE with @eslint/js's recommended rules, no-console and
-# prefer-const, in its default format. It names each file by its absolute path, written ROOT/ here.
+# prefer-const, in its default format. It names each file by its absolute path, written ROOT/ here. It also reads
+# src/build, a build output that git ignores, so the project's files do not hold it.
 ESLINT_SAMPLE = {
+    ".gitignore": "src/build/\n",
     "src/app.js": 'import { helper } from "./lib/util.js";\n\nconst unused = 1;\n\nexport function run(x) {\n'
                   "  console.log(helper(x));\n  if (x == undefinedName) {\n    return;\n  }\n}\n",
     "src/broken.js": "export const x = ;\n",
+    "src/build/app.min.js": "var a = 1;\nvar a = 2;\n",
     "src/long.js": "export function long(a) {\n  console.log(a);\n" + "  a += 1;\n" * 7
                    + "  let c = a;\n  return a;\n}\nlet d = 3;\nexport { d };\n",
 }
@@ -516,18 +519,21 @@ ESLINT_DEFAULT_OUTPUT = (
     "  6:3   warning  Unexpected console statement                 no-console\n"
     "  7:12  error    'undefinedName' is not defined               no-undef\n\n"
     "ROOT/src/broken.js\n  1:18  error  Parsing error: Unexpected token ;\n\n"
+    "ROOT/src/build/app.min.js\n"
+    "  2:5  error  'a' is already defined                  no-redeclare\n"
+    "  2:5  error  'a' is assigned a value but never used  no-unused-vars\n\n"
     "ROOT/src/long.js\n"
     "   2:3  error    'console' is not defined                      no-undef\n"
     "   2:3  warning  Unexpected console statement                  no-console\n"
     "  10:7  error    'c' is assigned a value but never used        no-unused-vars\n"
     "  10:7  error    'c' is never reassigned. Use 'const' instead  prefer-const\n"
     "  13:5  error    'd' is never reassigned. Use 'const' instead  prefer-const\n\n"
-    "✖ 10 problems (8 errors, 2 warnings)\n  2 errors and 0 warnings potentially fixable with the `--fix` option.\n\n")
+    "✖ 12 problems (10 errors, 2 warnings)\n  2 errors and 0 warnings potentially fixable with the `--fix` option.\n\n")
 
 
 class EslintDefaultOutput(base.Sandbox):
     """Intent: issue #113, a lint step `eslint .` with findings stopped as a step that names no file and line;
-    it lists each finding by file and line, as many as `eslint -f unix .` prints."""
+    it lists each finding by file and line, as many as `eslint -f unix .` prints for the project's own files."""
 
     def test_each_finding_is_listed_under_its_file(self):
         work = set_up(self, ESLINT_SAMPLE)
@@ -582,6 +588,26 @@ SHELLCHECK_DEFAULT_OUTPUT = (
     "  https://www.shellcheck.net/wiki/SC2045 -- Iterating over ls output is fragi...\n"
     "  https://www.shellcheck.net/wiki/SC2034 -- x appears unused. Verify use (or ...\n")
 
+# What shellcheck 0.11.0 printed for `find . -name '*.sh' -exec shellcheck {} +` on SHELLCHECK_FIND_SAMPLE, in its default
+# format. find also reaches build/gen.sh, a build output that git ignores, between two of the project's files.
+SHELLCHECK_FIND_SAMPLE = {
+    ".gitignore": "build/\n",
+    "run.sh": "#!/bin/sh\necho $1\n",
+    "build/gen.sh": "#!/bin/sh\n# written by the build\nrm -rf $OUT/*\n",
+    "scripts/build.sh": "#!/bin/bash\nx=1\n",
+}
+SHELLCHECK_FIND_OUTPUT = (
+    "\nIn ./run.sh line 2:\necho $1\n     ^-- SC2086 (info): Double quote to prevent globbing and word splitting.\n\n"
+    "Did you mean:\necho \"$1\"\n\n\n"
+    "In ./build/gen.sh line 3:\nrm -rf $OUT/*\n"
+    "       ^----^ SC2115 (warning): Use \"${var:?}\" to ensure this never expands to /* .\n"
+    "       ^--^ SC2086 (info): Double quote to prevent globbing and word splitting.\n\n"
+    "Did you mean:\nrm -rf \"$OUT\"/*\n\n\n"
+    "In ./scripts/build.sh line 2:\nx=1\n^-- SC2034 (warning): x appears unused. Verify use (or export if used externally).\n\n"
+    "For more information:\n  https://www.shellcheck.net/wiki/SC2034 -- x appears unused. Verify use (or ...\n"
+    "  https://www.shellcheck.net/wiki/SC2115 -- Use \"${var:?}\" to ensure this nev...\n"
+    "  https://www.shellcheck.net/wiki/SC2086 -- Double quote to prevent globbing ...\n")
+
 
 class ShellcheckDefaultOutput(base.Sandbox):
     """Intent: issue #113, a lint step `shellcheck <files>` with findings stopped as a step that names no file and line;
@@ -605,6 +631,20 @@ class ShellcheckDefaultOutput(base.Sandbox):
             "fail: step:shellcheck eof.sh:5: SC1047 (error): Expected 'fi' matching previously mentioned 'if'.\n"
             "fail: step:shellcheck eof.sh:5: SC1072 (error): Expected 'fi'. Fix any mentioned problems and try again.\n"
             "fail: step:shellcheck is not on the list yet and has 12 findings; fix them, or run baseline apply . to list today's\n"
+            "lint: 1 steps and 6 searches run, size and scan included, 1 failures\n"
+            "next: fix each failure; baseline lint --fix splits doc lines with more than one sentence; "
+            "a line that must stay takes the marker baseline:allow-<check>\n"))
+
+    def test_a_path_from_dot_slash_counts_and_a_file_git_ignores_does_not(self):
+        """Intent: issue #113, a step such as `find . -name '*.sh' -exec shellcheck {} +` names each file from ./,
+        and lists each finding in the project's own files, as many as `shellcheck -f gcc` prints for them."""
+        work = set_up(self, SHELLCHECK_FIND_SAMPLE)
+        commit(work, {"shellcheck.txt": SHELLCHECK_FIND_OUTPUT,
+                      ".baseline/profile.json": json.dumps({"lint_steps": {"shellcheck": "cat shellcheck.txt; exit 1"}})})
+        self.assertEqual(baseline(work, "lint").stdout, (
+            "fail: step:shellcheck run.sh:2: SC2086 (info): Double quote to prevent globbing and word splitting.\n"
+            "fail: step:shellcheck scripts/build.sh:2: SC2034 (warning): x appears unused. Verify use (or export if used externally).\n"
+            "fail: step:shellcheck is not on the list yet and has 2 findings; fix them, or run baseline apply . to list today's\n"
             "lint: 1 steps and 6 searches run, size and scan included, 1 failures\n"
             "next: fix each failure; baseline lint --fix splits doc lines with more than one sentence; "
             "a line that must stay takes the marker baseline:allow-<check>\n"))
