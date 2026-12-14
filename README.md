@@ -280,11 +280,13 @@ It ships as `report`.
 
 `baseline coverage` reads the coverage file the profile names as `coverage_file`: LCOV, a Go cover profile or JaCoCo XML.
 It compares the committed branch with the default branch, as the picker does (`--base=<ref>` names it), and keeps the changed lines the coverage tool counts as coverable.
+Rule 21 is also a gap while git does not ignore the coverage file, because the gate refuses a working copy with untracked files; ignore it and the coverage tool's data files, such as `.coverage`.
 It prints the share run, `untested: file:line` for each other line, the marked lines, a changed code file the coverage file does not hold, and the coverage file's own total, which is never gated.
 
 A line the tests cannot run where they run, such as Windows-only code on a Mac, takes the marker `baseline:no-cover <reason>` in a comment.
 After code it marks that line; alone on a comment line it marks the next code line.
 A marked line that ends in a colon or an opening brace marks its body too, the lines indented deeper.
+For a brace, the closing line counts as part of the block, as LLVM and V8 count it.
 The report lists each marked line with its reason; a marker with no reason leaves nothing out.
 Test rule T5 says what to do with an untested line: test the intent it serves, delete it when no intent needs it, or mark it, and never write a test only to cover a line.
 

@@ -35,6 +35,15 @@ def joined(lines):
     return "\n".join(lines)
 
 
+PYTHON_REPORT = joined([
+    "coverage: 11 of 13 changed lines run by a test (84.6%), 2 left out by baseline:no-cover",
+    "untested: calc.py:10",
+    "untested: calc.py:16",
+    "marked: calc.py:21 runs only on Windows (2 lines)",
+    "total: 88.5% of 26 lines in the coverage file run; printed, never gated",
+    NEXT, ""])
+
+
 def place(source, work):
     """Copy a sample's sources into a working copy. The Go and Java sources are stored with a .sample suffix, so the
     baseline project's own lint does not ask for a Go and a Java linter."""
@@ -77,13 +86,7 @@ class Reports(Change):
     def test_a_python_lcov_lists_untested_lines_and_leaves_out_the_marked_block(self):
         work = self.change("python")
         result = baseline(work, "coverage")
-        self.assertEqual((result.returncode, result.stdout), (0, joined([
-            "coverage: 11 of 13 changed lines run by a test (84.6%), 2 left out by baseline:no-cover",
-            "untested: calc.py:10",
-            "untested: calc.py:16",
-            "marked: calc.py:21 runs only on Windows (2 lines)",
-            "total: 88.5% of 26 lines in the coverage file run; printed, never gated",
-            NEXT, ""])))
+        self.assertEqual((result.returncode, result.stdout), (0, PYTHON_REPORT))
 
     def test_a_go_cover_profile_lists_untested_lines_and_names_a_test_file_it_does_not_hold(self):
         work = self.change("go")
@@ -110,8 +113,7 @@ class Reports(Change):
     def test_a_diff_prefix_setting_does_not_hide_the_changed_lines(self):
         work = self.change("python")
         env = {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "diff.noprefix", "GIT_CONFIG_VALUE_0": "true"}
-        self.assertEqual(baseline(work, "coverage", env=env).stdout, baseline(work, "coverage").stdout)
-        self.assertIn("untested: calc.py:10", baseline(work, "coverage", env=env).stdout)
+        self.assertEqual(baseline(work, "coverage", env=env).stdout, PYTHON_REPORT)
 
     def test_the_default_branch_itself_has_no_changed_lines(self):
         work = self.change("python")
