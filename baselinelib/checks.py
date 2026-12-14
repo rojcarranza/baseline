@@ -31,7 +31,7 @@ def _work_rule_file(p):
     CLAUDE.md. Text in Copilot's own file means the team already chose where rules live, so nothing is written over it."""
     if copilot_instructions_text(p):
         return GAP, "%s holds text" % COPILOT_INSTRUCTIONS, [
-            (YOU, "decide with the team where the rules live, then move the text into AGENTS.md")]
+            (YOU, "decide with the team where the rules live, then move it into AGENTS.md")]
     agents = p.read("AGENTS.md")
     if agents is None:
         return GAP, "AGENTS.md missing", [(APPLY, "write AGENTS.md with the work block")]
@@ -463,7 +463,7 @@ def _agent_no_push(p):
         # Copilot's hook sits in the computer's own settings, so a teammate who works another way is never blocked.
         found = guard.problem()
         if found:
-            return GAP, found, [(YOU, "run baseline guard --write on this computer to put the Copilot guard in place")]
+            return GAP, found.removesuffix(": run baseline guard --write"), [(YOU, "run baseline guard --write")]
         return PASS, "Copilot preToolUse guard refuses --no-verify, force pushes and core.hooksPath changes"
     text = p.read(".claude/settings.json")
     if text is None:
@@ -608,7 +608,7 @@ def _work_issue_first(p):
     if named is None:
         seen = work.seen_prefixes(p)
         hint = "; the project's branches use %s" % ", ".join(seen) if seen else ""
-        return GAP, "the profile names no branch_prefixes: add them to .baseline/profile.json%s" % hint, [(PROFILE, "add branch_prefixes: the prefixes the project's branches use")]
+        return GAP, "the profile names no branch_prefixes", [(PROFILE, "add them to .baseline/profile.json%s" % hint)]
     problem = shim_problem(p) or commit_msg_problem(p)
     if problem:
         fix = _shim_fix(p) if shim_problem(p) else (APPLY, "write the .githooks/commit-msg shim, executable")
@@ -700,7 +700,7 @@ def _work_secrets(p):
     if "secret_store" in p.profile():
         return GAP, "secret_store in .baseline/profile.json must be the name of the team's secret store, as text", [(PROFILE, "make secret_store the name of the team's secret store, as text")]
     if p.profile().get("uses_secrets") or p.exists(".env.example"):
-        return GAP, "the project uses secrets but the profile names no secret_store: add the team's store to .baseline/profile.json", [(PROFILE, "add secret_store: the name of the team's secret store")]
+        return GAP, "the project uses secrets but the profile names no secret_store", [(PROFILE, "add the team's store to .baseline/profile.json")]
     return NOT_YET, "no secrets yet"
 
 

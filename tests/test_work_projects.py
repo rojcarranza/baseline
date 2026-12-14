@@ -82,6 +82,21 @@ class WorkSandbox(unittest.TestCase):
 
 
 class WorkReports(WorkSandbox):
+    def test_compliance_gives_every_work_gap_a_fix_and_counts_off_rules_in_no_figure(self):
+        """Intent: the compliance plan's figure is rules met over rules that apply, and an off rule applies to nothing."""
+        work = self.make()
+        before = self.baseline(work, "compliance").stdout.splitlines()
+        self.assertIn("compliance: 8 of 15 rules met (53%)", before)
+        gaps = {l.split()[1] for l in before if l.startswith("GAP ")}
+        fixed = {l.split()[1] for l in before if l.startswith("FIX ")}
+        self.assertEqual(gaps, fixed)
+        self.baseline(work, "apply")
+        self.baseline(work, "guard", "--write")
+        after = self.baseline(work, "compliance").stdout.splitlines()
+        self.assertIn("compliance: 16 of 17 rules met (94%)", after)
+        self.assertEqual([l for l in after if l.startswith("FIX ")],
+                         ["FIX       1 one-rule-file    you: replace each starter placeholder in AGENTS.md with the project's own text"])
+
     def test_the_sample_prints_its_exact_report_before_apply(self):
         work = self.make()
         result = self.baseline(work, "check")

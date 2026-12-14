@@ -262,8 +262,8 @@ def _run_work(p, out):
     for note in notes:
         out("needs you: " + note)
     gaps = [r for r in checks.run(p) if r[2] == checks.GAP]
-    for number, rule_id, _, detail in gaps:
-        out("gap remains: %s - %s" % (rule_id, detail))
+    for gap in gaps:
+        out("gap remains: %s - %s" % (gap[1], report.line_detail(gap, False)))
     if pieces:
         # Git for Windows clones with core.fileMode=false, which stages a hook as 100644 and so skips it elsewhere.
         out("next: after your review, run: git add -- %s && git add --chmod=+x %s && git commit -m \"%s\""
