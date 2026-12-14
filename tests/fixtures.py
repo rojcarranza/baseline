@@ -58,6 +58,35 @@ def baseline(cwd, *args, env=None):
     return run(cwd, "python3", "-I", "-B", str(BASELINE), *args, env=env)
 
 
+def baseline_on_terminal(cwd, *args, columns, env=None):
+    """Run the program with its output on a pseudo-terminal `columns` wide, as a person's terminal window is.
+    COLUMNS, LINES and NO_COLOR are dropped first, so the window's own size and env decide.
+    Returns (what the window shows, with the terminal's \r\n read as \n, exit status)."""
+    # Windows has none of these modules; imported here, they leave the rest of the fixtures loadable there.
+    import fcntl
+    import pty
+    import struct
+    import termios
+    merged = {k: v for k, v in clean_environ().items() if k not in ("COLUMNS", "LINES", "NO_COLOR")}
+    merged.update({**IDENTITY, **(env or {})})
+    main, window = pty.openpty()
+    fcntl.ioctl(window, termios.TIOCSWINSZ, struct.pack("HHHH", 40, columns, 0, 0))
+    process = subprocess.Popen(  # baseline:allow-test-process: only a started program has a terminal to write to
+        ["python3", "-I", "-B", str(BASELINE), *args], cwd=cwd, env=merged, stdin=window, stdout=window, stderr=window)
+    os.close(window)
+    shown = b""
+    while True:
+        try:
+            chunk = os.read(main, 65536)
+        except OSError:  # Linux ends a closed terminal's reads with EIO where macOS returns b""
+            break
+        if not chunk:
+            break
+        shown += chunk
+    os.close(main)
+    return shown.decode().replace("\r\n", "\n"), process.wait()
+
+
 def make(parent, name):
     """Build sample `name` under `parent`; return the working copy path."""
     parent = Path(parent)

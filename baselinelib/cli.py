@@ -1,4 +1,5 @@
 """Command line: check, apply, gate, lint, doctor, fleet, gated, scan, size, tests, readme. It never asks a question and never reads stdin."""
+import os
 import sys
 from pathlib import Path
 
@@ -12,6 +13,7 @@ from . import (
     lint,
     picker,
     readme,
+    report,
     scan,
     size,
 )
@@ -23,7 +25,8 @@ USAGE = """baseline - one standard setup for personal projects
 usage: baseline <command> [project]
 
 commands:
-  check [--github] [project]  one line per rule: pass, gap, warning or not yet; exit 1 when a gap exists; changes nothing
+  check [--github] [project]  one line per rule: pass, gap, warning or not yet; in a terminal, grouped by status with
+                              long messages wrapped; exit 1 when a gap exists; changes nothing
   apply [project]             write and commit the missing pieces on the current branch, or on a new chore/baseline-setup from the default branch or a detached head; never pushes; a second run changes nothing
   gate [project]              the one run before a push: refuses uncommitted changes, then runs lint and the test entry on the committed tree, lists every failure, and on a pass writes a record for the tree that the push hook reads; a second run at the same tree passes at once
   lint [--fix] [project]      run every lint step in the profile and the baseline's searches, size and scan included; list every failure; exit 1 when a finding is new or a list grew; --fix splits doc lines with more than one sentence in each doc that fails
@@ -48,8 +51,6 @@ SUMMARY = (
     "rule file: one AGENTS.md per project, with a one-line CLAUDE.md (@AGENTS.md) and a marked block of seven working rules that baseline keeps current",
     "rule file: rules true everywhere stay in your personal rule file; project-only rules and the upkeep note stay in AGENTS.md",
 )
-LABELS = {checks.PASS: "PASS", checks.GAP: "GAP", checks.WARNING: "WARNING", checks.NOT_YET: "NOT YET"}
-
 
 ALLOWED_FLAGS = {"check": {"--github"}, "readme": {"--write"}, "lint": {"--fix"}, "tests": {"--list"}}
 
@@ -62,15 +63,16 @@ def _split(args):
 
 def _check(project, github, out):
     results = checks.run(project, github)
-    for number, rule_id, status, detail in results:
-        out("%-8s %2d %-16s %s" % (LABELS[status], number, rule_id, detail))
-    return results
-
-
-def _tally(results):
-    counts = {s: sum(1 for r in results if r[2] == s) for s in LABELS}
-    return "%d pass, %d gap, %d warning, %d not yet" % (
-        counts[checks.PASS], counts[checks.GAP], counts[checks.WARNING], counts[checks.NOT_YET])
+    gaps = [r for r in results if r[2] == checks.GAP]
+    next_step = "run baseline apply . to write the missing pieces" if gaps else "nothing to fix"
+    # A caller that passes its own out reads lines, as a pipe does; only print to a terminal gets the grouped view.
+    if out is print and report.is_terminal(sys.stdout):
+        lines = report.grouped(results, next_step, report.terminal_width(), report.takes_color(os.environ))
+    else:
+        lines = report.plain(results, next_step)
+    for line in lines:
+        out(line)
+    return 1 if gaps else 0
 
 
 def main(argv, out=print):
@@ -118,18 +120,14 @@ def main(argv, out=print):
             project = Project(path)
             if command == "":
                 results = checks.run(project)
-                out("baseline state of %s: %s" % (project.root.name, _tally(results)))
+                out("baseline state of %s: %s" % (project.root.name, report.tally(results)))
                 for line in SUMMARY:
                     out(line)
                 out("readme: " + README_LINK)
                 out("next: run baseline check . for the full report")
                 return 0
             if command == "check":
-                results = _check(project, "--github" in flags, out)
-                gaps = [r for r in results if r[2] == checks.GAP]
-                out("summary: " + _tally(results))
-                out("next: %s" % ("run baseline apply . to write the missing pieces" if gaps else "nothing to fix"))
-                return 1 if gaps else 0
+                return _check(project, "--github" in flags, out)
             if command == "apply":
                 return apply.run(project, out)
             if command == "gate":
