@@ -7,7 +7,7 @@ import json
 import re
 
 from tests import test_baseline as base
-from tests.fixtures import ROOT, baseline, make
+from tests.fixtures import ROOT, baseline, fix_lines, make
 from tests.test_lint import set_up
 
 
@@ -42,6 +42,7 @@ class TestSplit(base.Sandbox):
                          "GAP      18 test-split       the profile names no unit time limit")
         self.assertEqual(self.profile(work, unit_time_limit=61, **named),
                          "GAP      18 test-split       the unit time limit is 61 seconds, over the 60-second most")
+        self.assertEqual(fix_lines(work, "test-split"), ["you: fake the slow part of each slow unit test, or label it integration"])
         self.assertEqual(self.profile(work, unit_time_limit=60, **named),
                          "PASS     18 test-split       unit tests: go test -short ./..., 60 s a test; nightly label: none: no test leaves the process")
 
@@ -50,6 +51,7 @@ class TestSplit(base.Sandbox):
         values = {"unit_tests": "go test -short ./...", "unit_time_limit": 5, "nightly_label": "build tag nightly"}
         self.assertEqual(self.profile(work, nightly_suite="none: no scheduler yet", **values),
                          "GAP      18 test-split       labeled tests run nightly, so the nightly suite must run them")
+        self.assertEqual(fix_lines(work, "test-split"), ["profile: name the suite that runs the labeled tests in nightly_suite"])
         self.assertEqual(self.profile(work, nightly_suite="scripts/nightly", **values),
                          "PASS     18 test-split       unit tests: go test -short ./..., 5 s a test; nightly label: build tag nightly")
 

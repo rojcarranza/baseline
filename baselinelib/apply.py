@@ -32,7 +32,7 @@ def _rule_files(p, notes):
     agents, claude = p.read("AGENTS.md"), p.read("CLAUDE.md")
     out = {}
     pointer = claude is not None and claude.strip() == "@AGENTS.md"
-    if agents is None and claude and not pointer:
+    if agents is None and block.holds_text(claude):
         # CLAUDE.md content becomes AGENTS.md; the block goes in unless it is there already.
         agents = claude
     elif agents is None:
@@ -43,7 +43,7 @@ def _rule_files(p, notes):
         if new != p.read("AGENTS.md"):
             out["AGENTS.md"] = new
     if not pointer:
-        if claude and p.read("AGENTS.md") is not None:
+        if block.holds_text(claude) and p.read("AGENTS.md") is not None:
             notes.append("CLAUDE.md and AGENTS.md both hold text; merge CLAUDE.md into AGENTS.md by hand")
         else:
             out["CLAUDE.md"] = "@AGENTS.md\n"
@@ -297,8 +297,7 @@ def run(p, out):
         out("set core.hooksPath to .githooks in this working copy; no files changed")
     else:
         branch = _work_branch(p)
-        if "AGENTS.md" in changes and p.read("AGENTS.md") is None and p.exists("CLAUDE.md") \
-                and p.read("CLAUDE.md").strip() != "@AGENTS.md":
+        if "AGENTS.md" in changes and p.read("AGENTS.md") is None and block.holds_text(p.read("CLAUDE.md")):
             # A separate rename commit lets history follow CLAUDE.md into AGENTS.md.
             git(p.root, "mv", "CLAUDE.md", "AGENTS.md")
             commit(p, "chore: move CLAUDE.md to AGENTS.md")

@@ -212,7 +212,6 @@ CLAUDE.md holds one line: `@AGENTS.md`.
 Checklist before the pull request:
 
 - [ ] The compliance command ends with no gap, or each remaining gap is named for the owner with the reason.
-- [ ] The figure before and after is noted for the pull request text.
 - [ ] No placeholder remains in AGENTS.md.
 - [ ] Nothing in a rule file changed except the baseline block, the placeholders, the moved rules, the move of CLAUDE.md and the push lines the owner agreed to.
 - [ ] No code file was split, edited or reformatted.

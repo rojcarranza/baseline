@@ -96,7 +96,7 @@ class Causes(base.Sandbox):
         run(work, "git", "add", "-A")
         run(work, "git", "commit", "-qm", "docs: old gate line")
         self.assertEqual(fix_lines(work, 19), [
-            "apply: rewrite each no-mistakes run line to baseline gate",
+            "apply: let apply rewrite each line: a run text to baseline gate, a stale baseline block whole",
             "you: change each line to run baseline gate, then git push origin <branch>",
             "profile: remove gate_command from .baseline/profile.json"])
 
@@ -129,6 +129,55 @@ class Causes(base.Sandbox):
         work = make(self.tmp, "purity-armor")
         self.assertEqual(fix_lines(work, 3)[0].split(":")[0], "you")
         self.assertEqual(fix_lines(make(self.tmp, "go"), 3)[0].split(":")[0], "apply")
+
+
+class WhatApplyClears(base.Sandbox):
+    """A fix names apply only for a cause apply's whole rewrite clears; each case here ran apply and compared."""
+
+    def commit(self, work, message="chore: change"):
+        run(work, "git", "add", "-A")
+        run(work, "git", "commit", "-qm", message)
+
+    def test_a_plain_push_inside_an_old_block_is_applys(self):
+        work = make_applied(self, "docs")
+        agents = work / "AGENTS.md"
+        agents.write_text(agents.read_text().replace("<!-- baseline:end -->", "- Push with `git push no-mistakes <branch>`.\n<!-- baseline:end -->"))
+        self.commit(work)
+        self.assertEqual([f.split(":")[0] for f in fix_lines(work, 19)], ["apply"])
+        baseline(work, "apply")
+        self.assertEqual(fix_lines(work, 19), [])
+
+    def test_a_run_line_in_claude_md_is_applys_while_agents_md_is_missing(self):
+        work = make(self.tmp, "docs")
+        (work / "CLAUDE.md").write_text("# app\n```\nno-mistakes axi run --wait 9m\n```\n")
+        self.commit(work)
+        self.assertEqual([f.split(":")[0] for f in fix_lines(work, 19)], ["apply"])
+        baseline(work, "apply")
+        self.assertEqual(fix_lines(work, 19), [])
+
+    def test_a_blank_claude_md_is_applys_and_apply_writes_the_pointer(self):
+        work = make(self.tmp, "docs")
+        baseline(work, "apply")
+        (work / "CLAUDE.md").write_text("  \n")
+        self.commit(work)
+        placeholders = "you: replace each starter placeholder in AGENTS.md with the project's own text"
+        self.assertEqual(fix_lines(work, 1), ["apply: write CLAUDE.md as the one line @AGENTS.md", placeholders])
+        baseline(work, "apply")
+        self.assertEqual((work / "CLAUDE.md").read_text(), "@AGENTS.md\n")
+        self.assertEqual(fix_lines(work, 1), [placeholders])
+
+    def test_an_untracked_env_file_is_cleared_by_ignoring_it_and_a_tracked_one_is_not(self):
+        work = make(self.tmp, "docs")
+        (work / ".env").write_text("A=1\n")
+        self.assertEqual(fix_lines(work, 5), ["apply: add .env to .gitignore"])
+        (work / ".gitignore").write_text(".env\n")
+        self.assertEqual(fix_lines(work, 5), [])
+
+    def test_a_committed_env_file_stays_the_owners(self):
+        work = make(self.tmp, "docs")
+        (work / ".env").write_text("A=1\n")
+        self.commit(work, "chore: env")
+        self.assertEqual([f.split(":")[0] for f in fix_lines(work, 5)], ["apply", "you"])
 
 
 class Figure(base.Sandbox):

@@ -38,6 +38,12 @@ def figure_text(results):
     return "%d of %d rules met (%d%%)" % (met, applying, percent)
 
 
+def todo_text(results):
+    """How many fixes each actor owns, for the terminal view."""
+    count = {who: sum(1 for r in results for w, _ in r[4] if w == who) for who in (checks.APPLY, checks.PROFILE, checks.YOU)}
+    return "to do: %d by baseline apply, %d in the profile, %d yours" % (count[checks.APPLY], count[checks.PROFILE], count[checks.YOU])
+
+
 def next_step(results):
     """The first step: apply only while a fix is apply's, then the profile facts, then the owner's items."""
     who = {w for r in results for w, _ in r[4]}
@@ -100,5 +106,5 @@ def grouped(results, next_text, columns, color, fixes=False):
                 lines += textwrap.wrap("-> %s: %s" % (who, action), wrap + indent, initial_indent=" " * (indent - 3),
                                        subsequent_indent=" " * indent, break_long_words=False, break_on_hyphens=False)
     counts = tally(results, lambda s, text: paint(COLORS[s], text) if any(r[2] == s for r in results) else text)
-    ending = [paint("1", "compliance:") + " " + figure_text(results)] if fixes else []
+    ending = [paint("1", "compliance:") + " " + figure_text(results), todo_text(results)] if fixes else []
     return lines + [""] + ending + [paint("1", "summary:") + " " + counts, paint("1", "next: " + next_text)]

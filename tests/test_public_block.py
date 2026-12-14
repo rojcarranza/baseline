@@ -12,7 +12,7 @@ from unittest import mock
 
 from baselinelib.project import Project, UsageError
 from tests import test_baseline as base
-from tests.fixtures import baseline, make, run
+from tests.fixtures import baseline, fix_lines, make, run
 from tests.test_lint import commit
 
 SECRETS = "- Secrets live in Infisical. Never commit one or put one on a command line.\n"
@@ -70,6 +70,8 @@ class Block(base.Sandbox):
         self.assertEqual(base.Apply.check_line(work, "one-rule-file"),
                          "WARNING   1 one-rule-file    baseline block differs from the current rules; "
                          "starter placeholders remain in AGENTS.md")
+        self.assertEqual(fix_lines(work, "one-rule-file")[-1],
+                         "you: replace each starter placeholder in AGENTS.md with the project's own text")
 
     def test_the_block_variants_name_lines_that_are_working_rules(self):
         from baselinelib.project import load_rules

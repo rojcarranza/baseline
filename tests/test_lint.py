@@ -12,7 +12,7 @@ import shutil
 from pathlib import Path
 
 from tests import test_baseline as base
-from tests.fixtures import SYSTEM_ENV, baseline, make, run
+from tests.fixtures import SYSTEM_ENV, baseline, fix_lines, make, run
 
 HEADER = ("# Lint findings when each check was first listed: check, tab, path, tab, findings.\n"
           "# A count may shrink but not grow. A check named alone had no findings then.\n")
@@ -116,6 +116,7 @@ class ListedFindings(base.Sandbox):
         self.assertIn("fail: step:shellcheck is not on the list yet and has 1 findings; fix them, "
                       "or run baseline apply . to list today's", result.stdout)
         self.assertEqual(self.check_line(work), "GAP      16 lint-steps       step:shellcheck not on .baseline-lint-known yet")
+        self.assertEqual(fix_lines(work, "lint-steps"), ["apply: list today's lint findings in .baseline-lint-known"])
 
     @staticmethod
     def check_line(work):
@@ -290,11 +291,14 @@ class Rules(base.Sandbox):
         parent.mkdir()
         work = make(parent, "docs")
         commit(work, files)
+        self.work = work
         return base.Apply.check_line(work, "install-scripts")
 
     def test_npm_packages_without_an_install_script_allowlist_are_a_gap(self):
         self.assertEqual(self.install_line({"worker/package.json": "{\"name\": \"worker\"}\n"}),
                          "GAP      17 install-scripts  worker/package.json lets every package run install scripts")
+        self.assertEqual(fix_lines(self.work, "install-scripts"),
+                         ["you: set ignore-scripts=true in .npmrc, or list the allowed packages in pnpm's onlyBuiltDependencies"])
 
     def test_ignore_scripts_or_a_pnpm_allowlist_passes(self):
         for files in ({"package.json": "{}\n", ".npmrc": "ignore-scripts=true\n"},

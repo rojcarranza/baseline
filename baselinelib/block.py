@@ -65,6 +65,11 @@ def replace(text, rules, profile=None):
     return text.rstrip("\n") + "\n" + new
 
 
+def holds_text(claude):
+    """True when CLAUDE.md holds anything besides the one line @AGENTS.md; a missing or blank file holds none."""
+    return claude is not None and claude.strip() not in ("", "@AGENTS.md")
+
+
 def has_placeholders(text):
     return bool(re.search(r"<(Project name|One paragraph|folder>|how to run|how to test|Rules that are)", text))
 

@@ -4,7 +4,7 @@ Intent source: BASE-46 part one-gate, which replaces issue #66's crew skip list.
 projects' lines: a Go project's code block, whole, before its fix, and a skills project's prose.
 """
 from tests import test_baseline as base
-from tests.fixtures import baseline, make, run
+from tests.fixtures import baseline, fix_lines, make, run
 
 PLAIN = """# app - instructions for agents
 ## Run and test
@@ -41,6 +41,7 @@ class CrewPush(base.Sandbox):
         work = self.rule_file("AGENTS.md", PLAIN)
         self.assertEqual(self.crew_push(work), (
             "GAP      19 crew-push        a line at AGENTS.md:5, AGENTS.md:7 starts a no-mistakes run or pushes to its remote"))
+        self.assertEqual(fix_lines(work, "crew-push"), ["you: change each line to run baseline gate, then git push origin <branch>"])
 
     def test_a_plain_gate_push_in_claude_md_is_a_gap_too(self):
         work = self.rule_file("CLAUDE.md", "Conventional Commits.\n" + PLAIN)
@@ -72,6 +73,7 @@ class CrewPush(base.Sandbox):
         (work / ".baseline" / "profile.json").write_text('{"gate_command": "no-mistakes"}\n')
         self.assertEqual(self.crew_push(work),
                          "GAP      19 crew-push        .baseline/profile.json still holds gate_command, which nothing reads")
+        self.assertEqual(fix_lines(work, "crew-push"), ["profile: remove gate_command from .baseline/profile.json"])
 
     def test_another_tools_skip_flag_is_left_alone_by_apply(self):
         """Intent: review finding, a --skip on git rebase or cargo test is not the gate's and must stay as written."""

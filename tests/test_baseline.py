@@ -19,7 +19,16 @@ from pathlib import Path
 from baselinelib import block, scan
 from baselinelib.project import load_rules
 from tests import fixtures
-from tests.fixtures import BASELINE, ROOT, SAMPLES, SYSTEM_ENV, baseline, make, run
+from tests.fixtures import (
+    BASELINE,
+    ROOT,
+    SAMPLES,
+    SYSTEM_ENV,
+    baseline,
+    fix_lines,
+    make,
+    run,
+)
 
 EXPECTED = Path(__file__).resolve().parent / "expected"
 REPORT_END = "summary: "
@@ -88,16 +97,19 @@ class CheckReports(Sandbox):
         baseline(work, "apply")
         agents = work / "AGENTS.md"
         agents.write_text(agents.read_text() + extra)
+        self.work = work
         run(work, "git", "commit", "-qam", "chore: change the file")
         return [l for l in baseline(work, "check").stdout.splitlines() if " rule-file-small " in l][0]
 
     def test_rule_file_over_1200_words_warns(self):
         line = self.rule_file_line("word " * 1200)
         self.assertEqual(line, "WARNING   2 rule-file-small  AGENTS.md has 1373 words, over the 1200-word warning")
+        self.assertEqual(fix_lines(self.work, "rule-file-small"), ["you: prune AGENTS.md to 1200 words or fewer: keep what almost every session needs"])
 
     def test_rule_file_over_1500_words_is_a_gap(self):
         line = self.rule_file_line("word " * 1500)
         self.assertEqual(line, "GAP       2 rule-file-small  AGENTS.md has 1673 words, over the 1500-word ceiling")
+        self.assertEqual(fix_lines(self.work, "rule-file-small"), ["you: prune AGENTS.md to 1200 words or fewer: keep what almost every session needs"])
 
     def test_rule_file_naming_a_missing_path_is_a_gap_and_a_real_path_is_not(self):
         line = self.rule_file_line("See `docs/missing.md`, `README.md` and `docs/guide.md`, not `a b/c`, `src/*.go` or `https://x.test/a/b`.\n")
@@ -115,15 +127,18 @@ class CheckReports(Sandbox):
         return ('case "$*" in *\'"\\(.delete_branch_on_merge) \\(.private)"\'*) echo "%s";;\n'
                 '*) echo "delete_branch_on_merge: true"; echo "private: false";; esac\n' % words)
 
-    def github_line(self, env):
+    def github_line(self, env, fixes=False):
         work = make(self.tmp, "docs")
         run(work, "git", "remote", "set-url", "origin", "https://github.com/example/app.git")
         result = baseline(work, "check", "--github", env=env)
+        if fixes:
+            self.github_fixes = fix_lines(work, "github-settings", "--github", env=env)
         return [l for l in result.stdout.splitlines() if " github-settings " in l][0]
 
     def test_github_delete_merged_branches_off_is_a_gap(self):
         env = self.gh_stub(self.settings_answer("false true"))
-        self.assertEqual(self.github_line(env), "GAP       8 github-settings  delete merged branches is off")
+        self.assertEqual(self.github_line(env, fixes=True), "GAP       8 github-settings  delete merged branches is off")
+        self.assertEqual(self.github_fixes, ["you: turn on delete merged branches in the GitHub project settings; only after your click"])
 
     def no_classic_protection(self, rules_answer):
         # Classic protection answers 404 as GitHub does for a branch without it; the rules read gets the given lines and exit status.
@@ -277,6 +292,7 @@ class Apply(Sandbox):
         run(work, "git", "commit", "-qm", "chore: agent settings")
         agent_no_push = lambda: next(l for l in baseline(work, "check").stdout.splitlines() if " agent-no-push " in l)
         self.assertEqual(agent_no_push(), "GAP       4 agent-no-push    deny rule Bash(git push:*) blocks every push")
+        self.assertEqual(fix_lines(work, "agent-no-push"), ["apply: narrow the deny rule to Bash(git push *--no-verify*)"])
         baseline(work, "apply")
         self.assertEqual(json.loads((work / ".claude" / "settings.json").read_text()), {"permissions": {
             "allow": ["Bash(ls:*)"],
@@ -419,6 +435,9 @@ class SizeAndScan(Sandbox):
         run(work, "git", "commit", "-qm", "feat: add")
         line = [l for l in baseline(work, "check").stdout.splitlines() if " no-secrets " in l][0]
         self.assertEqual(line, "GAP       5 no-secrets       1 suspected secrets")
+        self.assertEqual(fix_lines(work, "no-secrets"), [
+            ("you: run baseline scan to list them; remove and rotate each secret and keep it in Infisical; "
+             "a line that is not a secret takes baseline:allow-secret, which is the owner's call")])
 
     def test_an_icon_carrying_content_credentials_scans_in_well_under_a_second(self):
         """Intent: a bug fix, the scanner took 47 seconds on a large app project, about half a second per icon.

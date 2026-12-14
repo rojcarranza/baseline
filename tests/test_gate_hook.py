@@ -5,7 +5,7 @@ folder, so .githooks never runs there; apply puts the shim in that folder, the h
 step push from a run worktree, and the push-hook check reports a gap while the shim is missing.
 """
 from tests import test_baseline as base
-from tests.fixtures import ROOT, baseline, make, run
+from tests.fixtures import ROOT, baseline, fix_lines, make, run
 
 SHIM = (ROOT / "templates" / "pre-push.shim").read_text()
 
@@ -39,6 +39,7 @@ class GateHook(base.Sandbox):
         self.assertEqual(self.push_hook_line(work),
                          "GAP       3 push-hook        the gate's hooks folder has no pre-push, so its run worktrees push "
                          "unguarded")
+        self.assertEqual(fix_lines(work, "push-hook"), ["apply: install the baseline shim as the gate's pre-push, executable"])
         applied = baseline(work, "apply")
         # The program names the gate by its physical path, so the expected line resolves the temp folder, which
         # macOS keeps behind the /var symlink.

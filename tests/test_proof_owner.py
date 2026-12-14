@@ -14,7 +14,7 @@ from baselinelib.checks import (
     workflow_triggers,
 )
 from tests import test_baseline as base
-from tests.fixtures import ROOT, baseline, make, run
+from tests.fixtures import ROOT, baseline, fix_lines, make, run
 
 TEST = "python3 -m unittest discover -s tests -t ."
 FILE = ".github/workflows/ci.yml"
@@ -193,6 +193,7 @@ class Check(Projects):
         self.assertEqual(self.line(self.project(CLAIM), "proof-owner"),
                          "GAP      20 proof-owner      the profile claims ci proof, but the claimed workflow "
                          ".github/workflows/ci.yml is not in the project")
+        self.assertEqual(fix_lines(self.project(CLAIM), "proof-owner")[0][:4], "you:")
         self.assertEqual(self.line(self.project(CLAIM, ON_MAIN_PUSH), "proof-owner"),
                          "GAP      20 proof-owner      the profile claims ci proof, but the claimed workflow "
                          ".github/workflows/ci.yml gives a pull request no checks: it does not run on pull requests, or only on "

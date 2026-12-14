@@ -207,7 +207,8 @@ This section will hold one diagram per state machine when one exists.
 - **A fix is owned by the check that finds the cause.**
   A check returns each cause beside its status, with one fix naming who acts: apply when `baseline apply` writes it, the profile for a fact read from the project's files, the owner for a decision or a change to the project's own code.
   A check reports every cause it finds, not the first.
-  A fix names apply only when apply's own rewrite clears the cause, which the check reads from the same rule apply uses, so the first step is never to run apply when it would write nothing.
+  A fix names apply only when apply's whole rewrite would clear the cause: the check reads the same block, move, shim and list code apply runs and classifies each cause against its result.
+  That classification is a copy of apply's decisions, so it can drift when apply changes; the tests that run apply and recheck are the guard, and a cause apply cannot clear is named for the owner instead.
   `baseline compliance` runs no lint or test and never plans an apply, because the checks only read.
 - **The check prints two views.**
   A terminal gets the rows grouped by status, gaps last and just above the summary, each long message wrapped under its own row, and color unless `NO_COLOR` or `TERM=dumb` turns it off.

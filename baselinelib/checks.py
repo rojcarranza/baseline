@@ -66,9 +66,9 @@ def _rule_file(p):
                  "moving rules held in CLAUDE.md into AGENTS.md")
         return _verdict([(GAP, "AGENTS.md missing", [(APPLY, write)])], "")
     causes = []
-    if claude is None or not claude.strip():
+    if not block.holds_text(claude) and (claude is None or claude.strip() != "@AGENTS.md"):
         causes.append((GAP, "CLAUDE.md missing", [(APPLY, "write CLAUDE.md as the one line @AGENTS.md")]))
-    elif claude.strip() != "@AGENTS.md":
+    elif block.holds_text(claude):
         merge = ("merge CLAUDE.md into AGENTS.md by hand, then leave CLAUDE.md as the one line @AGENTS.md; "
                  "apply never merges two files that hold text")
         causes.append((GAP, "CLAUDE.md is not the one line @AGENTS.md", [(YOU, merge)]))
@@ -517,14 +517,18 @@ def _crew_push(p):
         line = "the stop-for-review line" if p.is_work() else "the crew push line, run baseline gate then git push origin <branch>"
         causes.append((GAP, "the baseline block does not carry %s" % line,
                        [(APPLY, "rewrite the baseline block so it carries %s" % ("the stop-for-review line" if p.is_work() else "the crew push line"))]))
-    # Apply rewrites a run line in AGENTS.md; a push to the remote, or a line in CLAUDE.md, it leaves alone.
+    # Apply rewrites the one file that becomes AGENTS.md (the block replaced, then each run text): a line it leaves
+    # standing, such as a plain push, or any line of a CLAUDE.md that stays beside an AGENTS.md, is the owner's.
+    source = "AGENTS.md" if p.read("AGENTS.md") is not None else "CLAUDE.md"
+    replaced = set(block.replace(dict(files)[source], p.rules, p.profile()).splitlines())
     old = {APPLY: [], YOU: []}
     for name, text in files:
         lines = text.splitlines()
         for n in gate_start_lines(text):
-            cleared = name == "AGENTS.md" and not gate_start_lines(block.crew_flow(lines[n - 1]))
+            line = lines[n - 1]
+            cleared = name == source and (line not in replaced or not gate_start_lines(block.crew_flow(line)))
             old[APPLY if cleared else YOU].append("%s:%d" % (name, n))
-    for who, action in ((APPLY, "rewrite each no-mistakes run line to baseline gate"),
+    for who, action in ((APPLY, "let apply rewrite each line: a run text to baseline gate, a stale baseline block whole"),
                         (YOU, "change each line to run baseline gate, then git push origin <branch>")):
         if old[who]:
             causes.append((GAP, "a line at %s starts a no-mistakes run or pushes to its remote" % ", ".join(old[who]), [(who, action)]))
@@ -551,6 +555,10 @@ def _no_secrets(p):
     if not env_ignored(p):
         causes.append((GAP, ".env is not ignored in .gitignore", [(APPLY, "add .env to .gitignore")]))
     findings = scan.scan(p)
+    if not env_ignored(p):
+        # Ignoring .env, which apply writes, clears a finding that is an untracked file named .env.
+        findings = [f for f in findings if f[0].rsplit("/", 1)[-1] != ".env"
+                    or git(p.root, "ls-files", "--error-unmatch", "--", f[0], check=False).returncode == 0]
     if findings:
         remove = ("run baseline scan to list them; remove and rotate each secret and keep it in Infisical; "
                   "a line that is not a secret takes baseline:allow-secret, which is the owner's call")

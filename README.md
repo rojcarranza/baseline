@@ -87,6 +87,13 @@ baseline apply .
 With no command the program prints the project's state with its compliance figure, a two-line summary of the rule file setup and the link to this page.
 `baseline help` lists the current commands and options.
 
+### The compliance figure
+
+The figure is the rules met over the rules that apply, written `N of M (P%)` with the percent rounded down.
+A rule is met when it passes, and a warning, a gap or a rule not yet asked counts as not met, except that a not yet rule is left out of M.
+At 100% nothing is left to do: a warning counts against the figure like a gap.
+`baseline compliance` prints each rule, then one fix for each cause, who acts (`apply`, `profile` or `you`), and the figure.
+
 ## What it needs
 
 - A git working copy.
@@ -202,7 +209,7 @@ Copilot Pro is needed only if that allowance runs out.
 ```mermaid
 flowchart LR
     read["Read the project<br/>languages, tests, lint,<br/>rule files, hooks, long files<br/>(the skill)"]
-    check["Check 21 rules<br/>pass, gap, warning or not yet,<br/>a fix for each cause, the figure<br/>(the program)"]
+    check["Report 21 rules<br/>baseline compliance: the figure,<br/>a fix for each cause<br/>(the program)"]
     fix["Tailor the fix<br/>gate commands, project facts,<br/>long file list<br/>(skill + program)"]
     pr["One pull request<br/>through the gate<br/>(you approve it)"]
     read --> check --> fix --> pr
@@ -486,7 +493,7 @@ To gate a project, add it under `gated_projects` with the commands its CI runs, 
 
 | Command | What it does |
 | --- | --- |
-| `baseline` | State of the project, the two-line rule file summary, this page's link |
+| `baseline` | State of the project with its compliance figure, the two-line rule file summary, this page's link |
 | `baseline check [project]` | One line per rule, grouped by status and wrapped to the window in a terminal. Exit 1 when a gap exists. Changes nothing |
 | `baseline compliance [project]` | How far the project is from every rule that applies, and what to do. Prints the check's lines, then one fix for each cause (`apply`: `baseline apply` writes it; `profile`: a fact for `.baseline/profile.json`, read from the project's files; `you`: the owner's decision or a change to the project), then the figure as N of M rules met and a percent rounded down, then the first step. Rules met are passes: a warning keeps the project below 100%, and a rule that is not yet applicable counts for nothing. Runs no lint or test and changes nothing. Exit 1 when a gap exists |
 | `baseline apply [project]` | Writes and commits missing pieces on the current branch, or on a new `chore/baseline-setup` from the default branch or a detached head. Never pushes. In a work project it commits nothing: it writes the pieces and prints the command that commits every piece still uncommitted |

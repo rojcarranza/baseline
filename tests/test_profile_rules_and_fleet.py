@@ -7,7 +7,7 @@ import sys
 
 from baselinelib.project import CommitProject, Project
 from tests import test_baseline as base
-from tests.fixtures import ROOT, SYSTEM_ENV, baseline, make, run
+from tests.fixtures import ROOT, SYSTEM_ENV, baseline, fix_lines, make, run
 
 
 class SizeWarningLine(base.Sandbox):
@@ -81,6 +81,7 @@ class QuickCheckNightlyAndFleet(base.Sandbox):
         (work / "AGENTS.md").write_text((work / "AGENTS.md").read_text().replace("`baseline gate`", "the gate"))
         self.assertEqual(base.Apply.check_line(work, "quick-check"),
                          "GAP      11 quick-check      AGENTS.md does not name the quick check: baseline gate")
+        self.assertEqual(fix_lines(work, "quick-check"), ["apply: rewrite the baseline block, which names baseline gate"])
 
     def test_a_profile_value_that_is_not_text_is_a_gap(self):
         work = make(self.tmp, "go")
@@ -95,6 +96,9 @@ class QuickCheckNightlyAndFleet(base.Sandbox):
                          "GAP      13 nightly-suite    the profile names no nightly suite")
         self.assertEqual(base.Apply.check_line(work, "test-picker"),
                          "GAP      12 test-picker      the profile names no test picker")
+        self.assertEqual(len(fix_lines(work, "test-picker")), 1)
+        self.assertTrue(fix_lines(work, "test-picker")[0].startswith("profile: add test_picker"))
+        self.assertTrue(fix_lines(work, "nightly-suite")[0].startswith("profile: add nightly_suite"))
         self.profile(work, test_command="go test ./...", test_picker="none: the suite takes 3 seconds",
                      nightly_suite="scripts/nightly")
         self.assertEqual(base.Apply.check_line(work, "test-picker"), "PASS     12 test-picker      test picker: none: the suite takes 3 seconds")
@@ -106,6 +110,7 @@ class QuickCheckNightlyAndFleet(base.Sandbox):
                      nightly_suite="none: later")
         self.assertEqual(base.Apply.check_line(work, "nightly-suite"),
                          "GAP      13 nightly-suite    the test picker skips tests on each push, so the nightly suite must run the full suite")
+        self.assertEqual(fix_lines(work, "nightly-suite"), ["profile: name the full suite in nightly_suite"])
 
     def baseline_fleet(self, *args, listed=None, cwd=None):
         """Runs baseline fleet with HOME and XDG_CONFIG_HOME in the sandbox; listed is the watch list's text, written first."""
