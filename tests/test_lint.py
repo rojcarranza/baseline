@@ -533,7 +533,8 @@ ESLINT_DEFAULT_OUTPUT = (
 
 class EslintDefaultOutput(base.Sandbox):
     """Intent: issue #113, a lint step `eslint .` with findings stopped as a step that names no file and line;
-    it lists each finding by file and line, as many as `eslint -f unix .` prints for the project's own files."""
+    it lists each finding by file and line, as many as ESLint's unix formatter, the eslint-formatter-unix package
+    since ESLint 9, prints for the project's own files."""
 
     def test_each_finding_is_listed_under_its_file(self):
         work = set_up(self, ESLINT_SAMPLE)
