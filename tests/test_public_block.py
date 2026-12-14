@@ -69,7 +69,7 @@ class Block(base.Sandbox):
         (work / ".baseline" / "profile.json").write_text(json.dumps({"public": True}))
         self.assertEqual(base.Apply.check_line(work, "one-rule-file"),
                          "WARNING   1 one-rule-file    baseline block differs from the current rules; "
-                         "starter placeholders remain in AGENTS.md")
+                         "starter placeholders remain in AGENTS.md: rewrite the baseline block to the current rules; replace each starter placeholder in AGENTS.md with the project's own text")
         self.assertEqual(fix_lines(work, "one-rule-file")[-1],
                          "you: replace each starter placeholder in AGENTS.md with the project's own text")
 
@@ -100,7 +100,7 @@ class ChecksFile(base.Sandbox):
         self.assertEqual(base.Apply.check_line(work, "tests-lint"), "PASS     10 tests-lint       the gate runs test and lint")
         self.assertEqual(base.Apply.check_line(work, "lint-steps"),
                          "GAP      16 lint-steps       one-sentence, test-asserts, test-sleep, test-process, ui-structure, test-retry, "
-                         "step:format, step:lint not on .baseline-lint-known yet")
+                         "step:format, step:lint not on .baseline-lint-known yet: list today's lint findings in .baseline-lint-known")
 
     def test_a_second_copy_of_the_commands_in_the_profile_is_refused(self):
         result = baseline(self.project({"test_command": "cargo test"}), "check")

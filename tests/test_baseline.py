@@ -90,7 +90,7 @@ class CheckReports(Sandbox):
         agents.write_text(agents.read_text().replace("baseline:start v3", "baseline:start v0"))
         run(work, "git", "commit", "-qam", "chore: age the block")
         line = [l for l in baseline(work, "check").stdout.splitlines() if " one-rule-file " in l][0]
-        self.assertEqual(line, "WARNING   1 one-rule-file    baseline block is v0, current is v3; starter placeholders remain in AGENTS.md")
+        self.assertEqual(line, "WARNING   1 one-rule-file    baseline block is v0, current is v3; starter placeholders remain in AGENTS.md: rewrite the baseline block to v3; replace each starter placeholder in AGENTS.md with the project's own text")
 
     def rule_file_line(self, extra):
         work = make(self.tmp, "docs")
@@ -103,17 +103,17 @@ class CheckReports(Sandbox):
 
     def test_rule_file_over_1200_words_warns(self):
         line = self.rule_file_line("word " * 1200)
-        self.assertEqual(line, "WARNING   2 rule-file-small  AGENTS.md has 1373 words, over the 1200-word warning")
+        self.assertEqual(line, "WARNING   2 rule-file-small  AGENTS.md has 1373 words, over the 1200-word warning: prune AGENTS.md to 1200 words or fewer: keep what almost every session needs")
         self.assertEqual(fix_lines(self.work, "rule-file-small"), ["you: prune AGENTS.md to 1200 words or fewer: keep what almost every session needs"])
 
     def test_rule_file_over_1500_words_is_a_gap(self):
         line = self.rule_file_line("word " * 1500)
-        self.assertEqual(line, "GAP       2 rule-file-small  AGENTS.md has 1673 words, over the 1500-word ceiling")
+        self.assertEqual(line, "GAP       2 rule-file-small  AGENTS.md has 1673 words, over the 1500-word ceiling: prune AGENTS.md to 1200 words or fewer: keep what almost every session needs")
         self.assertEqual(fix_lines(self.work, "rule-file-small"), ["you: prune AGENTS.md to 1200 words or fewer: keep what almost every session needs"])
 
     def test_rule_file_naming_a_missing_path_is_a_gap_and_a_real_path_is_not(self):
         line = self.rule_file_line("See `docs/missing.md`, `README.md` and `docs/guide.md`, not `a b/c`, `src/*.go` or `https://x.test/a/b`.\n")
-        self.assertEqual(line, "GAP       2 rule-file-small  AGENTS.md names paths that do not exist: docs/missing.md")
+        self.assertEqual(line, "GAP       2 rule-file-small  AGENTS.md names paths that do not exist: docs/missing.md: correct or remove each path AGENTS.md names that does not exist")
 
     def gh_stub(self, body):
         stub = self.tmp / "gh"
@@ -137,7 +137,7 @@ class CheckReports(Sandbox):
 
     def test_github_delete_merged_branches_off_is_a_gap(self):
         env = self.gh_stub(self.settings_answer("false true"))
-        self.assertEqual(self.github_line(env, fixes=True), "GAP       8 github-settings  delete merged branches is off")
+        self.assertEqual(self.github_line(env, fixes=True), "GAP       8 github-settings  delete merged branches is off: turn on delete merged branches in the GitHub project settings; only after your click")
         self.assertEqual(self.github_fixes, ["you: turn on delete merged branches in the GitHub project settings; only after your click"])
 
     def no_classic_protection(self, rules_answer):
@@ -148,7 +148,7 @@ class CheckReports(Sandbox):
     def test_github_public_project_without_main_protection_is_a_gap(self):
         # An empty rule list, as GitHub answers for a public project with no ruleset on main.
         env = self.no_classic_protection('echo "rules:"; exit 0')
-        self.assertEqual(self.github_line(env), "GAP       8 github-settings  public project: the main branch is not protected")
+        self.assertEqual(self.github_line(env), "GAP       8 github-settings  public project: the main branch is not protected: protect the main branch in the GitHub project settings; only after your click")
 
     def test_github_public_project_with_main_protection_passes_without_reading_rulesets(self):
         env = self.gh_stub('echo "$1" >> "$0.calls"\n'
@@ -291,7 +291,7 @@ class Apply(Sandbox):
         run(work, "git", "add", "-A")
         run(work, "git", "commit", "-qm", "chore: agent settings")
         agent_no_push = lambda: next(l for l in baseline(work, "check").stdout.splitlines() if " agent-no-push " in l)
-        self.assertEqual(agent_no_push(), "GAP       4 agent-no-push    deny rule Bash(git push:*) blocks every push")
+        self.assertEqual(agent_no_push(), "GAP       4 agent-no-push    deny rule Bash(git push:*) blocks every push: narrow the deny rule to Bash(git push *--no-verify*)")
         self.assertEqual(fix_lines(work, "agent-no-push"), ["apply: narrow the deny rule to Bash(git push *--no-verify*)"])
         baseline(work, "apply")
         self.assertEqual(json.loads((work / ".claude" / "settings.json").read_text()), {"permissions": {
@@ -434,7 +434,7 @@ class SizeAndScan(Sandbox):
         run(work, "git", "add", "-A")
         run(work, "git", "commit", "-qm", "feat: add")
         line = [l for l in baseline(work, "check").stdout.splitlines() if " no-secrets " in l][0]
-        self.assertEqual(line, "GAP       5 no-secrets       1 suspected secrets")
+        self.assertEqual(line, "GAP       5 no-secrets       1 suspected secrets: run baseline scan to list them; remove and rotate each secret and keep it in Infisical; a line that is not a secret takes baseline:allow-secret, which is the owner's call")
         self.assertEqual(fix_lines(work, "no-secrets"), [
             ("you: run baseline scan to list them; remove and rotate each secret and keep it in Infisical; "
              "a line that is not a secret takes baseline:allow-secret, which is the owner's call")])

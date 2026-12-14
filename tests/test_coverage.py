@@ -358,24 +358,24 @@ class Rule(Change):
         del profile["coverage_file"]
         (work / ".baseline" / "profile.json").write_text(json.dumps(profile))
         self.assertEqual(self.line(work), "GAP      21 line-coverage    "
-                         "the profile names no coverage file")
+                         "the profile names no coverage file: add coverage_file: the file the coverage tool writes, or none: <reason>")
         self.assertEqual(fix_lines(work, "line-coverage"), ["profile: add coverage_file: the file the coverage tool writes, or none: <reason>"])
 
     def test_a_coverage_file_that_is_not_text_or_leaves_the_project_is_a_gap(self):
         not_text = self.change("python", {"coverage_file": 3})
-        self.assertEqual(self.line(not_text), "GAP      21 line-coverage    coverage_file in .baseline/profile.json is not text")
+        self.assertEqual(self.line(not_text), "GAP      21 line-coverage    coverage_file in .baseline/profile.json is not text: make coverage_file text: a file path in the project, or none: <reason>")
         self.assertEqual(fix_lines(not_text, "line-coverage"), ["profile: make coverage_file text: a file path in the project, or none: <reason>"])
         for name, file in (("up", "../coverage.lcov"), ("abs", "/tmp/coverage.lcov")):
             work = self.change("python", {"coverage_file": file}, name=name)
             self.assertEqual(self.line(work),
-                             "GAP      21 line-coverage    coverage_file in .baseline/profile.json is not a file path inside the project")
+                             "GAP      21 line-coverage    coverage_file in .baseline/profile.json is not a file path inside the project: make coverage_file a file path inside the project")
             self.assertEqual(fix_lines(work, "line-coverage"), ["profile: make coverage_file a file path inside the project"])
 
     def test_a_coverage_file_git_does_not_ignore_is_a_gap_because_the_gate_would_refuse_the_next_run(self):
         work = self.change("python")
         (work / ".gitignore").write_text("")
         self.assertEqual(self.line(work), "GAP      21 line-coverage    git does not ignore coverage.lcov, so "
-                         "the gate refuses the next run")
+                         "the gate refuses the next run: add coverage.lcov, and the coverage tool's data files, to .gitignore")
         self.assertEqual(fix_lines(work, "line-coverage"), ["you: add coverage.lcov, and the coverage tool's data files, to .gitignore"])
 
     def test_a_local_gate_that_runs_the_full_suite_passes(self):
@@ -389,7 +389,7 @@ class Rule(Change):
     def test_a_picker_only_gate_needs_coverage_command_or_none(self):
         picker = {"test_picker": "baseline tests"}
         only = self.change("python", picker)
-        self.assertEqual(self.line(only), "GAP      21 line-coverage    the gate runs only the test picker, so coverage needs a full-suite run")
+        self.assertEqual(self.line(only), "GAP      21 line-coverage    the gate runs only the test picker, so coverage needs a full-suite run: add coverage_command: the full-suite run that writes coverage.lcov, or none: <reason>")
         self.assertEqual(fix_lines(only, "line-coverage"),
                          ["profile: add coverage_command: the full-suite run that writes coverage.lcov, or none: <reason>"])
         full = self.change("python", {**picker, "coverage_command": "make coverage"}, name="full")
@@ -415,7 +415,7 @@ class Rule(Change):
         test, cover = "      - run: %s\n" % PYTHON_TESTS, "      - run: baseline coverage\n"
         self.assertEqual(self.line(self.ci(test + cover, "after")), "PASS     21 line-coverage    "
                          ".github/workflows/ci.yml runs baseline coverage after the test entry and reads coverage.lcov")
-        gap = "GAP      21 line-coverage    the claimed workflow .github/workflows/ci.yml does not run baseline coverage after the test entry"
+        gap = "GAP      21 line-coverage    the claimed workflow .github/workflows/ci.yml does not run baseline coverage after the test entry: add a step to .github/workflows/ci.yml that runs baseline coverage after the test entry"
         self.assertEqual(self.line(self.ci(test, "missing")), gap)
         self.assertEqual(self.line(self.ci(cover + test, "before")), gap)
         self.assertEqual(self.line(self.ci("      - run: %s && baseline coverage\n" % PYTHON_TESTS, "same-line")),

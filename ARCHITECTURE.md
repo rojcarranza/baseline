@@ -207,12 +207,14 @@ This section will hold one diagram per state machine when one exists.
 - **A fix is owned by the check that finds the cause.**
   A check returns each cause beside its status, with one fix naming who acts: apply when `baseline apply` writes it, the profile for a fact read from the project's files, the owner for a decision or a change to the project's own code.
   A check reports every cause it finds, not the first.
-  A fix names apply only when apply's whole rewrite would clear the cause: the check reads the same block, move, shim and list code apply runs and classifies each cause against its result.
-  That classification is a copy of apply's decisions, so it can drift when apply changes; the tests that run apply and recheck are the guard, and a cause apply cannot clear is named for the owner instead.
+  A fix names apply only when apply's whole rewrite would clear the cause.
+  The check calls the code apply shares for the rule-file block (`block.replace`, `block.crew_flow`, `block.holds_text`) and classifies each cause against its result.
+  The shim and gate hook install and the long-file list are not shared: the check copies apply's decisions, so they can drift when apply changes; the tests that run apply and recheck are the guard, and a cause apply cannot clear is named for the owner instead.
   `baseline compliance` runs no lint or test and never plans an apply, because the checks only read.
 - **The check prints two views.**
   A terminal gets the rows grouped by status, gaps last and just above the summary, each long message wrapped under its own row, and color unless `NO_COLOR` or `TERM=dumb` turns it off.
   A pipe gets one line per rule, because agents, scripts and the tests read it line by line.
+  Each row of `baseline check` ends with the words of its fixes, so the check still says what to do; `baseline compliance` prints those words once, as FIX lines.
 - **Diagrams are Mermaid in Markdown.**
   GitHub draws them from text, pull requests diff them line by line, and nothing needs installing.
   Each stays under about ten boxes.

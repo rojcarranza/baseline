@@ -90,7 +90,7 @@ With no command the program prints the project's state with its compliance figur
 ### The compliance figure
 
 The figure is the rules met over the rules that apply, written `N of M (P%)` with the percent rounded down.
-A rule is met when it passes, and a warning, a gap or a rule not yet asked counts as not met, except that a not yet rule is left out of M.
+A rule is met when it passes; a warning or a gap counts in M and not in N, and a rule not yet asked counts in neither.
 At 100% nothing is left to do: a warning counts against the figure like a gap.
 `baseline compliance` prints each rule, then one fix for each cause, who acts (`apply`, `profile` or `you`), and the figure.
 
@@ -494,7 +494,7 @@ To gate a project, add it under `gated_projects` with the commands its CI runs, 
 | Command | What it does |
 | --- | --- |
 | `baseline` | State of the project with its compliance figure, the two-line rule file summary, this page's link |
-| `baseline check [project]` | One line per rule, grouped by status and wrapped to the window in a terminal. Exit 1 when a gap exists. Changes nothing |
+| `baseline check [project]` | One line per rule, ending with the words of each fix, grouped by status and wrapped to the window in a terminal. Exit 1 when a gap exists. Changes nothing |
 | `baseline compliance [project]` | How far the project is from every rule that applies, and what to do. Prints the check's lines, then one fix for each cause (`apply`: `baseline apply` writes it; `profile`: a fact for `.baseline/profile.json`, read from the project's files; `you`: the owner's decision or a change to the project), then the figure as N of M rules met and a percent rounded down, then the first step. Rules met are passes: a warning keeps the project below 100%, and a rule that is not yet applicable counts for nothing. Runs no lint or test and changes nothing. Exit 1 when a gap exists |
 | `baseline apply [project]` | Writes and commits missing pieces on the current branch, or on a new `chore/baseline-setup` from the default branch or a detached head. Never pushes. In a work project it commits nothing: it writes the pieces and prints the command that commits every piece still uncommitted |
 | `baseline gate [project]` | The one run before a push. Refuses uncommitted changes, runs lint then the test entry on the committed tree, lists every failure, and on a pass writes a record for the tree that the push hook reads. A second run at the same tree passes at once. Exit 1 on a refusal or a failure |

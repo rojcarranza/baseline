@@ -1,10 +1,10 @@
-GAP       1 one-rule-file    AGENTS.md missing
+GAP       1 one-rule-file    AGENTS.md missing: write AGENTS.md with the baseline block and CLAUDE.md as the one line @AGENTS.md, moving rules held in CLAUDE.md into AGENTS.md
 NOT YET   2 rule-file-small  no rule file yet
-GAP       3 push-hook        .githooks/pre-push missing
-GAP       4 agent-no-push    .claude/settings.json missing
-GAP       5 no-secrets       .env is not ignored in .gitignore
+GAP       3 push-hook        .githooks/pre-push missing: write the .githooks/pre-push shim and set core.hooksPath to .githooks
+GAP       4 agent-no-push    .claude/settings.json missing: write .claude/settings.json with the deny rule for git push --no-verify
+GAP       5 no-secrets       .env is not ignored in .gitignore: add .env to .gitignore
 PASS      6 size-limit       0 files over 900 lines, none new or grown
-GAP       7 issue-first      the issue and branch rule is not in the baseline block; no hook checks branch names: .githooks/pre-push missing
+GAP       7 issue-first      the issue and branch rule is not in the baseline block; no hook checks branch names: .githooks/pre-push missing: rewrite the baseline block so it carries the issue and branch rule; write the .githooks/pre-push shim and set core.hooksPath to .githooks
 NOT YET   8 github-settings  read only when asked: check --github
 NOT YET   9 infisical        no secrets yet
 NOT YET  10 tests-lint       no code yet

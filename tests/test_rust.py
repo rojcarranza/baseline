@@ -117,7 +117,7 @@ class LinterMap(base.Sandbox):
         self.assertEqual(self.line({"fmt": "cargo fmt", "toml": "taplo fmt --check", "clippy": CLIPPY}), LINT_LINE)
         self.assertEqual(self.line({"fmt": FORMAT, "other": "cargo build", "clippy": "cargo clippy --deny warnings"}),
                          "GAP      16 lint-steps       one-sentence, test-asserts, test-sleep, test-process, ui-structure, test-retry, "
-                         "step:fmt, step:other, step:clippy not on .baseline-lint-known yet")
+                         "step:fmt, step:other, step:clippy not on .baseline-lint-known yet: list today's lint findings in .baseline-lint-known")
 
     def test_the_formatter_check_and_clippy_with_warnings_as_errors_count(self):
         for steps in ({"fmt": FORMAT, "clippy": CLIPPY},

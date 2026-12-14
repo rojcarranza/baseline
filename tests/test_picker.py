@@ -398,7 +398,7 @@ class Settings(Picker):
         work = self.project(PYTHON, {**PYTHON_PICKER, "run": "python3 -m unittest", "budget_seconds": 0},
                             test_command="python3 -m unittest")
         self.assertEqual(base.Apply.check_line(work, "test-picker"),
-                         "GAP      12 test-picker      the profile's picker block cannot run")
+                         "GAP      12 test-picker      the profile's picker block cannot run: picker.run must name the tests with one of {files}, {dirs}, {modules}, {only}, {classes}, {tests}; picker.budget_seconds must be a number of seconds above 0")
         self.assertEqual(fix_lines(work, "test-picker"), [
             "profile: picker.run must name the tests with one of {files}, {dirs}, {modules}, {only}, {classes}, {tests}",
             "profile: picker.budget_seconds must be a number of seconds above 0"])

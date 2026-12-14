@@ -40,7 +40,7 @@ class CrewPush(base.Sandbox):
     def test_a_plain_gate_push_in_a_code_block_or_in_prose_is_a_gap_naming_each_line(self):
         work = self.rule_file("AGENTS.md", PLAIN)
         self.assertEqual(self.crew_push(work), (
-            "GAP      19 crew-push        a line at AGENTS.md:5, AGENTS.md:7 starts a no-mistakes run or pushes to its remote"))
+            "GAP      19 crew-push        a line at AGENTS.md:5, AGENTS.md:7 starts a no-mistakes run or pushes to its remote: change each line to run baseline gate, then git push origin <branch>"))
         self.assertEqual(fix_lines(work, "crew-push"), ["you: change each line to run baseline gate, then git push origin <branch>"])
 
     def test_a_plain_gate_push_in_claude_md_is_a_gap_too(self):
@@ -72,7 +72,7 @@ class CrewPush(base.Sandbox):
         (work / ".baseline").mkdir()
         (work / ".baseline" / "profile.json").write_text('{"gate_command": "no-mistakes"}\n')
         self.assertEqual(self.crew_push(work),
-                         "GAP      19 crew-push        .baseline/profile.json still holds gate_command, which nothing reads")
+                         "GAP      19 crew-push        .baseline/profile.json still holds gate_command, which nothing reads: remove gate_command from .baseline/profile.json")
         self.assertEqual(fix_lines(work, "crew-push"), ["profile: remove gate_command from .baseline/profile.json"])
 
     def test_another_tools_skip_flag_is_left_alone_by_apply(self):

@@ -38,7 +38,7 @@ class GateHook(base.Sandbox):
         (self.gate / "hooks" / "pre-push").unlink()
         self.assertEqual(self.push_hook_line(work),
                          "GAP       3 push-hook        the gate's hooks folder has no pre-push, so its run worktrees push "
-                         "unguarded")
+                         "unguarded: install the baseline shim as the gate's pre-push, executable")
         self.assertEqual(fix_lines(work, "push-hook"), ["apply: install the baseline shim as the gate's pre-push, executable"])
         applied = baseline(work, "apply")
         # The program names the gate by its physical path, so the expected line resolves the temp folder, which
@@ -58,7 +58,7 @@ class GateHook(base.Sandbox):
         self.assertIn("needs you: the gate's hooks folder holds its own pre-push", result.stdout)
         self.assertEqual((self.gate / "hooks" / "pre-push").read_text(), own)
         self.assertEqual(self.push_hook_line(work),
-                         "GAP       3 push-hook        the gate's hooks folder holds a pre-push that is not the baseline shim")
+                         "GAP       3 push-hook        the gate's hooks folder holds a pre-push that is not the baseline shim: read the gate's own pre-push, then replace it with templates/pre-push.shim; apply never overwrites it")
 
     def test_only_the_gates_push_step_pushes_from_a_run_worktree(self):
         work = self.gated()

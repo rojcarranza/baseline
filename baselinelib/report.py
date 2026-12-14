@@ -56,8 +56,15 @@ def next_step(results):
     return "nothing to fix"
 
 
+def line_detail(result, fixes):
+    """What a row says. compliance lists each fix on its own line; check has no fix lines, so its row carries each fix's words."""
+    detail, fix_list = result[3], result[4]
+    actions = list(dict.fromkeys(action for _, action in fix_list))
+    return detail if fixes or not actions else "%s: %s" % (detail, "; ".join(actions))
+
+
 def plain(results, next_text, fixes=False):
-    lines = ["%-8s %2d %-16s %s" % (LABELS[r[2]], r[0], r[1], r[3]) for r in results]
+    lines = ["%-8s %2d %-16s %s" % (LABELS[r[2]], r[0], r[1], line_detail(r, fixes)) for r in results]
     if fixes:
         lines += ["%-8s %2d %-16s %s: %s" % ("FIX", r[0], r[1], who, action) for r in results for who, action in r[4]]
         lines.append("compliance: " + figure_text(results))
@@ -98,7 +105,8 @@ def grouped(results, next_text, columns, color, fixes=False):
         if lines:
             lines.append("")
         lines.append(paint("1;" + COLORS[status], "%s (%d)" % (LABELS[status], len(rows))))
-        for number, rule_id, _, detail, fix_list in rows:
+        for row in rows:
+            number, rule_id, fix_list, detail = row[0], row[1], row[4], line_detail(row, fixes)
             parts = textwrap.wrap(detail, wrap, break_long_words=False, break_on_hyphens=False) or [""]
             lines.append(("  %*d  %-*s  %s" % (number_width, number, id_width, rule_id, parts[0])).rstrip())
             lines += [" " * indent + part for part in parts[1:]]

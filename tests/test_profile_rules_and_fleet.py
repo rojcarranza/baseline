@@ -80,22 +80,22 @@ class QuickCheckNightlyAndFleet(base.Sandbox):
                          "PASS     11 quick-check      quick check: baseline gate, named in AGENTS.md")
         (work / "AGENTS.md").write_text((work / "AGENTS.md").read_text().replace("`baseline gate`", "the gate"))
         self.assertEqual(base.Apply.check_line(work, "quick-check"),
-                         "GAP      11 quick-check      AGENTS.md does not name the quick check: baseline gate")
+                         "GAP      11 quick-check      AGENTS.md does not name the quick check: baseline gate: rewrite the baseline block, which names baseline gate")
         self.assertEqual(fix_lines(work, "quick-check"), ["apply: rewrite the baseline block, which names baseline gate"])
 
     def test_a_profile_value_that_is_not_text_is_a_gap(self):
         work = make(self.tmp, "go")
         self.profile(work, test_command="go test ./...", test_picker=["scripts/pick"])
         self.assertEqual(base.Apply.check_line(work, "test-picker"),
-                         "GAP      12 test-picker      test_picker in .baseline/profile.json is not text")
+                         "GAP      12 test-picker      test_picker in .baseline/profile.json is not text: make test_picker text: a command, or none: <reason>")
 
     def test_picker_and_nightly_suite_need_a_name_or_a_stated_reason_once_tests_exist(self):
         work = make(self.tmp, "go")
         self.profile(work, test_command="go test ./...")
         self.assertEqual(base.Apply.check_line(work, "nightly-suite"),
-                         "GAP      13 nightly-suite    the profile names no nightly suite")
+                         "GAP      13 nightly-suite    the profile names no nightly suite: add nightly_suite: the nightly suite's command, read from the project's files, or none: <reason>")
         self.assertEqual(base.Apply.check_line(work, "test-picker"),
-                         "GAP      12 test-picker      the profile names no test picker")
+                         "GAP      12 test-picker      the profile names no test picker: add test_picker: the test picker's command, read from the project's files, or none: <reason>")
         self.assertEqual(len(fix_lines(work, "test-picker")), 1)
         self.assertTrue(fix_lines(work, "test-picker")[0].startswith("profile: add test_picker"))
         self.assertTrue(fix_lines(work, "nightly-suite")[0].startswith("profile: add nightly_suite"))
@@ -109,7 +109,7 @@ class QuickCheckNightlyAndFleet(base.Sandbox):
         self.profile(work, test_command="go test ./...", test_picker="scripts/pick",
                      nightly_suite="none: later")
         self.assertEqual(base.Apply.check_line(work, "nightly-suite"),
-                         "GAP      13 nightly-suite    the test picker skips tests on each push, so the nightly suite must run the full suite")
+                         "GAP      13 nightly-suite    the test picker skips tests on each push, so the nightly suite must run the full suite: name the full suite in nightly_suite")
         self.assertEqual(fix_lines(work, "nightly-suite"), ["profile: name the full suite in nightly_suite"])
 
     def baseline_fleet(self, *args, listed=None, cwd=None):

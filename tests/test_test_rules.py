@@ -29,19 +29,19 @@ class TestSplit(base.Sandbox):
     def test_a_project_with_tests_must_name_its_unit_command_and_nightly_label(self):
         work = make(self.tmp, "go")
         self.assertEqual(self.profile(work),
-                         "GAP      18 test-split       the profile names no unit test command; the profile names no nightly label")
+                         "GAP      18 test-split       the profile names no unit test command; the profile names no nightly label: add unit_tests: the unit test command, or none: <reason>; add nightly_label: the nightly label, or none: <reason>")
         self.assertEqual(self.profile(work, unit_tests="go test -short ./...", unit_time_limit=5),
-                         "GAP      18 test-split       the profile names no nightly label")
+                         "GAP      18 test-split       the profile names no nightly label: add nightly_label: the nightly label, or none: <reason>")
 
     def test_the_unit_command_needs_a_time_limit_of_at_most_60_seconds(self):
         work = make(self.tmp, "go")
         named = {"unit_tests": "go test -short ./...", "nightly_label": "none: no test leaves the process"}
         self.assertEqual(self.profile(work, **named),
-                         "GAP      18 test-split       the profile names no unit time limit")
+                         "GAP      18 test-split       the profile names no unit time limit: add unit_time_limit: the seconds the unit command allows a test")
         self.assertEqual(self.profile(work, unit_time_limit="5", **named),
-                         "GAP      18 test-split       the profile names no unit time limit")
+                         "GAP      18 test-split       the profile names no unit time limit: add unit_time_limit: the seconds the unit command allows a test")
         self.assertEqual(self.profile(work, unit_time_limit=61, **named),
-                         "GAP      18 test-split       the unit time limit is 61 seconds, over the 60-second most")
+                         "GAP      18 test-split       the unit time limit is 61 seconds, over the 60-second most: fake the slow part of each slow unit test, or label it integration")
         self.assertEqual(fix_lines(work, "test-split"), ["you: fake the slow part of each slow unit test, or label it integration"])
         self.assertEqual(self.profile(work, unit_time_limit=60, **named),
                          "PASS     18 test-split       unit tests: go test -short ./..., 60 s a test; nightly label: none: no test leaves the process")
@@ -50,7 +50,7 @@ class TestSplit(base.Sandbox):
         work = make(self.tmp, "go")
         values = {"unit_tests": "go test -short ./...", "unit_time_limit": 5, "nightly_label": "build tag nightly"}
         self.assertEqual(self.profile(work, nightly_suite="none: no scheduler yet", **values),
-                         "GAP      18 test-split       labeled tests run nightly, so the nightly suite must run them")
+                         "GAP      18 test-split       labeled tests run nightly, so the nightly suite must run them: name the suite that runs the labeled tests in nightly_suite")
         self.assertEqual(fix_lines(work, "test-split"), ["profile: name the suite that runs the labeled tests in nightly_suite"])
         self.assertEqual(self.profile(work, nightly_suite="scripts/nightly", **values),
                          "PASS     18 test-split       unit tests: go test -short ./..., 5 s a test; nightly label: build tag nightly")

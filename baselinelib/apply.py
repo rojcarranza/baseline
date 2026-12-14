@@ -4,7 +4,7 @@ import os
 import stat
 import subprocess
 
-from . import block, checks, lint, size, work
+from . import block, checks, lint, report, size, work
 from .project import HOME, UsageError, git, write_lf
 
 BRANCH = "chore/baseline-setup"
@@ -22,7 +22,7 @@ def _work_rule_files(p, notes):
     claude = (p.read("CLAUDE.md") or "").strip()
     if claude and claude != "@AGENTS.md":
         notes.append("CLAUDE.md holds text; move what the team wants for every agent into AGENTS.md by hand")
-    new = _starter(p) if agents is None else crew_flow(block.replace(agents, p.rules, p.profile()))
+    new = _starter(p) if agents is None else block.crew_flow(block.replace(agents, p.rules, p.profile()))
     return {} if new == agents else {"AGENTS.md": new}
 
 
@@ -321,8 +321,8 @@ def run(p, out):
     for note in notes:
         out("needs you: " + note)
     gaps = [r for r in checks.run(p) if r[2] == checks.GAP]
-    for _, rule_id, _, detail, _ in gaps:
-        out("gap remains: %s - %s" % (rule_id, detail))
+    for gap in gaps:
+        out("gap remains: %s - %s" % (gap[1], report.line_detail(gap, False)))
     if gaps or notes:
         out("next: fix what is listed, commit it, then run: baseline check .")
     else:
