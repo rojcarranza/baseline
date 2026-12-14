@@ -122,13 +122,13 @@ flowchart TD
 ### A work project's commit and push
 
 A work project's profile says `work: true`.
-Nothing here commits or pushes for the owner: `apply` leaves its files uncommitted, and the guard is the agent's only gate.
+Nothing here commits or pushes for the owner: `apply` leaves its files uncommitted, and the guard denies the agent any commit or push, so the hooks below run only for the owner's own commands.
 
 ```mermaid
 flowchart TD
     agent[Copilot agent tool call] --> guard{guard in the computer's<br/>Copilot settings}
-    guard -->|--no-verify, force push,<br/>core.hooksPath, alias| deny[denied, exit 2]
-    guard -->|anything else| run[the command runs]
+    guard -->|--no-verify, force push, core.hooksPath, alias,<br/>commit, push, merge, pull, rebase,<br/>revert, cherry-pick, am| deny[denied, exit 2]
+    guard -->|any other command| run[the command runs]
     commit[git commit] --> msg{subject starts<br/>with a Jira key?}
     msg -->|no| refuse[refused]
     push[git push] --> check{branch named prefix/KEY-topic<br/>or release or hotfix version,<br/>and a key in each commit<br/>the push adds?}
