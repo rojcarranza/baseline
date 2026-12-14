@@ -218,7 +218,7 @@ A check that is not on the list yet fails until apply lists it.
 A step that exits without naming a file and line, such as a linter not installed on this computer, counted nothing.
 Apply then keeps that step's listed findings as they were, and leaves a step not yet listed off the list until it runs.
 
-Each language needs a step that runs its linter: swift-format or swiftlint for Swift, ruff for Python, golangci-lint for Go, eslint or biome for JavaScript and TypeScript, checkstyle, spotbugs, pmd or spotless for Java, shellcheck for shell.
+Each language needs a step that runs its linter: swift-format or swiftlint for Swift, ruff for Python, golangci-lint for Go, eslint or biome for JavaScript and TypeScript, checkstyle, spotbugs, pmd or spotless for Java, shellcheck for shell, and for Rust both `cargo fmt --check` and `cargo clippy` with warnings as errors (`-D warnings`).
 A file generator gets a step that runs it and fails when its output differs from the committed files.
 Where the code has layers, a step checks their imports: golangci-lint's depguard for Go, package targets for Swift.
 
@@ -231,7 +231,7 @@ The six searches:
 | Search | Finds | In |
 | --- | --- | --- |
 | `one-sentence` | A line of prose with more than one sentence | Markdown files, outside code, tables and the baseline's own blocks |
-| `test-asserts` | A test function that asserts nothing | Python, Go, Swift, Java and JavaScript tests |
+| `test-asserts` | A test function that asserts nothing | Python, Go, Swift, Rust, Java and JavaScript tests |
 | `test-sleep` | A fixed sleep; a test waits for state instead | All tests |
 | `test-process` | A test that starts a program | Unit tests; UI, end-to-end and integration folders may |
 | `ui-structure` | A control found by its place on screen, not its name or role | UI and end-to-end tests |
@@ -240,6 +240,20 @@ The six searches:
 A line that must stay takes the marker `baseline:allow-<search>`, such as `baseline:allow-test-sleep`.
 `baseline lint --fix` puts each sentence on its own line, indented under its list item.
 It rewrites only a doc that fails, so a doc within its listed count stays as it is.
+
+## Public projects and the project's own check file
+
+A project that is public sets `"public": true` in its profile.
+Its block then names the test rules by their public address, `https://github.com/rojcarranza/baseline/blob/main/rules/test-rules.md`, so no line points at `~/.baseline`.
+The profile's `test_rules` overrides that: a path inside the project, an address, or `none` to leave the test rules to the project.
+A profile with `"uses_secrets": false` gets no Infisical line in its block.
+Rust works as in any other language: tests under `tests/` and functions marked `#[test]` are searched, and a Rust file outside `tests/` is searched only inside its test functions, since the product's own code may sleep or start programs.
+Cargo's `target` folder is never read.
+
+A project that keeps its check commands in its own file names it as `checks_file` in the profile, such as `"checks_file": "roj.toml"`.
+The file's `[checks]` table gives each command a name: `test` is the test entry and every other name is a lint step.
+The profile then holds no `test_command` or `lint_steps` of its own, and a second copy is an error.
+The proof owner reads the same test entry, so a workflow that runs `cargo nextest run` on pull requests, on any number of systems, makes `ci:<workflow>` hold.
 
 ## Test rules
 
@@ -350,7 +364,7 @@ The profile's `picker` block:
 ```
 
 `test_files` are file patterns, where `*` also crosses folders.
-`run` names the picked tests with `{files}` (paths), `{dirs}` (Go packages such as `./internal/store`), `{modules}` (Python modules), `{only}` (`-only-testing:Target/Class` for `xcodebuild`) or `{classes}` (comma-separated class names, as Maven's `-Dtest=` takes them).
+`run` names the picked tests with `{files}` (paths), `{dirs}` (Go packages such as `./internal/store`), `{modules}` (Python modules), `{only}` (`-only-testing:Target/Class` for `xcodebuild`) `{classes}` (comma-separated class names, as Maven's `-Dtest=` takes them) or `{tests}` (`--test name` for each picked file under `tests/`, as cargo and cargo-nextest take them; a picked file's target is its name, or its folder's name when it sits in a folder).
 `run_all` is the full suite, and `shared` is optional.
 `baseline gate` runs the entry with this copy's `bin` folder first on `PATH`, so `baseline tests` is found.
 

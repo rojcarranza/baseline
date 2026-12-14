@@ -25,7 +25,7 @@ def crew_flow(text):
 def _starter(p):
     text = (HOME / "templates" / "AGENTS.starter.md").read_text()
     text = text.replace("<Project name>", p.root.name)
-    return text.replace("{block}\n", block.render(p.rules))
+    return text.replace("{block}\n", block.render(p.rules, p.profile()))
 
 
 def _rule_files(p, notes):
@@ -39,7 +39,7 @@ def _rule_files(p, notes):
         out["AGENTS.md"] = _starter(p)
         agents = None
     if agents is not None:
-        new = crew_flow(block.replace(agents, p.rules))
+        new = crew_flow(block.replace(agents, p.rules, p.profile()))
         if new != p.read("AGENTS.md"):
             out["AGENTS.md"] = new
     if not pointer:

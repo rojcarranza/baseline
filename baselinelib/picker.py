@@ -29,7 +29,7 @@ SHARED = (
 )
 # A file in one of these folders that is not itself a test is a helper or fixture other tests share.
 TEST_FOLDERS = {"tests", "test", "__tests__", "spec", "specs", "testdata", "fixtures", "__fixtures__", "__mocks__", "e2e"}
-PLACEHOLDERS = ("{files}", "{dirs}", "{modules}", "{only}", "{classes}")
+PLACEHOLDERS = ("{files}", "{dirs}", "{modules}", "{only}", "{classes}", "{tests}")
 EDITED_ROUNDS = 3
 # Windows Python has no SIGHUP, no process groups and no /bin/sh, so runs there take their own path.
 WINDOWS = os.name == "nt"
@@ -195,8 +195,19 @@ def _target(rel):
     return next((p for p in reversed(folders) if p.endswith("Tests")), folders[0] if folders else "")
 
 
+def _rust_targets(files):
+    """The cargo test targets of the picked files: tests/name.rs and tests/name/anything.rs are the target name."""
+    found = []
+    for rel in files:
+        parts = PurePosixPath(rel).parts
+        if "tests" in parts[:-1]:
+            name = parts[parts.index("tests") + 1]
+            found.append(PurePosixPath(name).stem)
+    return list(dict.fromkeys(found))
+
+
 def fill(root, template, files):
-    """Put the picked tests into a command: paths, Go packages, Python modules, Xcode -only-testing arguments or Java class names."""
+    """Put the picked tests into a command: paths, Go packages, Python modules, Xcode -only-testing arguments, Java class names or cargo --test targets."""
     def only():
         args = []
         for rel in files:
@@ -216,6 +227,7 @@ def fill(root, template, files):
         "{only}": only,
         # Surefire's -Dtest takes one comma-separated list of class names.
         "{classes}": lambda: [",".join(PurePosixPath(f).stem for f in files)],
+        "{tests}": lambda: [w for t in _rust_targets(files) for w in ("--test", t)],
     }
     for placeholder, value in values.items():
         if placeholder in template:

@@ -28,7 +28,7 @@ def _rule_file(p):
     version = p.rules["version"]
     if found[0] < version:
         return WARNING, "baseline block is v%d, current is v%d" % (found[0], version)
-    if found[1] != block.render(p.rules):
+    if found[1] != block.render(p.rules, p.profile()):
         return WARNING, "baseline block differs from the current rules"
     if block.has_placeholders(agents):
         return WARNING, "starter placeholders remain in AGENTS.md"
