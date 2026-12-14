@@ -8,6 +8,7 @@ Every expected line is typed by hand from the rule list's wording.
 """
 import json
 import re
+from pathlib import Path
 
 from tests import test_baseline as base
 from tests.fixtures import ROOT, baseline, counted, make, run, suite_runs
@@ -69,7 +70,7 @@ class Gate(base.Sandbox):
         """Intent: the captain chose a profile field for the tests only a settings file held, such as guard scripts."""
         work, counter = counted(self.tmp)
         guard = self.tmp / "guard-runs"
-        self.set_profile(work, extra_tests=["echo guard >> %s" % guard, "echo 'GUARD BROKEN'; exit 4"])
+        self.set_profile(work, extra_tests=["echo guard >> %s" % Path(guard).as_posix(), "echo 'GUARD BROKEN'; exit 4"])
         result = baseline(work, "gate")
         self.assertEqual(result.returncode, 1)
         self.assertEqual((suite_runs(counter), suite_runs(guard)), (1, 1))

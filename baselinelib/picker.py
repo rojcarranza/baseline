@@ -169,7 +169,7 @@ def select(project, settings, changed):
         if test in edited:
             continue
         try:
-            text = (project.root / test).read_text(errors="replace")
+            text = (project.root / test).read_text(encoding="utf-8", errors="replace")
         except OSError:
             picked.append((test, "could not be read, so it runs"))
             continue
@@ -224,7 +224,7 @@ def fill(root, template, files):
         args = []
         for rel in files:
             try:
-                text = (root / rel).read_text(errors="replace")
+                text = (root / rel).read_text(encoding="utf-8", errors="replace")
             except OSError:
                 text = ""
             # A file with no test type, such as one of top-level @Test functions, runs its whole target.

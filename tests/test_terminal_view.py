@@ -6,8 +6,11 @@ The sample has that screenshot's shape: the hook folder is not set, and an old g
 gate_command give crew-push a long message that wraps, as in the screenshot.
 Piped output, which agents and the tests read, stays one line per rule; the exact reports in test_baseline.py own it.
 """
+import os
 import re
+from unittest import mock
 
+from baselinelib import report
 from tests import test_baseline as base
 from tests.fixtures import baseline, baseline_on_terminal, make, run
 
@@ -19,10 +22,10 @@ class TerminalView(base.Sandbox):
     def sample(self):
         work = make(self.tmp, "docs")
         baseline(work, "apply")
-        with open(work / "AGENTS.md", "a") as rules:
+        with open(work / "AGENTS.md", "a", newline="\n") as rules:
             rules.write("Push with `git push no-mistakes <branch>`, then open the pull request.\n")
         (work / ".baseline").mkdir(exist_ok=True)
-        (work / ".baseline" / "profile.json").write_text('{"gate_command": "no-mistakes"}\n')
+        (work / ".baseline" / "profile.json").write_bytes(b'{"gate_command": "no-mistakes"}\n')
         run(work, "git", "add", "-A")
         run(work, "git", "commit", "-qm", "docs: push line")
         run(work, "git", "config", "--local", "--unset", "core.hooksPath")
@@ -39,6 +42,9 @@ class TerminalView(base.Sandbox):
     def test_a_color_terminal_colors_each_group_and_sets_the_summary_and_next_step_apart(self):
         shown, status = baseline_on_terminal(self.sample(), "check", columns=80, env={"TERM": "xterm-256color"})
         self.assertEqual(ESCAPE.sub("", shown), EXPECTED.read_text())
+        if os.name == "nt":  # a Windows console prints color codes as text, so baseline sends none there
+            self.assertEqual(shown, EXPECTED.read_text())
+            return
         self.assertEqual([line for line in shown.splitlines() if "\x1b" in line], [
             "\x1b[1;32mPASS (5)\x1b[0m",
             "\x1b[1;36mNOT YET (11)\x1b[0m",
@@ -48,3 +54,14 @@ class TerminalView(base.Sandbox):
             "\x1b[1mnext: run baseline apply . to write the missing pieces\x1b[0m",
         ])
         self.assertEqual(status, 1)
+
+
+class WindowsColor(base.Sandbox):
+    """Intent: a Windows console prints color codes as text, so baseline sends none there; the console harness
+    shows a screen, which hides codes, so this owns the fact on every system."""
+
+    def test_windows_gets_no_color_whatever_the_terminal_says(self):
+        with mock.patch.object(report.os, "name", "nt"):
+            self.assertFalse(report.takes_color({"TERM": "xterm-256color"}))
+        with mock.patch.object(report.os, "name", "posix"):
+            self.assertTrue(report.takes_color({"TERM": "xterm-256color"}))

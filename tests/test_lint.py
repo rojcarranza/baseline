@@ -7,10 +7,12 @@ and no test sleeps (L9, L10), UI tests find controls by name (L10), install scri
 packages (L12). Each expected report is typed by hand.
 """
 import json
+import os
 import shutil
+from pathlib import Path
 
 from tests import test_baseline as base
-from tests.fixtures import baseline, make, run
+from tests.fixtures import SYSTEM_ENV, baseline, make, run
 
 HEADER = ("# Lint findings when each check was first listed: check, tab, path, tab, findings.\n"
           "# A count may shrink but not grow. A check named alone had no findings then.\n")
@@ -20,7 +22,8 @@ def write(work, files):
     for rel, text in files.items():
         path = work / rel
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text)
+        # Bytes, so a script keeps LF on Windows, where shellcheck reports a CRLF as an error.
+        path.write_bytes(text.encode())
 
 
 def commit(work, files, message="chore: change"):
@@ -129,6 +132,11 @@ class MissingLinter(base.Sandbox):
         """A PATH with only the programs baseline needs, as on a computer where shellcheck is not installed."""
         folder = self.tmp / "no-linters"
         folder.mkdir()
+        if os.name == "nt":
+            # A program is found by its extension and loads its libraries from its own folder, so a link will not do:
+            # the folders of git, python and sh serve, and none of them holds a linter.
+            found = (shutil.which(tool) for tool in ("git", "python", "sh"))
+            return {"PATH": os.pathsep.join(dict.fromkeys(str(Path(f).parent) for f in found)), **SYSTEM_ENV}
         for tool in ("git", "python3", "sh"):
             (folder / tool).symlink_to(shutil.which(tool))
         return {"PATH": str(folder)}
@@ -409,6 +417,14 @@ class JavaAndMaven(base.Sandbox):
         commit(work, {".baseline/profile.json": json.dumps({"test_command": "mvn -B test", "lint_steps": {"compile": step}})})
         out = baseline(work, "lint").stdout.splitlines()[0]
         self.assertEqual(out, "fail: step:compile src/main/java/com/acme/App.java:[2,13] cannot find symbol")
+
+    def test_a_step_that_writes_windows_paths_is_placed_in_its_file(self):
+        # Intent: baseline lint runs in Git Bash, where ruff prints tests\\test_x.py:3:1 with backslashes.
+        work = set_up(self, {"src/main/java/com/acme/App.java": "package com.acme;\nclass App {}\n"})
+        step = "printf '%s\\n' 'src\\main\\java\\com\\acme\\App.java:2:7: F401 unused'; exit 1"
+        commit(work, {".baseline/profile.json": json.dumps({"test_command": "mvn -B test", "lint_steps": {"compile": step}})})
+        out = baseline(work, "lint").stdout.splitlines()[0]
+        self.assertEqual(out, "fail: step:compile src/main/java/com/acme/App.java:2:7: F401 unused")
 
     def test_java_code_needs_a_java_linter_step(self):
         work = set_up(self, {"src/main/java/com/acme/App.java": "package com.acme;\nclass App {}\n"})

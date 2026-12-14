@@ -1,7 +1,7 @@
 """README.md carries the seven working rules between two markers, produced from rules/rules.json."""
 import re
 
-from .project import HOME, load_rules
+from .project import HOME, load_rules, write_lf
 
 START, END = "<!-- baseline:rules:start -->", "<!-- baseline:rules:end -->"
 GATE_WORDS = "<this project's gate command>"
@@ -13,7 +13,7 @@ def expected(rules):
 
 
 def run(path, write, out):
-    text = path.read_text()
+    text = path.read_text(encoding="utf-8")
     pattern = re.compile(re.escape(START) + r"\n(.*?)" + re.escape(END), re.S)
     match = pattern.search(text)
     if not match:
@@ -24,7 +24,7 @@ def run(path, write, out):
         out("README rules match rules/rules.json")
         return 0
     if write:
-        path.write_text(text[:match.start(1)] + want + text[match.end(1):])
+        write_lf(path, text[:match.start(1)] + want + text[match.end(1):])
         out("README rules rewritten from rules/rules.json")
         return 0
     out("README rules differ from rules/rules.json")

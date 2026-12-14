@@ -6,7 +6,7 @@ import subprocess
 import sys
 
 from tests import test_baseline as base
-from tests.fixtures import ROOT, baseline, make, run
+from tests.fixtures import ROOT, SYSTEM_ENV, baseline, make, run
 
 
 class SizeWarningLine(base.Sandbox):
@@ -125,7 +125,7 @@ class QuickCheckNightlyAndFleet(base.Sandbox):
         (rules / "rules" / "rules.json").write_text(json.dumps(data))
         self.folders = (first, second)
         return subprocess.run([sys.executable, "-I", "-B", str(rules / "bin" / "baseline"), "fleet"], capture_output=True, text=True,
-                              stdin=subprocess.DEVNULL, env={"HOME": str(self.tmp), "PATH": os.environ["PATH"],
+                              stdin=subprocess.DEVNULL, env={"HOME": str(self.tmp), "USERPROFILE": str(self.tmp), "PATH": os.environ["PATH"], **SYSTEM_ENV,
                                                              "BASELINE_PROJECTS": os.pathsep.join(map(str, self.folders))})
 
     def test_fleet_searches_each_folder_and_one_broken_project_does_not_hide_the_rest(self):

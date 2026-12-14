@@ -3,12 +3,13 @@
 A finding is (check, path, line, what). Today's findings sit in a list that may shrink but not grow,
 so a new check starts strict without a mass fix first.
 """
+import os
 import re
 import subprocess
 from pathlib import Path
 
 from . import scan, size
-from .project import UsageError
+from .project import UsageError, write_lf
 
 LIST_FILE = ".baseline-lint-known"
 HEADER = ("# Lint findings when each check was first listed: check, tab, path, tab, findings.\n"
@@ -379,7 +380,7 @@ def search(project, planned=None):
             path = project.root / rel
             if path.stat().st_size > scan.MAX_BYTES:
                 continue
-            text = path.read_text(errors="replace")
+            text = path.read_text(encoding="utf-8", errors="replace")
         lines = text.splitlines()
         if is_doc:
             found += _sentences(rel, lines)
@@ -409,17 +410,23 @@ def run_steps(project):
     files = set(project.files())
     found, broken = [], []
     for name, command in lint_steps(project):
-        result = subprocess.run(["sh", "-c", command], cwd=project.root, capture_output=True, text=True,
+        result = subprocess.run(["sh", "-c", command], cwd=project.root, capture_output=True, text=True, encoding="utf-8", errors="replace",
                                 stdin=subprocess.DEVNULL, check=False)
         if result.returncode == 0:
             continue
         output = (result.stdout + result.stderr).splitlines()
-        prefix = str(project.root) + "/"
         # A finding shows the line from its project-relative path on: Maven's level and absolute path
         # in front would push the file and line past the 120-character cut.
-        located = [(STEP + name, m.group(1), int(m.group(2)), text[:120])
-                   for line in output for text in [LEVEL.sub("", line.strip()).removeprefix(prefix)]
-                   for m in [LOCATION.match(text)] if m and m.group(1) in files]
+        located = []
+        for line in output:
+            text = LEVEL.sub("", line.strip())
+            for prefix in (project.root.as_posix() + "/", str(project.root) + "/", str(project.root) + os.sep):
+                text = text.removeprefix(prefix)
+            m = LOCATION.match(text)
+            # A Windows tool writes backslashes; the project's files are listed with slashes.
+            path = m.group(1).replace("\\", "/") if m else None
+            if path in files:
+                located.append((STEP + name, path, int(m.group(2)), (path + text[m.end(1):])[:120]))
         if located:
             found += located
         else:
@@ -513,7 +520,7 @@ def fix_sentences(project, out):
     # spares the owner. Which finding in a failing file is new is unknown, so a failing file is split whole.
     for rel in sorted({f[1] for f in failing}):
         path = project.root / rel
-        path.write_text(split_sentences(path.read_text()))
+        write_lf(path, split_sentences(path.read_text(encoding="utf-8")))
         out("fixed: %s" % rel)
 
 

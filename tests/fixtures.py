@@ -2,6 +2,7 @@
 import json
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -10,6 +11,8 @@ IDENTITY = {
     "GIT_AUTHOR_NAME": "Baseline Tests", "GIT_AUTHOR_EMAIL": "tests@example.invalid",
     "GIT_COMMITTER_NAME": "Baseline Tests", "GIT_COMMITTER_EMAIL": "tests@example.invalid",
 }
+# Windows Python cannot start without SYSTEMROOT, so a test that builds an environment from nothing keeps it.
+SYSTEM_ENV = {k: os.environ[k] for k in ("SYSTEMROOT",) if k in os.environ}
 PURITY_RULES = "\n".join("Rule line %d: a fact about the app." % i for i in range(1, 36)) + "\n"
 
 SAMPLES = {
@@ -56,17 +59,20 @@ def clean_environ():
 
 def run(cwd, *args, env=None, stdin=subprocess.DEVNULL):
     merged = {**clean_environ(), **IDENTITY, **(env or {})}
-    return subprocess.run(args, cwd=cwd, capture_output=True, text=True, env=merged, stdin=stdin)
+    return subprocess.run(args, cwd=cwd, capture_output=True, text=True, encoding="utf-8", env=merged, stdin=stdin)
 
 
 def baseline(cwd, *args, env=None):
-    return run(cwd, "python3", "-I", "-B", str(BASELINE), *args, env=env)
+    return run(cwd, sys.executable, "-I", "-B", str(BASELINE), *args, env=env)
 
 
 def baseline_on_terminal(cwd, *args, columns, env=None):
-    """Run the program with its output on a pseudo-terminal `columns` wide, as a person's terminal window is.
+    """Run the program with its output on a terminal `columns` wide, as a person's terminal window is: a pseudo-terminal
+    on Linux and macOS and a ConPTY pseudo-console on Windows (tests/windows_console.py).
     COLUMNS, LINES and NO_COLOR are dropped first, so the window's own size and env decide.
     Returns (what the window shows, with the terminal's \r\n read as \n, exit status)."""
+    if os.name == "nt":
+        return _baseline_in_console(cwd, args, columns, env)
     # Windows has none of these modules; imported here, they leave the rest of the fixtures loadable there.
     import fcntl
     import pty
@@ -92,6 +98,13 @@ def baseline_on_terminal(cwd, *args, columns, env=None):
     return shown.decode().replace("\r\n", "\n"), process.wait()
 
 
+def _baseline_in_console(cwd, args, columns, env):
+    from tests import windows_console
+    merged = {k: v for k, v in clean_environ().items() if k not in ("COLUMNS", "LINES", "NO_COLOR")}
+    merged.update({**IDENTITY, **(env or {})})
+    return windows_console.run_in_console([sys.executable, "-I", "-B", str(BASELINE), *args], cwd, merged, columns)
+
+
 def make(parent, name):
     """Build sample `name` under `parent`; return the working copy path."""
     parent = Path(parent)
@@ -103,7 +116,7 @@ def make(parent, name):
     for rel, text in SAMPLES[name].items():
         path = work / rel
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text)
+        path.write_bytes(text.encode())
         if rel.endswith("pre-push"):
             path.chmod(0o755)
     run(work, "git", "remote", "add", "origin", str(remote))
@@ -122,7 +135,7 @@ def counted(parent):
     counter = Path(parent) / "suite-runs"
     (work / ".baseline").mkdir()
     (work / ".baseline" / "profile.json").write_text(json.dumps({
-        "test_command": "echo run >> %s" % counter}))
+        "test_command": "echo run >> %s" % Path(counter).as_posix()}))
     run(work, "git", "add", "-A")
     run(work, "git", "commit", "-qm", "chore: profile")
     baseline(work, "apply")

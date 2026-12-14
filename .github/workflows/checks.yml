@@ -1,9 +1,7 @@
 name: checks
 
-# The proof for baseline's own pull requests: the gate's test entry and lint, on Linux and macOS, where
-# past failures showed that only another system finds them. No step calls a model.
-# Windows is left out: the suite assumes a POSIX system and about 30 of its 194 tests fail there (hooks and
-# scripts started as programs, line endings in files the tests write, Windows paths passed to sh -c, signal.SIGHUP).
+# The proof for baseline's own pull requests: the gate's test entry and lint, on Linux, macOS and Windows
+# (Git Bash), where past failures showed that only another system finds them. No step calls a model.
 on:
   pull_request:
     branches: [main]
@@ -27,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
     defaults:
       run:
         shell: bash
@@ -44,7 +42,27 @@ jobs:
       - name: Install shellcheck
         if: runner.os == 'macOS'
         run: brew install shellcheck
+      - name: Install shellcheck
+        if: runner.os == 'Windows'
+        run: command -v shellcheck || choco install shellcheck -y --no-progress
+      # The command must start where Git Bash has only python, or only py. setup-python also puts python3.exe beside
+      # python.exe, so the first step names a python that is the only one on PATH through a wrapper script.
+      - name: Start baseline with only python
+        if: runner.os == 'Windows'
+        run: |
+          only="$(mktemp -d)"
+          printf '#!/bin/sh\nexec "%s" "$@"\n' "$(command -v python)" > "$only/python"
+          chmod +x "$only/python"
+          PATH="$only:/usr/bin:/bin" bin/baseline help | head -1
+      - name: Start baseline with only py
+        if: runner.os == 'Windows'
+        run: |
+          if command -v py >/dev/null && py -3 -c "import sys" 2>/dev/null; then
+            PATH="$(dirname "$(command -v py)"):/usr/bin:/bin" bin/baseline help | head -1
+          else
+            echo "py.exe has no Python 3 registered on this runner; skipped"
+          fi
       - name: Test entry
         run: scripts/gate
       - name: Lint
-        run: python3 bin/baseline lint .
+        run: bin/baseline lint .

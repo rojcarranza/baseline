@@ -1,10 +1,12 @@
 """doctor: list each tool and each per-computer piece as present or missing. It installs nothing."""
 import os
+import re
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
+from .lint import LINTERS
 from .project import HOME, load_rules
 
 
@@ -17,8 +19,11 @@ def baseline_home():
 
 
 def _git_identity():
-    name, email = (subprocess.run(["git", "config", "--global", key], capture_output=True, text=True).stdout.strip()
-                   for key in ("user.name", "user.email"))
+    try:
+        name, email = (subprocess.run(["git", "config", "--global", key], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout.strip()
+                       for key in ("user.name", "user.email"))
+    except OSError:
+        return None
     return "set" if name and email else None
 
 
@@ -48,6 +53,49 @@ def tools():
     return rows
 
 
+# A WSL path on a Windows drive, such as /mnt/c/Users/me/app.
+WINDOWS_PATH = re.compile(r"^/mnt/[a-z]/")
+
+
+def system():
+    """The place baseline runs in: WSL, Git Bash, Windows without Git Bash, macOS or Linux."""
+    if os.environ.get("WSL_DISTRO_NAME"):
+        return "WSL"
+    try:
+        if "microsoft" in Path("/proc/version").read_text(encoding="utf-8").lower():
+            return "WSL"
+    except OSError:
+        pass
+    if sys.platform in ("win32", "cygwin", "msys"):
+        return "Git Bash" if os.environ.get("MSYSTEM") else "Windows without Git Bash"
+    return "macOS" if sys.platform == "darwin" else "Linux"
+
+
+def environment(kind):
+    """The Python and the shell this run found, as report lines."""
+    shell = shutil.which("sh")
+    version = "%d.%d.%d" % sys.version_info[:3]
+    return ["using    %-20s %s (%s)" % ("python", sys.executable, version),
+            "using    %-20s %s (%s)" % ("shell", shell or "no sh on PATH", kind)]
+
+
+def warnings(kind, folder, linters):
+    """Report lines for a WSL working copy on a Windows drive and each lint tool that is a Windows program.
+
+    linters maps a tool name to the path the shell resolves it to, or None.
+    """
+    found = []
+    if kind == "WSL" and WINDOWS_PATH.match(str(folder)):
+        found.append("warning  working copy %s is on a Windows drive: git, the tests and file modes are slow or wrong "
+                     "there; clone the project under your Linux home folder instead" % folder)
+    if kind == "WSL":
+        for tool, path in sorted(linters.items()):
+            if path and WINDOWS_PATH.match(path):
+                found.append("warning  %s resolves to the Windows program %s: install the Linux one in WSL so "
+                             "it reads LF files and Linux paths" % (tool, path))
+    return found
+
+
 def run(out):
     rows = tools() + [(name, found, None) for name, found in pieces()]
     missing = 0
@@ -57,6 +105,12 @@ def run(out):
         else:
             missing += 1
             out("missing  %-20s %sinstalled by your dotfiles project, not by baseline" % (name, sought + ", " if sought else ""))
+    kind = system()
+    for line in environment(kind):
+        out(line)
+    linters = {t: shutil.which(t) for _, (_, names) in LINTERS.items() for t in names}
+    for line in warnings(kind, os.getcwd(), linters):
+        out(line)
     if missing:
         out("next: add the %d missing items through your dotfiles project" % missing)
     else:

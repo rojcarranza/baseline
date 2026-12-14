@@ -38,13 +38,25 @@ With no command the program prints the project's state, a two-line summary of th
 
 - A git working copy.
 - Python 3.9 or newer. The program adds no packages. A profile that names a `checks_file` needs Python 3.11 or newer, which reads TOML.
+- A system that runs `sh`: macOS, Linux, Git Bash on a Windows PC, or Ubuntu on WSL.
+  Plain PowerShell and `cmd` are not supported.
 - The `baseline` command on your PATH and a copy of this project in `~/.baseline`, or the folder named by `BASELINE_HOME`. Your dotfiles project installs both.
-- `baseline doctor` lists the ten tools and the per-computer pieces as present or missing. It installs nothing.
+- `baseline doctor` lists the ten tools and the per-computer pieces as present or missing, names the Python and the shell it found, and warns about a WSL working copy on a Windows drive and about a lint tool that is a Windows program. It installs nothing.
   kun and vision are skills with no command, so doctor counts each one as present when `~/.claude/skills/<name>/SKILL.md` exists; the other eight are commands on your PATH.
 
 The ten tools are no-mistakes, backpass, kun, lavish-axi, quota-axi, chrome-devtools-axi, gh-axi, vision, treehouse and tasks-axi.
 Eight of them only need to be on the computer.
 backpass and vision also leave a file in a project, once the project can use it.
+
+### Windows and WSL
+
+- **Git Bash on a Windows PC**: add `~/.baseline/bin` to PATH, which works where Git Bash copies a link instead of making one.
+  The `baseline` command and the shell scripts start under Git Bash when only `python` exists or `python3` is the Microsoft Store stub.
+  It tries `python3`, then `python`, then `py`, and takes the first that is Python 3.9 or newer.
+- **Ubuntu on WSL**: keep the working copy under your Linux home folder, not under `/mnt/c`, and install the lint tools in Ubuntu so they read Linux paths.
+  `baseline doctor` warns about both.
+- **Line endings**: a `.gitattributes` keeps every script, hook, template and test sample in LF, so a clone made with `core.autocrlf=true`, the default of Git for Windows, still runs.
+  `baseline apply` adds the line `.githooks/* text eol=lf` to a project's own `.gitattributes`, unless a line already keeps LF for the hooks.
 
 ## How it works
 
@@ -175,8 +187,7 @@ The nightly suite (rule 13) may be `none: <reason>` when the claimed workflow al
 
 ### Baseline's own checks
 
-Baseline's workflow, `.github/workflows/checks.yml`, runs `scripts/gate` and `baseline lint .` on every pull request to main and on every push to main, on Linux and macOS.
-Windows is left out: the suite assumes a POSIX system, and about 30 of its 194 tests fail on Windows, from starting hooks and scripts as programs, line endings in files the tests write, Windows paths passed to `sh -c`, `signal.SIGHUP`, and doctor, fleet and picker output.
+Baseline's workflow, `.github/workflows/checks.yml`, runs `scripts/gate` and `baseline lint .` on every pull request to main and on every push to main, on Linux, macOS and Windows, where the suite and lint run in Git Bash.
 Baseline is a public repository, so GitHub's standard runners cost nothing.
 No step calls a model.
 Baseline's profile names `proof_owner` as `ci:.github/workflows/checks.yml`, so its push hook asks for no gate record and its gate runs lint only.
