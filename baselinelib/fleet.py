@@ -3,7 +3,11 @@ import os
 from pathlib import Path
 
 from . import checks
-from .project import Project, UsageError, write_lf
+from .project import Project, UsageError, git, write_lf
+
+
+class Refused(Exception):
+    """A request the list cannot honor; it is reported on its own line and exits 1, leaving the list as it was."""
 
 
 def list_file():
@@ -13,18 +17,56 @@ def list_file():
     return root / "baseline" / "projects"
 
 
-def read_list():
+def _homes():
+    # macOS keeps the home folder behind a symlink, so a resolved folder is also tried against the resolved home.
+    home = Path.home()
+    return [home, home.resolve()]
+
+
+def _entry(line):
+    text = line.strip()
+    if not text or text.startswith("#"):
+        return None
+    return Path.home() / text[2:] if text.startswith("~/") else Path(text)
+
+
+def _lines():
     path = list_file()
-    if not path.is_file():
-        return []
-    lines = (line.strip() for line in path.read_text(encoding="utf-8").splitlines())
-    return [Path(line) for line in lines if line and not line.startswith("#")]
+    return path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
 
 
-def _write_list(folders):
+def read_list():
+    return [e for e in (_entry(line) for line in _lines()) if e is not None]
+
+
+def _stored(folder):
+    for home in _homes():
+        try:
+            return "~/" + folder.relative_to(home).as_posix()
+        except ValueError:
+            continue
+    return str(folder)
+
+
+def _write_lines(lines):
+    """Written whole beside the list and renamed over it, so a crash never leaves half a list; comments stay as written."""
     path = list_file()
     path.parent.mkdir(parents=True, exist_ok=True)
-    write_lf(path, "".join("%s\n" % f for f in folders))
+    scratch = path.with_name(path.name + ".tmp")
+    write_lf(scratch, "".join(line + "\n" for line in lines))
+    os.replace(scratch, path)
+
+
+def _main_clone(folder):
+    """The top of the main working copy: a subfolder, a gate run worktree or a task worktree gives its main clone."""
+    common = git(folder, "rev-parse", "--path-format=absolute", "--git-common-dir", check=False)
+    if common.returncode != 0:
+        return None
+    path = Path(common.stdout.strip())
+    if path.name == ".git":
+        return path.parent.resolve()
+    top = git(folder, "rev-parse", "--show-toplevel", check=False)
+    return Path(top.stdout.strip()).resolve() if top.returncode == 0 else None
 
 
 def _open(folder):
@@ -34,44 +76,61 @@ def _open(folder):
         return None
 
 
+def _count(folders):
+    return "fleet list: %d project%s on this computer" % (len(folders), "" if len(folders) == 1 else "s")
+
+
 def _empty_hint():
-    return "no projects are watched on this computer: run baseline fleet add <folder> (watch list: %s)" % list_file()
+    return "no project is listed on this computer: run baseline fleet add <folder> (watch list: %s)" % list_file()
+
+
+def _labels(folders):
+    """A project's name is its folder's name; two entries with one name show their folders."""
+    names = [f.name for f in folders]
+    return [f.name if names.count(f.name) == 1 else "%s (%s)" % (f.name, f) for f in folders]
 
 
 def add(folders, out):
-    """Every folder is checked before any is written or reported, so a refusal changes nothing."""
-    listed = read_list()
+    lines = _lines()
+    listed = [e.resolve() for e in read_list()]
     notes = []
-    for given in folders:
-        folder = Path(given).expanduser().resolve()
-        if _open(folder) is None:
-            raise UsageError("%s is not a git working copy" % given)
-        if folder in listed:
-            notes.append("already watched: %s" % folder.name)
+    for given in folders or ["."]:
+        start = Path(given).expanduser().resolve()
+        clone = _main_clone(start) if start.is_dir() else None
+        if clone is None:
+            raise Refused("%s is not inside a git working copy" % given)
+        if clone in listed:
+            notes.append("already listed: %s %s" % (clone.name, clone))
             continue
-        clash = next((f for f in listed if f.name == folder.name), None)
-        if clash:
-            raise UsageError("%s is already watched as %s; remove it first" % (folder.name, clash))
-        listed.append(folder)
-        notes.append("added %s" % folder.name)
-    _write_list(listed)
+        listed.append(clone)
+        lines.append(_stored(clone))
+        notes.append("added %s %s" % (clone.name, clone))
+    _write_lines(lines)
     for note in notes:
         out(note)
+    out(_count(listed))
     return 0
 
 
 def remove(names, out):
-    listed = read_list()
-    notes = []
+    lines = _lines()
+    entries = [(i, _entry(line)) for i, line in enumerate(lines) if _entry(line) is not None]
+    dropped, notes = set(), []
     for given in names:
-        match = next((f for f in listed if f.name == given or str(f) == given), None)
-        if match is None:
-            raise UsageError("%s is not on the watch list" % given)
-        listed.remove(match)
-        notes.append("removed %s" % match.name)
-    _write_list(listed)
+        by_name = [(i, e) for i, e in entries if e.name == given and i not in dropped]
+        where = Path(given).expanduser().resolve()
+        by_path = [(i, e) for i, e in entries if e.resolve() in (where, _main_clone(where)) and i not in dropped]
+        found = by_name or by_path
+        if len(found) > 1:
+            raise Refused("%s matches %d entries, so none is removed: %s" % (given, len(found), ", ".join(str(e) for _, e in found)))
+        if not found:
+            raise Refused("%s is not on the watch list" % given)
+        dropped.add(found[0][0])
+        notes.append("removed %s %s; the project itself is unchanged" % (found[0][1].name, found[0][1]))
+    _write_lines([line for i, line in enumerate(lines) if i not in dropped])
     for note in notes:
         out(note)
+    out(_count([e for i, e in entries if i not in dropped]))
     return 0
 
 
@@ -80,31 +139,36 @@ def show(out):
     if not listed:
         out(_empty_hint())
         return 0
-    for folder in listed:
-        out("%-22s %s" % (folder.name, folder))
+    for label, folder in zip(_labels(listed), listed):
+        out("%-22s %s%s" % (label, folder, "" if folder.is_dir() else "  MISSING"))
+    out(_count(listed))
     return 0
 
 
 def run(args, out):
     sub, rest = (args[0], args[1:]) if args else ("", [])
-    if sub == "add" and rest:
-        return add(rest, out)
-    if sub == "remove" and rest:
-        return remove(rest, out)
-    if sub == "list" and not rest:
-        return show(out)
-    if args:
-        raise UsageError("usage: baseline fleet [list | add <folder>... | remove <name>...]")
-    return check(out)
+    try:
+        if sub == "add":
+            return add(rest, out)
+        if sub == "remove" and rest:
+            return remove(rest, out)
+        if sub == "list" and not rest:
+            return show(out)
+        if args:
+            raise UsageError("usage: baseline fleet [list | add [folder]... | remove <name or folder>...]")
+        return check(out)
+    except Refused as refusal:
+        out("error: %s" % refusal)
+        return 1
 
 
 def check(out):
     folders = read_list()
     if not folders:
-        raise UsageError(_empty_hint())
+        out(_empty_hint())
+        return 0
     stray = 0
-    for folder in folders:
-        name = folder.name
+    for name, folder in zip(_labels(folders), folders):
         project = _open(folder)
         if project is None:
             out("MISSING  %-22s no git working copy at %s" % (name, folder))

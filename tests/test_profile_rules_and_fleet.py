@@ -106,15 +106,19 @@ class QuickCheckNightlyAndFleet(base.Sandbox):
         self.assertEqual(base.Apply.check_line(work, "nightly-suite"),
                          "GAP      13 nightly-suite    the test picker skips tests on each push, so the nightly suite must run the full suite: name it")
 
-    def baseline_fleet(self, *args, listed=()):
-        """Runs baseline fleet with XDG_CONFIG_HOME in the sandbox; listed folders are written to the watch list first."""
+    def baseline_fleet(self, *args, listed=None, cwd=None):
+        """Runs baseline fleet with HOME and XDG_CONFIG_HOME in the sandbox; listed is the watch list's text, written first."""
         config = self.tmp / "config"
-        if listed:
+        if listed is not None:
             (config / "baseline").mkdir(parents=True, exist_ok=True)
-            (config / "baseline" / "projects").write_text("".join("%s\n" % f for f in listed))
+            (config / "baseline" / "projects").write_text(listed)
         return subprocess.run([sys.executable, "-I", "-B", str(ROOT / "bin" / "baseline"), "fleet", *args], capture_output=True, text=True,
-                              stdin=subprocess.DEVNULL, env={"HOME": str(self.tmp), "USERPROFILE": str(self.tmp), "PATH": os.environ["PATH"], **SYSTEM_ENV,
-                                                             "XDG_CONFIG_HOME": str(config)})
+                              stdin=subprocess.DEVNULL, cwd=cwd or self.tmp,
+                              env={"HOME": str(self.tmp), "USERPROFILE": str(self.tmp), "PATH": os.environ["PATH"], **SYSTEM_ENV,
+                                   "XDG_CONFIG_HOME": str(config)})
+
+    def watch_list(self):
+        return (self.tmp / "config" / "baseline" / "projects").read_text()
 
     def projects(self):
         work = make(self.tmp, "docs")
@@ -128,11 +132,11 @@ class QuickCheckNightlyAndFleet(base.Sandbox):
         (broken / ".baseline").mkdir()
         (broken / ".baseline" / "profile.json").write_text("{not json")
         shutil.copytree(broken, first / "delta")
-        return first / "alpha", second / "beta", first / "delta", first / "gamma"
+        return (first / "alpha").resolve(), (second / "beta").resolve(), (first / "delta").resolve(), (first / "gamma").resolve()
 
     def test_fleet_checks_only_the_listed_projects_and_one_broken_project_does_not_hide_the_rest(self):
         alpha, beta, delta, gamma = self.projects()
-        result = self.baseline_fleet(listed=[alpha, beta, delta, gamma])
+        result = self.baseline_fleet(listed="".join("%s\n" % f for f in (alpha, beta, delta, gamma)))
         self.assertEqual(result.stdout, (
             "WARNING  alpha                  one-rule-file\n"
             "GAP      beta                   one-rule-file, push-hook, agent-no-push, no-secrets, issue-first, tests-lint, quick-check, lint-steps\n"
@@ -145,34 +149,83 @@ class QuickCheckNightlyAndFleet(base.Sandbox):
 
     def test_fleet_exits_0_when_every_project_is_in_step(self):
         alpha = self.projects()[0]
-        result = self.baseline_fleet(listed=[alpha])
+        result = self.baseline_fleet(listed="%s\n" % alpha)
         self.assertEqual(result.stdout.splitlines()[-2:], ["fleet: 0 of 1 projects out of step or not found", "next: nothing to fix"])
         self.assertEqual(result.returncode, 0)
 
-    def test_fleet_with_no_list_says_how_to_start_and_checks_nothing(self):
-        result = self.baseline_fleet()
-        self.assertEqual(result.stdout.splitlines()[0], "error: no projects are watched on this computer: run baseline fleet add <folder> (watch list: %s)"
-                         % (self.tmp / "config" / "baseline" / "projects"))
-        self.assertEqual(result.returncode, 2)
+    def test_an_empty_or_absent_list_says_how_to_add_a_project_and_exits_0(self):
+        """Intent: BASE-93 plan, an empty or absent list says no project is listed and how to add one, exit 0."""
+        expected = "no project is listed on this computer: run baseline fleet add <folder> (watch list: %s)\n" % (self.tmp / "config" / "baseline" / "projects")
+        for command in ((), ("list",)):
+            result = self.baseline_fleet(*command)
+            self.assertEqual((result.stdout, result.returncode), (expected, 0))
+        result = self.baseline_fleet(listed="# nothing yet\n\n")
+        self.assertEqual((result.stdout, result.returncode), (expected, 0))
 
     def test_add_list_and_remove_keep_the_watch_list_for_this_computer(self):
         """Intent: the captain chooses what baseline watches and adds or removes projects as they like (BASE-93)."""
         alpha, beta = self.projects()[:2]
-        self.assertEqual(self.baseline_fleet("add", str(alpha), str(beta)).stdout, "added alpha\nadded beta\n")
-        self.assertEqual(self.baseline_fleet("add", str(alpha)).stdout, "already watched: alpha\n")
-        self.assertEqual(self.baseline_fleet("list").stdout, "alpha                  %s\nbeta                   %s\n" % (alpha, beta))
-        self.assertEqual(self.baseline_fleet("remove", "alpha").stdout, "removed alpha\n")
-        self.assertEqual(self.baseline_fleet("list").stdout, "beta                   %s\n" % beta)
-        self.assertEqual((self.tmp / "config" / "baseline" / "projects").read_text(), "%s\n" % beta)
-        self.assertEqual(self.baseline_fleet("remove", str(beta)).returncode, 0)
-        self.assertIn("no projects are watched", self.baseline_fleet("list").stdout)
+        added = self.baseline_fleet("add", str(alpha), str(beta))
+        self.assertEqual((added.stdout, added.returncode),
+                         ("added alpha %s\nadded beta %s\nfleet list: 2 projects on this computer\n" % (alpha, beta), 0))
+        self.assertEqual(self.watch_list(), "~/fleet-a/alpha\n~/fleet-b/beta\n")
+        again = self.baseline_fleet("add", str(alpha))
+        self.assertEqual(again.stdout, "already listed: alpha %s\nfleet list: 2 projects on this computer\n" % alpha)
+        self.assertEqual(self.watch_list(), "~/fleet-a/alpha\n~/fleet-b/beta\n")
+        self.assertEqual(self.baseline_fleet("list").stdout,
+                         "alpha                  %s\nbeta                   %s\nfleet list: 2 projects on this computer\n" % (alpha, beta))
+        by_name = self.baseline_fleet("remove", "alpha")
+        self.assertEqual(by_name.stdout, "removed alpha %s; the project itself is unchanged\nfleet list: 1 project on this computer\n" % alpha)
+        self.assertTrue((alpha / ".git").is_dir())
+        by_folder = self.baseline_fleet("remove", "fleet-b/beta/")
+        self.assertEqual(by_folder.stdout, "removed beta %s; the project itself is unchanged\nfleet list: 0 projects on this computer\n" % beta)
+        self.assertEqual(self.watch_list(), "")
 
-    def test_add_refuses_a_folder_that_is_not_a_git_working_copy_and_remove_refuses_an_unlisted_name(self):
+    def test_add_keeps_comments_and_adds_the_current_folder_by_default(self):
         alpha = self.projects()[0]
+        self.baseline_fleet(listed="# my main projects\n")
+        added = self.baseline_fleet("add", cwd=alpha)
+        self.assertEqual(added.stdout, "added alpha %s\nfleet list: 1 project on this computer\n" % alpha)
+        self.assertEqual(self.watch_list(), "# my main projects\n~/fleet-a/alpha\n")
+        self.baseline_fleet("remove", "alpha")
+        self.assertEqual(self.watch_list(), "# my main projects\n")
+
+    def test_add_stores_the_main_clone_for_a_subfolder_and_a_worktree(self):
+        alpha = self.projects()[0]
+        (alpha / "sub").mkdir()
+        run(alpha, "git", "worktree", "add", "-q", str(self.tmp / "task-worktree"))
+        for folder in (alpha / "sub", self.tmp / "task-worktree"):
+            result = self.baseline_fleet("add", str(folder))
+            self.assertEqual(result.stdout.splitlines()[0], "%s alpha %s" % ("added" if folder.name == "sub" else "already listed:", alpha))
+        self.assertEqual(self.watch_list(), "~/fleet-a/alpha\n")
+
+    def test_a_folder_outside_git_and_a_name_not_listed_are_refused_and_change_nothing(self):
+        alpha = self.projects()[0]
+        self.baseline_fleet(listed="%s\n" % alpha)
         plain = self.tmp / "plain"
         plain.mkdir()
         result = self.baseline_fleet("add", str(alpha), str(plain))
-        self.assertEqual((result.returncode, result.stdout.splitlines()[0]), (2, "error: %s is not a git working copy" % plain))
-        self.assertEqual(self.baseline_fleet("list").stdout.count("alpha"), 0)
+        self.assertEqual((result.stdout, result.returncode), ("error: %s is not inside a git working copy\n" % plain, 1))
         result = self.baseline_fleet("remove", "nope")
-        self.assertEqual((result.returncode, result.stdout.splitlines()[0]), (2, "error: nope is not on the watch list"))
+        self.assertEqual((result.stdout, result.returncode), ("error: nope is not on the watch list\n", 1))
+        self.assertEqual(self.watch_list(), "%s\n" % alpha)
+
+    def test_two_entries_with_one_name_show_their_folders_and_a_bare_name_is_refused(self):
+        alpha = self.projects()[0]
+        twin = self.tmp / "fleet-c" / "alpha"
+        shutil.copytree(alpha, twin)
+        self.baseline_fleet("add", str(alpha), str(twin))
+        listing = "alpha (%s) %s\nalpha (%s) %s\nfleet list: 2 projects on this computer\n"
+        self.assertEqual(self.baseline_fleet("list").stdout, listing % (alpha, alpha, twin.resolve(), twin.resolve()))
+        result = self.baseline_fleet("remove", "alpha")
+        self.assertEqual((result.stdout, result.returncode),
+                         ("error: alpha matches 2 entries, so none is removed: %s, %s\n" % (alpha, twin.resolve()), 1))
+        self.assertEqual(self.baseline_fleet("remove", str(twin)).returncode, 0)
+        self.assertEqual(self.watch_list(), "~/fleet-a/alpha\n")
+
+    def test_list_marks_a_folder_that_is_gone(self):
+        alpha, beta = self.projects()[:2]
+        self.baseline_fleet(listed="%s\n%s\n" % (alpha, beta))
+        shutil.rmtree(beta)
+        self.assertEqual(self.baseline_fleet("list").stdout,
+                         "alpha                  %s\nbeta                   %s  MISSING\nfleet list: 2 projects on this computer\n" % (alpha, beta))

@@ -278,6 +278,6 @@ Write `.baseline/profile.json`. The program reads it. Leave out any key you cann
 - The project has npm packages and no allowlist for install scripts: ask which packages may run them.
 - A command printed a failure you do not understand.
 - The apply command's second run changes anything.
-- The owner asks to check every project at once: the fleet command lists each project that is out of step; run this skill once per project it lists, never several in one run.
+- The owner asks to check every project at once: the fleet command checks the projects on this computer's watch list and lists each one that is out of step; run this skill once per project it lists, never several in one run. A project you just set up is not on the list: offer to add it with the fleet add command, and never add one the owner did not pick.
 - The project is a work project. The baseline is for personal projects only.
 - A step needs a GitHub setting, a new project, an install or a push.
