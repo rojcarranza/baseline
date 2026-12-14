@@ -106,8 +106,9 @@ def warnings(kind, folder, linters):
 def work_project():
     """The project whose profile, in the current folder or the nearest one above it, marks a work project, else None.
 
-    The profile is found by walking up the folders, so a personal project or a computer with no usable git
-    never starts a git process here."""
+    The profile is found by walking up the folders: a folder with no profile above it starts no git process.
+    Building the Project runs git, and a git that cannot start, as with a PATH of stub programs on Windows,
+    counts as not a work project, which is why OSError is caught."""
     here = Path(os.getcwd()).resolve()
     for folder in [here, *here.parents]:
         if (folder / ".baseline" / "profile.json").is_file():
