@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import sys
 
+from baselinelib.project import CommitProject, Project
 from tests import test_baseline as base
 from tests.fixtures import ROOT, SYSTEM_ENV, baseline, make, run
 
@@ -117,12 +118,17 @@ class QuickCheckNightlyAndFleet(base.Sandbox):
                               env={"HOME": str(self.tmp), "USERPROFILE": str(self.tmp), "PATH": os.environ["PATH"], **SYSTEM_ENV,
                                    "XDG_CONFIG_HOME": str(config)})
 
+    def short(self, folder, ref="origin/main"):
+        """The 7-character commit a ref names, read by git itself."""
+        return run(folder, "git", "rev-parse", "--short=7", ref).stdout.strip()
+
     def watch_list(self):
         return (self.tmp / "config" / "baseline" / "projects").read_text()
 
     def projects(self):
         work = make(self.tmp, "docs")
         baseline(work, "apply")
+        run(work, "git", "push", "-q", "--no-verify", "origin", "HEAD:main")
         first, second = self.tmp / "fleet-a", self.tmp / "fleet-b"
         first.mkdir()
         second.mkdir()
@@ -131,6 +137,9 @@ class QuickCheckNightlyAndFleet(base.Sandbox):
         broken = make(self.tmp, "empty")
         (broken / ".baseline").mkdir()
         (broken / ".baseline" / "profile.json").write_text("{not json")
+        run(broken, "git", "add", "-A")
+        run(broken, "git", "commit", "-qm", "chore: a broken profile")
+        run(broken, "git", "push", "-q", "--no-verify", "origin", "main")
         shutil.copytree(broken, first / "delta")
         return (first / "alpha").resolve(), (second / "beta").resolve(), (first / "delta").resolve(), (first / "gamma").resolve()
 
@@ -138,13 +147,13 @@ class QuickCheckNightlyAndFleet(base.Sandbox):
         alpha, beta, delta, gamma = self.projects()
         result = self.baseline_fleet(listed="".join("%s\n" % f for f in (alpha, beta, delta, gamma)))
         self.assertEqual(result.stdout, (
-            "WARNING  alpha                  one-rule-file\n"
-            "GAP      beta                   one-rule-file, push-hook, agent-no-push, no-secrets, issue-first, tests-lint, quick-check, lint-steps\n"
+            "WARNING  alpha                  %s: one-rule-file\n"
+            "GAP      beta                   %s: one-rule-file, push-hook, agent-no-push, no-secrets, issue-first, tests-lint, quick-check, lint-steps\n"
             "ERROR    delta                  UsageError: .baseline/profile.json is not valid JSON\n"
             "MISSING  gamma                  no git working copy at %s\n"
             "fleet: 3 of 4 projects out of step or not found\n"
             "next: start one baseline task for each project listed as GAP or ERROR; clone each MISSING one or take it off with baseline fleet remove <name>\n")
-            % gamma)
+            % (self.short(alpha), self.short(beta), gamma))
         self.assertEqual(result.returncode, 1)
 
     def test_fleet_exits_0_when_every_project_is_in_step(self):
@@ -232,3 +241,125 @@ class QuickCheckNightlyAndFleet(base.Sandbox):
         beta.rename(self.tmp / "beta-moved")
         self.assertEqual(self.baseline_fleet("list").stdout,
                          "alpha                  %s\nbeta                   %s  MISSING\nfleet list: 2 projects on this computer\n" % (alpha, beta))
+
+
+class FleetReadsTheDefaultBranch(base.Sandbox):
+    """Intent: BASE-93 part read-main, the fleet check fetches each listed project and checks its default branch as origin has it,
+    not the folder as it is; the rules that read the clone's own setup still read the clone."""
+
+    def setUp(self):
+        super().setUp()
+        self.config = self.tmp / "config"
+        self.remote = self.tmp / "docs-remote.git"
+        origin = make(self.tmp, "docs")
+        baseline(origin, "apply")
+        run(origin, "git", "push", "-q", "--no-verify", "origin", "HEAD:main")
+        self.applied = self.short(self.remote, "main")
+
+    def short(self, folder, ref):
+        return run(folder, "git", "rev-parse", "--short=7", ref).stdout.strip()
+
+    def clone(self, name, hooks_path=True, head=True):
+        """A clone made while origin's main was the applied commit, so its working copy and origin/main are both at it."""
+        work = self.tmp / name
+        run(self.tmp, "git", "clone", "-q", "-b", "main", str(self.remote), str(work))
+        if hooks_path:
+            run(work, "git", "config", "core.hooksPath", ".githooks")
+        if not head:
+            run(work, "git", "remote", "set-head", "origin", "-d")
+        return work
+
+    def push_big_file_to_main(self):
+        """Main moves on past every clone: a code file over the 1000-line limit, which the size-limit rule fails."""
+        other = self.tmp / "pusher"
+        run(self.tmp, "git", "clone", "-q", "-b", "main", str(self.remote), str(other))
+        (other / "big.py").write_text("x = 1\n" * 1001)
+        run(other, "git", "add", "-A")
+        run(other, "git", "commit", "-qm", "chore: add a big file")
+        run(other, "git", "push", "-q", "--no-verify", "origin", "HEAD:main")
+        return self.short(self.remote, "main")
+
+    def fleet(self, *folders):
+        (self.config / "baseline").mkdir(parents=True, exist_ok=True)
+        (self.config / "baseline" / "projects").write_text("".join("%s\n" % f.resolve() for f in folders))
+        return baseline(self.tmp, "fleet", env={"HOME": str(self.tmp), "USERPROFILE": str(self.tmp), "XDG_CONFIG_HOME": str(self.config)})
+
+    def state(self, work):
+        """Everything but the remote-tracking refs, which a fetch may move: local refs, HEAD, the status and the tracked files."""
+        refs = [r for r in run(work, "git", "for-each-ref", "--format=%(refname) %(objectname)").stdout.splitlines()
+                if not r.startswith("refs/remotes/")]
+        return (refs, run(work, "git", "rev-parse", "HEAD").stdout, run(work, "git", "status", "--porcelain").stdout,
+                run(work, "git", "config", "--local", "--list").stdout, sorted(p.name for p in work.iterdir()))
+
+    def test_a_clone_that_lags_origin_is_checked_at_origins_main_and_only_remote_refs_move(self):
+        lag, no_head = self.clone("lag"), self.clone("no-head", hooks_path=False, head=False)
+        self.assertEqual(self.fleet(lag, no_head).stdout.splitlines()[0], "WARNING  lag                    %s: one-rule-file" % self.applied)
+        main = self.push_big_file_to_main()
+        before = (self.state(lag), self.state(no_head))
+        result = self.fleet(lag, no_head)
+        self.assertEqual(result.stdout, (
+            "GAP      lag                    %(main)s: size-limit, tests-lint, lint-steps\n"
+            "GAP      no-head                %(main)s: push-hook, size-limit, issue-first, tests-lint, lint-steps\n"
+            "fleet: 2 of 2 projects out of step or not found\n"
+            "next: start one baseline task for each project listed as GAP or ERROR; "
+            "clone each MISSING one or take it off with baseline fleet remove <name>\n") % {"main": main})
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual((self.state(lag), self.state(no_head)), before)
+        self.assertEqual(self.short(lag, "origin/main"), main)
+        self.assertFalse((lag / "big.py").exists())
+        unset = run(no_head, "git", "symbolic-ref", "--quiet", "refs/remotes/origin/HEAD")
+        self.assertEqual(unset.returncode, 1)
+
+    def test_a_failed_fetch_checks_the_last_fetched_branch_and_says_it_was_not_fetched(self):
+        lag = self.clone("lag")
+        self.push_big_file_to_main()
+        gone = self.tmp / "moved-remote.git"
+        self.remote.rename(gone)
+        result = self.fleet(lag)
+        self.assertEqual(result.stdout.splitlines()[0], (
+            "WARNING  lag                    %s (not fetched: '%s' does not appear to be a git repository; "
+            "last fetched origin/main): one-rule-file") % (self.applied, self.remote))
+        self.assertEqual(result.returncode, 0)
+
+    def test_a_folder_with_no_origin_is_checked_as_it_is_and_says_so(self):
+        work = self.tmp / "local"
+        work.mkdir()
+        run(work, "git", "init", "-q", "-b", "main")
+        (work / "README.md").write_text("# Notes\n")
+        run(work, "git", "add", "-A")
+        run(work, "git", "commit", "-qm", "chore: initial")
+        (work / "big.py").write_text("x = 1\n" * 1001)
+        result = self.fleet(work)
+        self.assertEqual(result.stdout, (
+            "GAP      local                  folder as it is (no origin remote): one-rule-file, push-hook, agent-no-push, no-secrets, size-limit, "
+            "issue-first, tests-lint, quick-check, lint-steps\n"
+            "fleet: 1 of 1 projects out of step or not found\n"
+            "next: start one baseline task for each project listed as GAP or ERROR; "
+            "clone each MISSING one or take it off with baseline fleet remove <name>\n"))
+
+    def test_ignore_rules_come_from_the_commit_not_the_folder(self):
+        """Intent: the read-main scenario's adverse case, a gap main already fixed or one a task branch hides."""
+        lag = self.clone("lag")
+        other = self.tmp / "pusher"
+        run(self.tmp, "git", "clone", "-q", "-b", "main", str(self.remote), str(other))
+        (other / ".gitignore").write_text(".env\ncoverage.lcov\n")
+        run(other, "git", "commit", "-qam", "chore: ignore the coverage file")
+        run(other, "git", "push", "-q", "--no-verify", "origin", "HEAD:main")
+        run(lag, "git", "fetch", "-q", "origin")
+        (lag / ".gitignore").write_text(".env\n")
+        main, folder = CommitProject(lag, "origin/main"), Project(lag)
+        self.assertEqual((folder.ignores("coverage.lcov"), main.ignores("coverage.lcov")), (False, True))
+        (lag / ".gitignore").write_text(".env\ncoverage.lcov\n")
+        self.assertEqual((folder.ignores("coverage.lcov"), main.ignores("coverage.lcov")), (True, True))
+        (lag / ".gitignore").write_text(".env\ncoverage.lcov\ndocs/new.lcov\n")
+        self.assertEqual((folder.ignores("docs/new.lcov"), main.ignores("docs/new.lcov"), main.ignores("README.md")), (True, False, False))
+
+    def test_read_bytes_gives_nothing_for_a_file_over_the_limit_or_missing_and_the_whole_file_at_it(self):
+        """Intent: review of BASE-115, the gate's scan and lint skip a file over MAX_BYTES, as the default branch did, in a folder and in a commit."""
+        lag = self.clone("lag")
+        (lag / "big.bin").write_bytes(b"\0" * 5000)
+        run(lag, "git", "add", "-A")
+        run(lag, "git", "commit", "-qm", "chore: a big file")
+        for project in (Project(lag), CommitProject(lag, "HEAD")):
+            self.assertEqual((project.read_bytes("big.bin", 4999), len(project.read_bytes("big.bin", 5000)), project.read_bytes("nope", 10)),
+                             (None, 5000, None))

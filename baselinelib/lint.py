@@ -377,10 +377,10 @@ def search(project, planned=None):
             continue
         text = planned.get(rel)
         if text is None:
-            path = project.root / rel
-            if path.stat().st_size > scan.MAX_BYTES:
+            data = project.read_bytes(rel, scan.MAX_BYTES)
+            if data is None:
                 continue
-            text = path.read_text(encoding="utf-8", errors="replace")
+            text = data.decode("utf-8", errors="replace")
         lines = text.splitlines()
         if is_doc:
             found += _sentences(rel, lines)
