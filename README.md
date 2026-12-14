@@ -151,7 +151,7 @@ Keep work clones in the Linux home, not under `/mnt/c`, and install the project'
 If the clone stops on an ssh error, your git settings rewrite https to ssh: put `GIT_CONFIG_GLOBAL=/dev/null` in front of the clone once.
 Then run `baseline doctor` inside a work clone once its profile has `"work": true`: doctor reads the profile, so it lists only the work pieces from then on.
 In a new clone with no profile yet, it shows the personal list instead (the eleven tools and the personal rule file, ending "add the missing items" with exit 1).
-Ignore that list at work, and write the profile first.
+Ignore that list at work: the Copilot Chat setup below writes the profile, and doctor run after it lists the work pieces.
 Update later with `git -C ~/.baseline pull --ff-only`.
 
 ### Let Copilot Chat set up a project
