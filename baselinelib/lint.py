@@ -27,9 +27,13 @@ REFUSED = ("test-retry",)
 LOCATION = re.compile(r"^(?:\./)?([^\s:][^:]*?):\[?(\d+)[:,\s\]]")
 LEVEL = re.compile(r"^\[(?:ERROR|WARN|WARNING|INFO)\]\s+")
 # Ruff's default output, like rustc's and clippy's, writes the message on one line and the place under it as
-# " --> path:line:col". The finding is shown as the one-line formats write it, path:line:col: message,
+# " --> path:line:col". The finding is shown as path:line:col: message, as ruff's concise format writes it,
 # so a project's list counts the same whichever format its step prints.
 ARROW = re.compile(r"^-->\s+")
+# rustc and clippy give a finding a second place as a note with an arrow of its own, such as where its lint level
+# is set or the called function is defined, often in another file. The note is part of the finding above it,
+# as the short format shows by leaving it out, so it is never counted.
+NOTES = ("note:", "help:", "info:")
 LINTERS = {
     "swift": ((".swift",), ("swift-format", "swiftlint")),
     "python": ((".py",), ("ruff",)),
@@ -432,7 +436,7 @@ def run_steps(project):
             m = LOCATION.match(text)
             # A Windows tool writes backslashes; the project's files are listed with slashes.
             path = m.group(1).replace("\\", "/") if m else None
-            if path in files:
+            if path in files and not (arrow and above.startswith(NOTES)):
                 what = path + text[m.end(1):] + (": " + above if arrow and above else "")
                 located.append((STEP + name, path, int(m.group(2)), what[:120]))
             above = line.strip()
