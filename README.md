@@ -338,6 +338,7 @@ The record lives in the clone's shared git folder, so a gate run in any worktree
 The gate's lint is one command, `baseline lint .`, so every step runs and every failure is listed.
 The project's own lint commands live in the profile as named `lint_steps`, one command each.
 A step that fails is a finding when its output names a file and line, as compilers and linters do.
+The file and line may start the line, as in `path:line: message`, or sit on a line of their own under the message, as in ruff's default `--> path:line:col`, and both count the same.
 
 ```mermaid
 flowchart LR

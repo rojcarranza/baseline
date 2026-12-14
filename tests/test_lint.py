@@ -430,3 +430,32 @@ class JavaAndMaven(base.Sandbox):
         work = set_up(self, {"src/main/java/com/acme/App.java": "package com.acme;\nclass App {}\n"})
         self.assertEqual(base.Apply.check_line(work, "lint-steps"),
                          "GAP      16 lint-steps       no lint step runs a linter for go (golangci-lint), java (checkstyle or spotbugs or pmd or spotless or errorprone)")
+
+
+# What ruff 0.17.7 printed for `ruff check .` on RUFF_SAMPLE, in its default format.
+RUFF_SAMPLE = "import json\nimport os\nimport sys\n\n\ndef test_add():\n    assert 1 + 1 == 2\n"
+RUFF_DEFAULT_OUTPUT = (
+    "F401 [*] `json` imported but unused\n --> tests/test_calc.py:1:8\n  |\n1 | import json\n  |        ^^^^\n"
+    "2 | import os\n3 | import sys\n  |\nhelp: Remove unused import: `json`\n  |\n  - import json\n1 | import os\n  |\n\n"
+    "F401 [*] `os` imported but unused\n --> tests/test_calc.py:2:8\n  |\n1 | import json\n2 | import os\n  |        ^^\n"
+    "3 | import sys\n  |\nhelp: Remove unused import: `os`\n  |\n1 | import json\n  - import os\n2 | import sys\n  |\n\n"
+    "F401 [*] `sys` imported but unused\n --> tests/test_calc.py:3:8\n  |\n1 | import json\n2 | import os\n3 | import sys\n"
+    "  |        ^^^\nhelp: Remove unused import: `sys`\n  |\n2 | import os\n  - import sys\n3 |\n  |\n\n"
+    "Found 3 errors.\n[*] 3 fixable with `--fix`.\n")
+
+
+class RuffDefaultOutput(base.Sandbox):
+    """Intent: issue #103, a lint step `ruff check .` with findings stopped as a step that names no file and line;
+    it lists each finding by file and line, as `ruff check --output-format concise .` does."""
+
+    def test_each_finding_is_listed_by_file_line_and_message(self):
+        work = set_up(self, {"tests/test_calc.py": RUFF_SAMPLE, "ruff.txt": RUFF_DEFAULT_OUTPUT})
+        commit(work, {".baseline/profile.json": json.dumps({"lint_steps": {"ruff": "cat ruff.txt; exit 1"}})})
+        self.assertEqual(baseline(work, "lint").stdout, (
+            "fail: step:ruff tests/test_calc.py:1:8: F401 [*] `json` imported but unused\n"
+            "fail: step:ruff tests/test_calc.py:2:8: F401 [*] `os` imported but unused\n"
+            "fail: step:ruff tests/test_calc.py:3:8: F401 [*] `sys` imported but unused\n"
+            "fail: step:ruff is not on the list yet and has 3 findings; fix them, or run baseline apply . to list today's\n"
+            "lint: 1 steps and 6 searches run, size and scan included, 1 failures\n"
+            "next: fix each failure; baseline lint --fix splits doc lines with more than one sentence; "
+            "a line that must stay takes the marker baseline:allow-<check>\n"))
