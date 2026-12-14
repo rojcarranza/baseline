@@ -181,8 +181,8 @@ class DoctorSystem(Sandbox):
         self.assertEqual(self.baseline_on_path(folder), ["present  baseline on PATH     %s" % (folder / "baseline")])
 
     def test_a_file_named_baseline_that_the_shell_does_not_start_is_missing(self):
-        # Intent: the same bug's other side; a file Git Bash's command -v skips, one with no #! and no extension, is
-        # not the command.
+        # Intent: the same bug's other side; a plain text file with no extension, which Git Bash's command -v skips,
+        # is not the command.
         folder = self.tmp / "notes"
         folder.mkdir()
         (folder / "baseline").write_bytes(b"baseline notes, not a program\n")
