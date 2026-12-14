@@ -149,7 +149,7 @@ class WorkReports(WorkSandbox):
         review = "nothing was staged or committed: review the changes on %s first\n" % BRANCH
         broken = ("needs you: lint step checkstyle exited 1 without naming a file and line, so its entries on .baseline-lint-known "
                   "stay as they were; fix it, then run apply again\n"
-                  "gap remains: lint-steps - step:checkstyle not on .baseline-lint-known yet: run baseline apply . to list today's findings\n")
+                  "gap remains: lint-steps - step:checkstyle not on .baseline-lint-known yet: list today's lint findings in .baseline-lint-known\n")
         self.assertEqual(self.baseline(work, "apply").stdout,
                          "nothing to do: every piece apply writes is already in place\n" + review + broken + commit)
         # The fixed step names its finding the way Checkstyle does, so this run writes the lint list alone.

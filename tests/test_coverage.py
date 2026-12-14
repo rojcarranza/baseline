@@ -368,7 +368,7 @@ class Rule(Change):
         for name, file in (("up", "../coverage.lcov"), ("abs", "/tmp/coverage.lcov")):
             work = self.change("python", {"coverage_file": file}, name=name)
             self.assertEqual(self.line(work),
-                             "GAP      21 line-coverage    coverage_file in .baseline/profile.json is not a file path inside the project: make coverage_file a file path inside the project")
+                             "GAP      21 line-coverage    coverage_file in .baseline/profile.json must be a file path inside the project: make coverage_file a file path inside the project")
             self.assertEqual(fix_lines(work, "line-coverage"), ["profile: make coverage_file a file path inside the project"])
 
     def test_a_coverage_file_git_does_not_ignore_is_a_gap_because_the_gate_would_refuse_the_next_run(self):

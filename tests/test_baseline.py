@@ -166,11 +166,13 @@ class CheckReports(Sandbox):
         # A Copilot code review ruleset alone applies a rule to main but guards nothing.
         env = self.no_classic_protection('echo "rules: copilot_code_review"; exit 0')
         self.assertEqual(self.github_line(env), "GAP       8 github-settings  public project: the rules on the main branch"
-                                                " do not restrict deletions or block force pushes")
+                                                " do not restrict deletions or block force pushes: in the GitHub project settings,"
+                                                " make the main branch's rules restrict deletions and block force pushes; only after your click")
 
     def test_github_main_ruleset_that_allows_force_pushes_is_a_gap_naming_it(self):
         env = self.no_classic_protection('echo "rules: deletion pull_request"; exit 0')
-        self.assertEqual(self.github_line(env), "GAP       8 github-settings  public project: the rules on the main branch do not block force pushes")
+        self.assertEqual(self.github_line(env), "GAP       8 github-settings  public project: the rules on the main branch do not block force pushes: in the GitHub project settings, "
+                                                "make the main branch's rules block force pushes; only after your click")
 
     def test_github_rules_read_failure_names_the_reader_message(self):
         env = self.no_classic_protection('echo "No server is currently available to service your request. (HTTP 503)"; exit 1')
