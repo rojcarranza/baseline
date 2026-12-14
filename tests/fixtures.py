@@ -68,7 +68,7 @@ def baseline(cwd, *args, env=None):
 
 def baseline_on_terminal(cwd, *args, columns, env=None):
     """Run the program with its output on a terminal `columns` wide, as a person's terminal window is: a pseudo-terminal
-    on Linux and macOS, and on Windows a pipe that answers isatty() yes and reads COLUMNS (see _baseline_in_console).
+    on Linux and macOS and a ConPTY pseudo-console on Windows (tests/windows_console.py).
     COLUMNS, LINES and NO_COLOR are dropped first, so the window's own size and env decide.
     Returns (what the window shows, with the terminal's \r\n read as \n, exit status)."""
     if os.name == "nt":
@@ -98,17 +98,11 @@ def baseline_on_terminal(cwd, *args, columns, env=None):
     return shown.decode().replace("\r\n", "\n"), process.wait()
 
 
-# Windows Python has no pty, and a ConPTY hands back a redrawn screen, not the bytes the program wrote, so this stands in
-# for the two things a program asks its terminal: isatty() answers yes and COLUMNS gives the window's width. Everything
-# after that, grouping, wrapping and the color decision, is baseline's own code reading real pipes.
-_AS_A_CONSOLE = "import runpy, sys; sys.stdout.isatty = lambda: True; sys.argv = sys.argv[1:]; runpy.run_path(sys.argv[0], run_name='__main__')"
-
-
 def _baseline_in_console(cwd, args, columns, env):
-    merged = {k: v for k, v in clean_environ().items() if k not in ("LINES", "NO_COLOR")}
-    merged.update({**IDENTITY, **(env or {}), "COLUMNS": str(columns)})
-    done = run(cwd, sys.executable, "-I", "-B", "-c", _AS_A_CONSOLE, str(BASELINE), *args, env=merged)
-    return (done.stdout + done.stderr).replace("\r\n", "\n"), done.returncode
+    from tests import windows_console
+    merged = {k: v for k, v in clean_environ().items() if k not in ("COLUMNS", "LINES", "NO_COLOR")}
+    merged.update({**IDENTITY, **(env or {})})
+    return windows_console.run_in_console([sys.executable, "-I", "-B", str(BASELINE), *args], cwd, merged, columns)
 
 
 def make(parent, name):

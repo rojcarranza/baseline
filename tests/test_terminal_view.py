@@ -41,7 +41,7 @@ class TerminalView(base.Sandbox):
         shown, status = baseline_on_terminal(self.sample(), "check", columns=80, env={"TERM": "xterm-256color"})
         self.assertEqual(ESCAPE.sub("", shown), EXPECTED.read_text())
         if os.name == "nt":  # a Windows console prints color codes as text, so baseline sends none there
-            self.assertEqual(shown, ESCAPE.sub("", shown))
+            self.assertEqual(shown, EXPECTED.read_text())
             return
         self.assertEqual([line for line in shown.splitlines() if "\x1b" in line], [
             "\x1b[1;32mPASS (5)\x1b[0m",
