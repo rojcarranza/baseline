@@ -18,6 +18,9 @@ import os
 import sys
 
 sys.dont_write_bytecode = True
+# Tool output is decoded as UTF-8, so print it as UTF-8 too: Windows Python's code page would stop a failure report on a tick mark.
+for stream in (sys.stdout, sys.stderr):
+    stream.reconfigure(encoding="utf-8", errors="replace")
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 
 from baselinelib.cli import main  # noqa: E402

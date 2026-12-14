@@ -5,6 +5,7 @@ the command starts where only `python` exists or `python3` is the Microsoft Stor
 shims in LF, and doctor names the Python and the shell and warns about a WSL working copy on a Windows drive
 and a lint tool that is a Windows program.
 """
+import json
 import shutil
 import subprocess
 import sys
@@ -128,6 +129,21 @@ class Utf8(Sandbox):
         result = run(work, sys.executable, "-B", str(BASELINE), "apply", env=env)
         self.assertIn("committed on chore/baseline-setup; nothing was pushed", result.stdout)
         self.assertIn("Say \u201chello\u201d to \u00e9l.\n", (work / "AGENTS.md").read_bytes().decode())
+
+
+class Utf8Report(Sandbox):
+    def test_a_failing_step_that_prints_a_tick_mark_is_reported_not_crashed_on(self):
+        # Windows Python prints in the code page; the C locale without coercion is the same trap on POSIX.
+        work = make(self.tmp, "docs")
+        profile = {"lint_steps": {"ticks": "printf '\\342\\234\\223 checked\\n'; exit 1"}}
+        (work / ".baseline").mkdir()
+        (work / ".baseline" / "profile.json").write_bytes(json.dumps(profile).encode())
+        run(work, "git", "add", "-A")
+        run(work, "git", "commit", "-qm", "chore: profile")
+        env = {"LC_ALL": "C", "PYTHONCOERCECLOCALE": "0", "PYTHONUTF8": "0"}
+        result = run(work, sys.executable, "-B", str(BASELINE), "lint", ".", env=env)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("fail: step ticks exited 1 without naming a file and line\n  \u2713 checked\n", result.stdout)
 
 
 class DoctorSystem(Sandbox):
