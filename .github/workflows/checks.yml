@@ -70,9 +70,9 @@ jobs:
           BASELINE_COVERAGE: "1"
       - name: Coverage file
         run: python3 -m coverage combine --quiet && python3 -m coverage lcov -q -o coverage.lcov
-      - name: Put baseline on the path
-        run: echo "$PWD/bin" >> "$GITHUB_PATH"
       - name: Changed-line coverage
-        run: baseline coverage
+        run: |
+          export PATH="$PWD/bin:$PATH"
+          baseline coverage
       - name: Lint
         run: bin/baseline lint .
