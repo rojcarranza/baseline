@@ -9,8 +9,9 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
-from baselinelib import block, coverage
+from baselinelib import block, coverage, doctor
 from baselinelib.project import Project, load_rules
 from tests.fixtures import ROOT, baseline, run
 
@@ -95,6 +96,10 @@ class WorkReports(WorkSandbox):
         self.assertEqual(run(work, "git", "diff", "--cached", "--name-only").stdout, "")
         self.assertIn("nothing was staged or committed: review the changes on %s first" % BRANCH, applied.stdout)
         self.assertIn('git commit -m "PROJ-123 - Set up baseline"', applied.stdout)
+        # Unrelated work in progress must not be staged: the command names the written files, never -A.
+        self.assertNotIn("git add -A", applied.stdout)
+        self.assertIn("git add -- .baseline-lint-known .baseline-long-files .baseline/profile.json .gitattributes .githooks/commit-msg "
+                      ".githooks/pre-push .gitignore AGENTS.md", applied.stdout)
         self.assertEqual(sorted(l[3:] for l in self.status(work)),
                          sorted([".baseline-lint-known", ".baseline-long-files", ".gitattributes", ".githooks/commit-msg",
                                  ".githooks/pre-push", ".gitignore", "AGENTS.md"]))
@@ -261,6 +266,19 @@ class PushHook(WorkSandbox):
         remote = self.tmp / "remote.git"
         self.assertEqual(run(work, "git", "--git-dir", str(remote), "rev-parse", "refs/heads/" + BRANCH).stdout.strip(), self.head(work))
 
+    def test_keyless_commits_already_on_another_remote_branch_and_a_merge_subject_pass(self):
+        work = self.set_up_clone()
+        # develop holds a commit without a key that is not the pusher's to fix; the pushed branch merges it in.
+        run(work, "git", "switch", "-q", "-c", "develop", "main")
+        run(work, "git", "commit", "-q", "--allow-empty", "--no-verify", "-m", "old develop work")
+        run(work, "git", "push", "-q", "--no-verify", "origin", "develop")
+        run(work, "git", "switch", "-q", BRANCH)
+        merged = run(work, "git", "merge", "-q", "--no-ff", "develop", "-m", "Merge branch 'develop' into " + BRANCH, env=self.env)
+        self.assertEqual(merged.returncode, 0, merged.stderr)
+        self.baseline(work, "gate")
+        result = self.push(work, BRANCH)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_a_new_commit_without_a_key_is_refused_and_named(self):
         work = self.set_up_clone()
         run(work, "git", "commit", "-q", "--allow-empty", "--no-verify", "-m", "quick fix")
@@ -332,6 +350,23 @@ class WorkDoctor(WorkSandbox):
             self.assertNotIn(personal, result.stdout)
         self.assertEqual(result.returncode, 0)
         self.assertIn("next: nothing is missing on this computer", result.stdout)
+
+    def test_run_from_a_folder_inside_a_work_clone_lists_the_work_pieces(self):
+        work = self.make()
+        (work / "src").mkdir(exist_ok=True)
+        result = baseline(work / "src", "doctor", env=self.env)
+        self.assertIn("copilot guard", result.stdout)
+        self.assertNotIn("no-mistakes", result.stdout)
+
+    def test_a_linter_that_is_a_windows_program_in_wsl_is_warned_about(self):
+        work = self.make()
+        lines = []
+        with mock.patch.object(doctor, "system", return_value="WSL"), \
+                mock.patch.object(doctor.shutil, "which", side_effect=lambda n: "/mnt/c/tools/true.exe" if n == "true" else None), \
+                mock.patch.object(doctor.os, "getcwd", return_value=str(work)):
+            doctor.run_work(Project(work), lines.append)
+        self.assertIn("warning  true resolves to the Windows program /mnt/c/tools/true.exe: install the Linux one in WSL so "
+                      "it reads LF files and Linux paths", lines)
 
 
 if __name__ == "__main__":

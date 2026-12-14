@@ -266,8 +266,10 @@ def _run_work(p, out):
         out("gap remains: %s - %s" % (rule_id, detail))
     if changes:
         # Git for Windows clones with core.fileMode=false, which stages a hook as 100644 and so skips it elsewhere.
-        out("next: after your review, run: git add -A && git add --chmod=+x %s && git commit -m \"%s\""
-            % (" ".join(HOOK_FILES), WORK_MESSAGE % key))
+        # Only what apply wrote and the profile are named, so unrelated work in progress is never staged.
+        staged = sorted(set(changes) | ({".baseline/profile.json"} if p.exists(".baseline/profile.json") else set()))
+        out("next: after your review, run: git add -- %s && git add --chmod=+x %s && git commit -m \"%s\""
+            % (" ".join(staged), " ".join(HOOK_FILES), WORK_MESSAGE % key))
     elif gaps or notes:
         out("next: fix what is listed, then run: baseline check .")
     else:

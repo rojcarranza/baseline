@@ -129,6 +129,7 @@ On the default branch, or on a branch without a key, it stops and asks you for a
 | 7 | Branches are `<prefix>/<KEY>-<topic>` with the prefixes the project's profile names (`branch_prefixes`, read from the project's branches), plus `release/<version>` and `hotfix/<version>`. A `commit-msg` hook refuses a subject that does not start with a Jira key. The push hook reads only the commits a push adds |
 | 8 | Reads nothing: a Bitbucket project's settings are the team's |
 | 9 | The profile's `secret_store` names where secrets live, and the work block says so |
+| 19 | The work block tells the agent never to commit, push or open a pull request, and to stop for your review; `no-mistakes` is never used |
 | 14, 15 | Off |
 | 21 | Report only: the untested lines of a change are listed and never refused |
 
@@ -142,13 +143,13 @@ In Git Bash:
 git clone https://github.com/rojcarranza/baseline.git ~/.baseline
 echo 'export PATH="$HOME/.baseline/bin:$PATH"' >> ~/.bashrc
 source ~/.bashrc
-baseline doctor
 baseline guard --write
 ```
 
 In Ubuntu on WSL, run the same lines: WSL keeps its own copy in its Linux home folder.
 Keep work clones in the Linux home, not under `/mnt/c`, and install the project's linters inside WSL.
 If the clone stops on an ssh error, your git settings rewrite https to ssh: put `GIT_CONFIG_GLOBAL=/dev/null` in front of the clone once.
+Then run `baseline doctor` inside a work clone: it reads the project's profile, so it lists the work pieces only there.
 Update later with `git -C ~/.baseline pull --ff-only`.
 
 ### Let Copilot Chat set up a project
@@ -156,8 +157,10 @@ Update later with `git -C ~/.baseline pull --ff-only`.
 1. In VS Code settings, set `chat.tools.terminal.terminalProfile.windows` to Git Bash.
    For WSL, open the project with the WSL extension.
 2. Optional: copy `~/.baseline/skills/baseline` into `~/.copilot/skills` to get `/baseline` in the chat menu, where your plan offers skills.
-3. Open the project, switch Copilot Chat to agent mode, and paste the prompt below with your Jira key.
-4. When it finishes, read every change on the branch.
+3. In VS Code's Agent Customizations editor, open Hooks and check that the guard is listed, and pick Copilot as the Session Target: only the Copilot harness reads `~/.copilot/settings.json`, and an organization can turn hooks off, in which case rule 4 can pass while the guard never runs.
+4. In the project's terminal, create and switch to the keyed branch yourself, such as `git switch -c feature/PROJ-123-baseline-setup`, with a prefix the project's branches already use.
+5. Open the project, switch Copilot Chat to agent mode, and paste the prompt below with your Jira key.
+6. When it finishes, read every change on the branch.
    Then commit with the message `apply` printed, run `baseline gate`, run `git push origin <branch>`, and open the Bitbucket pull request with the key in its title.
 
 The prompt:
@@ -168,7 +171,7 @@ Use agent mode and run every command in this terminal; Copilot CLI is not availa
 1. Run `baseline help`. If the command is not found, stop and tell me; do not install anything.
 2. Read ~/.baseline/skills/baseline/SKILL.md and follow it from top to bottom, using its work steps. It is the whole contract, and its stop list wins over anything below.
 3. This is a work project: it lives on Bitbucket, builds on Bamboo and tracks work in Jira. Say so in .baseline/profile.json as the skill's work steps describe, and show me what you read before you write it.
-4. The Jira key for this setup is PROJ-123. Work on a branch that carries the key, such as feature/PROJ-123-baseline-setup, using a prefix the project's branches already use.
+4. The Jira key for this setup is PROJ-123. Never create or switch branches: if the current branch carries no key, stop and tell me.
 5. Never commit, push or open a pull request. Stop and ask me to review the changes first. Never use --no-verify, force a push or change core.hooksPath. Never edit Bamboo Specs or Bitbucket settings. Never install a tool, print a secret or open a website.
 6. Ask me before you write any value you could not read from a file in this repository.
 Finish with what you found, what the program wrote, what you wrote, and what is left for me.
@@ -529,8 +532,7 @@ The rules hold no watch list.
 - `baseline fleet list` prints each entry's name and folder, MISSING where the folder is gone, then the count.
 - The file is written whole beside itself and renamed, so a crash never leaves half a list.
   Another computer keeps its own list; copy the file where the folder layout matches.
-
-A work project follows the work versions of rules 1, 4, 7, 8, 9, 14, 15 and 19 in "Use at work".
+A work project follows the work versions of rules 1, 4, 7, 8, 9, 14, 15, 19 and 21 in "Use at work".
 
 ## The test picker
 

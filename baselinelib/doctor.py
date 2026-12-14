@@ -104,9 +104,12 @@ def warnings(kind, folder, linters):
 
 
 def work_project():
-    """The project in the current folder when its profile marks it a work project, else None."""
+    """The project whose working copy holds the current folder when its profile marks it a work project, else None."""
+    top = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=False)
+    if top.returncode != 0 or not top.stdout.strip():
+        return None
     try:
-        project = Project(os.getcwd())
+        project = Project(top.stdout.strip())
         return project if project.is_work() else None
     except UsageError:
         return None
@@ -138,7 +141,8 @@ def run_work(project, out):
     kind = system()
     for line in environment(kind):
         out(line)
-    for line in warnings(kind, os.getcwd(), {}):
+    linters = {name: found for name, found in work_pieces(project) if name.startswith("linter ")}
+    for line in warnings(kind, os.getcwd(), {name[len("linter "):]: found for name, found in linters.items()}):
         out(line)
     out("next: fix the %d missing items by hand" % missing if missing else "next: nothing is missing on this computer")
     return 1 if missing else 0

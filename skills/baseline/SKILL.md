@@ -278,6 +278,7 @@ Nothing about an employer goes into the profile, the rule file or the pull reque
    A project is a work project when its files say so: a remote on a team's host rather than GitHub, a Bamboo spec, Jira keys in its branches or commit messages.
    Show the owner what you read and ask.
    Only after their yes write `"work": true` in the profile.
+   Then run the doctor command again: it now lists the work pieces, and the personal tool list from step 1 does not apply.
 2. **Read the facts.**
    Read `branch_prefixes` from the project's remote branches that carry a Jira key, and `default_branch`.
    Ask the owner for `secret_store`, the name of the team's secret store, and for the Jira key this setup answers.
@@ -297,6 +298,7 @@ Nothing about an employer goes into the profile, the rule file or the pull reque
 7. **The computer's guard.**
    Rule 4 is a Copilot guard that lives in the owner's Copilot settings, not in the project.
    If the check lists it as a gap, tell the owner to run the program's guard command once on each computer; the program's help lists its options.
+   Tell the owner too to open the Agent Customizations editor's Hooks list, check that the guard shows there, and pick Copilot as the Session Target, because only that harness reads the settings and an organization can turn hooks off.
    Do not edit the Copilot settings yourself.
 8. **Stop for the review.**
    Never commit, push, open a pull request or skip a git hook.

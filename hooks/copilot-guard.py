@@ -69,7 +69,7 @@ def check_span(span):
     if index < len(args) and args[index] == "commit":
         # A commit made with --no-verify, or its short form -n, skips the commit-msg hook that asks for the Jira key.
         for arg in args[index + 1:]:
-            if arg == "-n" or (arg.startswith("--no-v") and "--no-verify".startswith(arg.split("=")[0])):
+            if _short_n(arg) or (arg.startswith("--no-v") and "--no-verify".startswith(arg.split("=")[0])):
                 return "a commit with --no-verify skips the commit-msg hook"
         return None
     if index >= len(args) or args[index] != "push":
@@ -85,6 +85,18 @@ def check_span(span):
         if arg.startswith("+") and len(arg) > 1:
             return "a refspec starting with + is a force push"
     return None
+
+
+def _short_n(arg):
+    """-n, or a cluster such as -an or -nm: an n before the first short option that takes a value (m, F, c, C, t)."""
+    if not re.fullmatch(r"-[A-Za-z]+", arg):
+        return False
+    for letter in arg[1:]:
+        if letter == "n":
+            return True
+        if letter in "mFcCt":
+            return False
+    return False
 
 
 def _config_reason(args):
@@ -160,7 +172,7 @@ def main():
     for text in texts:
         reason = refusal(text)
         if reason:
-            message = f"baseline: refused: {reason}. Push without options and let the pre-push hook run."
+            message = f"baseline: refused: {reason}. Never skip a git hook: stop and ask the owner."
             # The top-level pair is the documented deny output the agent is shown; hookSpecificOutput is the same decision in the shape Claude Code's hooks use.
             print(json.dumps({"permissionDecision": "deny", "permissionDecisionReason": message, "hookSpecificOutput": {
                 "hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": message}}))

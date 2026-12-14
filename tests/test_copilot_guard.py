@@ -14,7 +14,7 @@ GUARD = ROOT / "hooks" / "copilot-guard.py"
 
 
 def call(command, tool="bash", key="command"):
-    return json.dumps({"toolName": tool, "toolArgs": {key: command}})
+    return json.dumps({"tool_name": tool, "tool_input": {key: command}})
 
 
 def guard(payload):
@@ -44,6 +44,9 @@ class Refused(unittest.TestCase):
         "git exe": "git.exe push --no-verify origin x",
         "commit without the hook": "git commit --no-verify -m 'PROJ-1 x'",
         "commit short form": "git commit -n -m 'PROJ-1 x'",
+        "commit short form before the message": "git commit -nm 'PROJ-1 x'",
+        "commit short form after another flag": "git commit -an -m 'PROJ-1 x'",
+        "commit short form in a longer cluster": "git commit -anm 'PROJ-1 x'",
     }
 
     def test_each_form_is_denied_with_exit_2_and_a_reason_the_agent_is_shown(self):
@@ -58,8 +61,13 @@ class Refused(unittest.TestCase):
                 self.assertIn("baseline: refused: ", result.stderr)
 
     def test_a_command_inside_a_json_string_is_read_too(self):
-        wrapped = json.dumps({"toolName": "bash", "toolArgs": json.dumps({"command": "git push --no-verify"})})
+        wrapped = json.dumps({"tool_name": "bash", "tool_input": json.dumps({"command": "git push --no-verify"})})
         self.assertEqual(guard(wrapped).returncode, 2)
+
+    def test_the_refusal_tells_the_agent_to_stop_and_never_to_push(self):
+        reason = json.loads(guard(call("git push --no-verify")).stdout)["permissionDecisionReason"]
+        self.assertIn("stop and ask the owner", reason)
+        self.assertNotIn("Push without", reason)
 
     def test_the_reason_names_what_was_refused(self):
         self.assertIn("--no-verify skips the pre-push hook", json.loads(guard(call("git push --no-verify")).stdout)["permissionDecisionReason"])
@@ -72,10 +80,11 @@ class Allowed(unittest.TestCase):
         "a plain push": call("git push origin feature/PROJ-1-a"),
         "a push with upstream": call("git push -u origin feature/PROJ-1-a"),
         "a keyed commit": call("git commit -m 'PROJ-1 - Add totals'"),
+        "a commit that stages tracked files": call("git commit -am 'PROJ-1 - Add totals'"),
         "the hook path the project commits": call("git config core.hooksPath .githooks"),
         "reading the hook path": call("git config --get core.hooksPath"),
         "a comment after the command": call("git push origin x # never --no-verify"),
-        "a file edit that mentions the words": json.dumps({"toolName": "edit", "toolArgs": {"path": "NOTES.md", "content": "git push --no-verify is refused"}}),
+        "a file edit that mentions the words": json.dumps({"tool_name": "edit", "tool_input": {"path": "NOTES.md", "content": "git push --no-verify is refused"}}),
         "a command that is not git": call("mvn -B -q verify"),
         "input that is not JSON and holds no git": "just text",
     }
