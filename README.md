@@ -152,6 +152,19 @@ If the clone stops on an ssh error, your git settings rewrite https to ssh: put 
 Then run `baseline doctor` inside a work clone: it reads the project's profile, so it lists the work pieces only there.
 Update later with `git -C ~/.baseline pull --ff-only`.
 
+### Turn the hooks on in every new clone
+
+Git keeps the hook path in each clone's own settings, so a new clone of a work project starts with its hooks off: a commit without a Jira key and a push with no gate run both go through.
+Run this once in every new clone, on any branch, before your first commit, on a computer where baseline is installed:
+
+```
+git config core.hooksPath .githooks
+```
+
+That covers a teammate's clone, your second computer and a fresh clone of your own.
+Until you run it, `baseline doctor` in the clone lists the hook path as missing and names this command.
+The gate's first run also sets it, but commits made before that run are never checked.
+
 ### Let Copilot Chat set up a project
 
 1. In VS Code settings, set `chat.tools.terminal.terminalProfile.windows` to Git Bash.
