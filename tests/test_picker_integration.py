@@ -13,7 +13,8 @@ from tests.test_picker import PYTHON, PYTHON_PICKER, Picker
 
 # Windows has no SIGHUP, and SIGINT reaches only the picker's own console. The two stops a Windows run gets are SIGTERM,
 # which Python sends as TerminateProcess (how a cancelled run kills the picker), and Ctrl+Break to the picker's own
-# process group; either way the picker's job object must end the test runner.
+# process group. Only the SIGTERM round checks the picker's job object: Ctrl+Break reaches the runner in the same
+# group too, so that round shows only that no runner outlives it.
 STOPS = ([signal.SIGTERM, signal.CTRL_BREAK_EVENT] if os.name == "nt"
          else [signal.SIGTERM, signal.SIGHUP, signal.SIGINT])
 GROUP = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0

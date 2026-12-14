@@ -67,7 +67,8 @@ def baseline(cwd, *args, env=None):
 
 
 def baseline_on_terminal(cwd, *args, columns, env=None):
-    """Run the program with its output on a pseudo-terminal `columns` wide, as a person's terminal window is.
+    """Run the program with its output on a terminal `columns` wide, as a person's terminal window is: a pseudo-terminal
+    on Linux and macOS, and on Windows a pipe that answers isatty() yes and reads COLUMNS (see _baseline_in_console).
     COLUMNS, LINES and NO_COLOR are dropped first, so the window's own size and env decide.
     Returns (what the window shows, with the terminal's \r\n read as \n, exit status)."""
     if os.name == "nt":
