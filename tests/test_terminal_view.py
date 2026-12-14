@@ -3,7 +3,7 @@
 Intent source: issue #85, the owner's ask to make the check's terminal display organized and easy to read, from a
 screenshot where a long crew-push message ran past the window into the next rows.
 The sample has that screenshot's shape: the hook folder is not set, and an old gate push line and a profile
-gate_command give crew-push a message three lines long.
+gate_command give crew-push a message that names three problems.
 Piped output, which agents and the tests read, stays one line per rule; the exact reports in test_baseline.py own it.
 """
 import re
