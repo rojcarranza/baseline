@@ -2,7 +2,6 @@
 import json
 import os
 import subprocess
-import tomllib
 from pathlib import Path, PurePosixPath
 
 HOME = Path(__file__).resolve().parent.parent
@@ -101,6 +100,11 @@ class Project:
         text = self.read(rel)
         if text is None:
             raise UsageError("checks_file %s is not in the project" % rel)
+        # Imported here because tomllib is Python 3.11 and newer, and every other command runs on 3.9.
+        try:
+            import tomllib
+        except ImportError:
+            raise UsageError("checks_file needs Python 3.11 or newer to read %s" % rel)
         try:
             table = tomllib.loads(text).get("checks")
         except tomllib.TOMLDecodeError as error:

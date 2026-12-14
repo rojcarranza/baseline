@@ -6,12 +6,12 @@ BLOCK_RE = re.compile(
 
 
 def working_rules(rules, profile):
-    """The working rules a project's block carries. A project that says it uses no secrets gets no Infisical line.
+    """The working rules a project's block carries. A public project that says it uses no secrets gets no Infisical line.
     The test rules are named by the profile's test_rules (a path or address in the project, or none to leave them to
     the project), else by the public address when the profile says public, else by the owner's own copy."""
     found = []
     for rule in rules["working_rules"]:
-        if rule == rules["block"]["secrets_rule"] and profile.get("uses_secrets") is False:
+        if rule == rules["block"]["secrets_rule"] and profile.get("public") is True and profile.get("uses_secrets") is False:
             continue
         if rule == rules["block"]["test_rules_rule"]:
             named = profile.get("test_rules")

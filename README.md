@@ -37,7 +37,7 @@ With no command the program prints the project's state, a two-line summary of th
 ## What it needs
 
 - A git working copy.
-- Python 3.9 or newer. The program adds no packages.
+- Python 3.9 or newer. The program adds no packages. A profile that names a `checks_file` needs Python 3.11 or newer, which reads TOML.
 - The `baseline` command on your PATH and a copy of this project in `~/.baseline`, or the folder named by `BASELINE_HOME`. Your dotfiles project installs both.
 - `baseline doctor` lists the ten tools and the per-computer pieces as present or missing. It installs nothing.
   kun and vision are skills with no command, so doctor counts each one as present when `~/.claude/skills/<name>/SKILL.md` exists; the other eight are commands on your PATH.
@@ -237,6 +237,9 @@ The six searches:
 | `ui-structure` | A control found by its place on screen, not its name or role | UI and end-to-end tests |
 | `test-retry` | A test retry setting, such as pytest reruns, a Jest or Vitest retry count, Xcode's retry on failure or Surefire's `rerunFailingTestsCount` above 0; never listed, so each one fails | Tests and test runner settings |
 
+In Rust every search reaches a file only inside the functions marked `#[test]` or `#[tokio::test]`, since the product's own code may sleep, start programs or hold retry text.
+A file in the crate's `tests/` folder is an integration test, which may start programs; a `tests` folder under `src` is unit test code.
+
 A line that must stay takes the marker `baseline:allow-<search>`, such as `baseline:allow-test-sleep`.
 `baseline lint --fix` puts each sentence on its own line, indented under its list item.
 It rewrites only a doc that fails, so a doc within its listed count stays as it is.
@@ -246,8 +249,7 @@ It rewrites only a doc that fails, so a doc within its listed count stays as it 
 A project that is public sets `"public": true` in its profile.
 Its block then names the test rules by their public address, `https://github.com/rojcarranza/baseline/blob/main/rules/test-rules.md`, so no line points at `~/.baseline`.
 The profile's `test_rules` overrides that: a path inside the project, an address, or `none` to leave the test rules to the project.
-A profile with `"uses_secrets": false` gets no Infisical line in its block.
-Rust works as in any other language: tests under `tests/` and functions marked `#[test]` are searched, and a Rust file outside `tests/` is searched only inside its test functions, since the product's own code may sleep or start programs.
+A public profile with `"uses_secrets": false` also gets no Infisical line in its block; a private project keeps it whatever its profile says.
 Cargo's `target` folder is never read.
 
 A project that keeps its check commands in its own file names it as `checks_file` in the profile, such as `"checks_file": "roj.toml"`.
@@ -364,7 +366,9 @@ The profile's `picker` block:
 ```
 
 `test_files` are file patterns, where `*` also crosses folders.
-`run` names the picked tests with `{files}` (paths), `{dirs}` (Go packages such as `./internal/store`), `{modules}` (Python modules), `{only}` (`-only-testing:Target/Class` for `xcodebuild`) `{classes}` (comma-separated class names, as Maven's `-Dtest=` takes them) or `{tests}` (`--test name` for each picked file under `tests/`, as cargo and cargo-nextest take them; a picked file's target is its name, or its folder's name when it sits in a folder).
+`run` names the picked tests with `{files}` (paths), `{dirs}` (Go packages such as `./internal/store`), `{modules}` (Python modules), `{only}` (`-only-testing:Target/Class` for `xcodebuild`) `{classes}` (comma-separated class names, as Maven's `-Dtest=` takes them) or `{tests}` (`--test name` for each picked file under `tests/`, as cargo and cargo-nextest take them).
+A file in a folder of `tests/` is that folder's target only when the folder holds a `main.rs`; any other file there, such as `tests/common/mod.rs`, is shared setup and runs the whole suite.
+`{tests}` names `tests/` targets only, so a picker `run` that should also run the unit tests in `src` carries `--lib` beside it, such as `cargo nextest run --lib {tests}`.
 `run_all` is the full suite, and `shared` is optional.
 `baseline gate` runs the entry with this copy's `bin` folder first on `PATH`, so `baseline tests` is found.
 

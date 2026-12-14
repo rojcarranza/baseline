@@ -39,10 +39,11 @@ RUST_FORMAT = re.compile(r"\bcargo(?:\s+\+\S+)?\s+fmt\b[^&;|]*--check\b")
 RUST_CLIPPY = re.compile(r"\bcargo(?:\s+\+\S+)?\s+clippy\b[^&;|]*(?:-D\s*warnings\b|--deny\s+warnings\b)")
 
 
-def _runs_linter(name, tools, commands):
+def _runs_linter(name, tools, steps):
+    """steps are the lint commands, each read alone: a pattern must not span two steps."""
     if name == "rust":
-        return bool(RUST_FORMAT.search(commands) and RUST_CLIPPY.search(commands))
-    return any(t in commands for t in tools)
+        return any(RUST_FORMAT.search(c) for c in steps) and any(RUST_CLIPPY.search(c) for c in steps)
+    return any(t in c for t in tools for c in steps)
 
 
 def lint_steps(project):
@@ -55,7 +56,7 @@ def lint_steps(project):
 
 def missing_linters(project):
     """Languages with code but no lint step that runs one of their linters."""
-    commands = " ".join(c for _, c in lint_steps(project))
+    commands = [c for _, c in lint_steps(project)]
     suffixes = {Path(f).suffix for f in project.code_files()}
     return [name for name, (exts, tools) in LINTERS.items()
             if suffixes.intersection(exts) and not _runs_linter(name, tools, commands)]
@@ -90,17 +91,13 @@ def is_ui_test(rel):
 
 
 def is_integration(rel):
-    # Cargo calls everything in tests/ an integration test: it uses the crate as a user does.
+    # Cargo calls everything in the crate's own tests/ folder an integration test: it uses the crate as a user does.
+    # A tests folder inside src holds modules of the crate's unit tests.
     return is_ui_test(rel) or any("integration" in p.lower() for p in Path(rel).parts) \
-        or (Path(rel).suffix == ".rs" and "tests" in Path(rel).parts[:-1])
+        or (Path(rel).suffix == ".rs" and "tests" in Path(rel).parts[:-1] and "src" not in Path(rel).parts)
 
 
 RUST_TEST_ATTRIBUTE = re.compile(r"#\[(?:\w+::)*(?:test|rstest|test_case)\b")
-
-
-def has_inline_rust_tests(text):
-    """A Rust source file whose own text holds test functions, since Rust keeps unit tests beside the code."""
-    return bool(RUST_TEST_ATTRIBUTE.search(text))
 
 
 # ---- line searches
@@ -240,6 +237,19 @@ def _rust_attributes(lines, index):
     return "\n".join(found)
 
 
+def rust_tests(lines):
+    """The functions a Rust file marks as tests, as (first line number, name, body lines, attributes).
+    Rust keeps unit tests beside the product's code, so only these bodies count as test code."""
+    found = []
+    for number, line in enumerate(lines, 1):
+        match = TEST_START[".rs"].match(line)
+        if match:
+            attributes = _rust_attributes(lines, number - 1)
+            if RUST_TEST_ATTRIBUTE.search(attributes):
+                found.append((number, match.group(1), _brace_body(lines, number - 1), attributes))
+    return found
+
+
 def _no_assert(rel, lines):
     kind = _kind(rel)
     start_re, assert_re = TEST_START.get(kind), ASSERTS.get(kind)
@@ -256,12 +266,7 @@ def _no_assert(rel, lines):
         if kind == ".java" and not _junit_method(lines, number - 1):
             continue
         if kind == ".rs":
-            attributes = _rust_attributes(lines, number - 1)
-            if not RUST_TEST_ATTRIBUTE.search(attributes):
-                continue
-            # #[should_panic] sits above the function, outside its body.
-            if "should_panic" in attributes:
-                continue
+            continue
         if kind == ".py":
             body, name = _indent_body(lines, number - 1, len(match.group(1))), match.group(2)
         else:
@@ -269,6 +274,12 @@ def _no_assert(rel, lines):
             name = match.group(2) if kind == "js" else match.group(1)
         if not re.search(assert_re, "\n".join(body[1:] if kind == ".py" else body)):
             found.append(("test-asserts", rel, number, "%s asserts nothing" % name))
+    if kind == ".rs":
+        for number, name, body, attributes in rust_tests(lines):
+            # #[should_panic] sits above the function, outside its body.
+            if "should_panic" not in attributes and not re.search(assert_re, "\n".join(body)) \
+                    and "baseline:allow-test-asserts" not in body[0]:
+                found.append(("test-asserts", rel, number, "%s asserts nothing" % name))
     return found
 
 
@@ -371,25 +382,27 @@ def search(project, planned=None):
             if path.stat().st_size > scan.MAX_BYTES:
                 continue
             text = path.read_text(errors="replace")
-        # A Rust file outside tests/ is a test file only where it holds #[test] functions, and only they are searched.
-        inline = is_rust and not is_test(rel)
-        if inline and not has_inline_rust_tests(text):
-            continue
         lines = text.splitlines()
         if is_doc:
             found += _sentences(rel, lines)
             continue
-        found += _retries(rel, lines)
+        searched = lines
+        if is_rust:
+            # Only the marked test functions are test code; the line numbers stay those of the file.
+            searched = [""] * len(lines)
+            for number, _, body, _ in rust_tests(lines):
+                searched[number - 1:number - 1 + len(body)] = body
+            if not any(searched):
+                continue
+        found += _retries(rel, searched)
         if config and not is_test(rel):
             continue
         found += _no_assert(rel, lines)
-        if inline:
-            continue
-        found += _line_search("test-sleep", SLEEP, rel, lines)
+        found += _line_search("test-sleep", SLEEP, rel, searched)
         if is_ui_test(rel):
-            found += _line_search("ui-structure", STRUCTURE, rel, lines)
+            found += _line_search("ui-structure", STRUCTURE, rel, searched)
         if not is_integration(rel):
-            found += _line_search("test-process", PROCESS, rel, lines)
+            found += _line_search("test-process", PROCESS, rel, searched)
     return found
 
 

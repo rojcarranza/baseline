@@ -153,11 +153,14 @@ def _reads(test, text, changed):
 def select(project, settings, changed):
     """Return (shared file or None, edited tests, [(test, reason)] picked, count of all tests)."""
     globs = settings["test_files"]
-    tests = [f for f in project.files() if _matches(f, globs)]
+    files = set(project.files())
+    # A helper cargo builds no test from is not a test, and a change to it can move every test.
+    tests = [f for f in sorted(files) if _matches(f, globs) and not _rust_helper(f, files)]
     for rel in changed:
         folders = PurePosixPath(rel).parts[:-1]
         in_test_folder = any(p in TEST_FOLDERS or p.endswith("Tests") for p in folders)
-        if _matches(rel, SHARED + tuple(settings.get("shared", []))) or (in_test_folder and not _matches(rel, globs)):
+        if _matches(rel, SHARED + tuple(settings.get("shared", []))) or _rust_helper(rel, files) \
+                or (in_test_folder and not _matches(rel, globs)):
             return rel, [t for t in tests if t in changed], [], len(tests)
     edited = [t for t in tests if t in changed]
     picked = [(t, "edited") for t in edited]
@@ -196,15 +199,24 @@ def _target(rel):
 
 
 def _rust_targets(files):
-    """The cargo test targets of the picked files: tests/name.rs and tests/name/anything.rs are the target name."""
+    """The cargo test targets of the picked files: tests/name.rs is target name, and a file in a folder
+    of tests/ is the folder's target, which select only picks when the folder holds a main.rs."""
     found = []
     for rel in files:
         parts = PurePosixPath(rel).parts
         if "tests" in parts[:-1]:
-            name = parts[parts.index("tests") + 1]
-            found.append(PurePosixPath(name).stem)
+            found.append(PurePosixPath(parts[parts.index("tests") + 1]).stem)
     return list(dict.fromkeys(found))
 
+
+def _rust_helper(rel, files):
+    """A Rust file in a folder of tests/ whose folder has no main.rs: cargo builds no test target from it, so it is
+    a helper such as tests/common/mod.rs, shared setup that runs the whole suite."""
+    parts = PurePosixPath(rel).parts
+    if not rel.endswith(".rs") or "tests" not in parts[:-2]:
+        return False
+    folder = "/".join(parts[:parts.index("tests") + 2])
+    return folder + "/main.rs" not in files
 
 def fill(root, template, files):
     """Put the picked tests into a command: paths, Go packages, Python modules, Xcode -only-testing arguments, Java class names or cargo --test targets."""

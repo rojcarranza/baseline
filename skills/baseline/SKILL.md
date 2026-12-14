@@ -223,7 +223,7 @@ Write `.baseline/profile.json`. The program reads it. Leave out any key you cann
 - `unit_tests`, `unit_time_limit` and `nightly_label`: the command that runs only unit tests, the seconds it allows one test (at most 60; 5 where the runner can limit a single test), and the label that sends a test to the nightly suite. `none: <reason>` is allowed for `unit_tests` and `nightly_label`.
 - `picker`: what `baseline tests` needs.
   `test_files` are the test file patterns, where `*` also crosses folders.
-  `run` runs the picked tests and names them with `{files}`, `{dirs}` (Go packages), `{modules}` (Python modules), `{only}` (iPhone targets and classes) `{classes}` (Java class names for Maven's `-Dtest=`) or `{tests}` (cargo test targets, one for each picked file under `tests/`).
+  `run` runs the picked tests and names them with `{files}`, `{dirs}` (Go packages), `{modules}` (Python modules), `{only}` (iPhone targets and classes) `{classes}` (Java class names for Maven's `-Dtest=`) or `{tests}` (cargo test targets, one for each picked file under `tests/`; a file in a folder of `tests/` counts only where the folder holds a `main.rs`, and `run` carries the library tests too when it should run them).
   `run_all` is the full suite.
   `budget_seconds` is the most the gate's test entry may take: measure the full suite and leave room.
   The picker reads this block from the default branch, so a change to it takes effect once it merges.
@@ -231,12 +231,13 @@ Write `.baseline/profile.json`. The program reads it. Leave out any key you cann
 - `proof_owner`: who owns the proof, `local` (the default; leave it out) or `ci:<workflow file>`, and no other key says it.
 - `generated_folders`: folders whose files a tool writes, by their path from the project's top.
   The size limit, the lint searches and the check for a linter per language skip them; the secret scanner still reads them.
-- `uses_secrets`: true only when you saw a file that shows it; false when the project plainly uses none, and then its block carries no Infisical line.
+- `uses_secrets`: true only when you saw a file that shows it; false when the project plainly uses none.
 - `public`: true for a public repository.
-  Its block names the test rules by their public address and nothing private.
+  Its block names the test rules by their public address and nothing private, and with `uses_secrets` false it carries no Infisical line.
   `test_rules` overrides the address with a path inside the project, or `none`.
 - `checks_file`: the project's own file of check commands, a TOML file with a `[checks]` table.
   Its `test` is the test entry and every other name a lint step; leave `test_command` and `lint_steps` out of the profile when you set it.
+  Reading it needs Python 3.11 or newer.
 - `rule_files` and `hooks`: what you found, for the owner's reading. The program does not use them.
 
 ## When to stop and tell the owner

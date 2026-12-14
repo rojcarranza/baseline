@@ -7,7 +7,10 @@ commands in its own file, such as roj.toml's [checks], the profile points at it 
 Each expected text is typed by hand.
 """
 import json
+import sys
+from unittest import mock
 
+from baselinelib.project import Project, UsageError
 from tests import test_baseline as base
 from tests.fixtures import baseline, make, run
 from tests.test_lint import commit
@@ -33,10 +36,15 @@ class Block(base.Sandbox):
         self.assertIn(SECRETS, text)
         self.assertIn(PRIVATE_TESTS, text)
 
-    def test_a_project_that_uses_no_secrets_has_no_infisical_line(self):
+    def test_a_private_project_that_uses_no_secrets_keeps_the_never_commit_a_secret_line(self):
+        """Intent: the plan scopes the drop to a public project; many private profiles hold false for 'no file seen'."""
         _, text = agents(self, {"uses_secrets": False})
-        self.assertNotIn("Infisical", text)
+        self.assertIn(SECRETS, text)
         self.assertIn(PRIVATE_TESTS, text)
+
+    def test_a_public_project_that_uses_no_secrets_has_no_infisical_line(self):
+        _, text = agents(self, {"public": True, "uses_secrets": False})
+        self.assertNotIn("Infisical", text)
 
     def test_a_project_that_uses_secrets_keeps_the_infisical_line(self):
         _, text = agents(self, {"uses_secrets": True, "public": True})
@@ -95,6 +103,17 @@ class ChecksFile(base.Sandbox):
         result = baseline(self.project({"test_command": "cargo test"}), "check")
         self.assertEqual(result.stdout, "error: roj.toml names the checks, so .baseline/profile.json must not also hold test_command: remove the copy\nnext: run baseline --help\n")
         self.assertEqual(result.returncode, 2)
+
+    def test_old_python_gets_a_clear_error_for_a_checks_file_and_no_error_without_one(self):
+        """Intent: the program promises Python 3.9, and tomllib starts at 3.11, so only checks_file needs it."""
+        work = self.project({})
+        with mock.patch.dict(sys.modules, {"tomllib": None}):
+            with self.assertRaises(UsageError) as caught:
+                Project(work).profile()
+            self.assertEqual(str(caught.exception), "checks_file needs Python 3.11 or newer to read roj.toml")
+            plain = self.tmp / "plain"
+            plain.mkdir()
+            self.assertEqual(Project(make(plain, "docs")).profile(), {})
 
     def test_a_missing_or_unreadable_checks_file_is_a_clear_error(self):
         work = self.project({})
