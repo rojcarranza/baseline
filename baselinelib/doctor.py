@@ -105,7 +105,7 @@ def warnings(kind, folder, linters):
 
 def work_project():
     """The project whose working copy holds the current folder when its profile marks it a work project, else None."""
-    top = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=False)
+    top = git(os.getcwd(), "rev-parse", "--show-toplevel", check=False)
     if top.returncode != 0 or not top.stdout.strip():
         return None
     try:
