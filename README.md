@@ -560,7 +560,7 @@ The rules hold no watch list.
 - `baseline fleet list` prints each entry's name and folder, MISSING where the folder is gone, then the count.
 - `baseline fleet` fetches each listed project's default branch and checks that commit, never the folder as it is, so a clone that lags origin, or sits on a task branch, answers for main.
   The branch is the one `origin/HEAD` names, else the one the remote names, else `main` or `master`.
-  Each line carries the short commit it checked, such as `GAP      beta     1a2b3c4: push-hook, size-limit`.
+  Each line carries the compliance figure and the short commit it checked, such as `GAP      beta     2 of 10 (20%)  1a2b3c4: push-hook, size-limit`.
   The fetch moves only the branch's remote-tracking ref: no working copy file, local branch, tag, `FETCH_HEAD` or `origin/HEAD` changes, and it never waits for a password: git's own prompts are off and, on macOS, Linux and WSL, git and ssh run without a terminal.
   When the fetch fails, the line checks the last fetched branch and says why it was not fetched, for example `1a2b3c4 (not fetched: ... does not appear to be a git repository; last fetched origin/main)`.
   A folder with no origin, or none that names a branch, is checked as it is and the line says so.
