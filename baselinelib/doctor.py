@@ -27,29 +27,35 @@ def _git_identity():
     return "set" if name and email else None
 
 
+# The baseline copy and its command come from install.sh, which also puts the skill in place; doctor says so
+# for those two and leaves every other missing item to the owner.
+INSTALLED = "run install.sh from the baseline project's README"
+NOT_OURS = "not installed by baseline"
+
+
 def pieces():
-    """Per-computer pieces as (name, found detail or None)."""
+    """Per-computer pieces as (name, found detail or None, how a missing one is installed)."""
     hook = baseline_home() / "hooks" / "pre-push"
     return [
-        ("baseline copy", str(baseline_home()) if os.access(hook, os.X_OK) else None),
-        ("baseline on PATH", shutil.which("baseline")),
-        ("personal rule file", str(Path.home() / ".claude" / "CLAUDE.md") if (Path.home() / ".claude" / "CLAUDE.md").is_file() else None),
-        ("git identity", _git_identity()),
-        ("infisical", shutil.which("infisical")),
-        ("python 3.9 or newer", sys.executable if sys.version_info >= (3, 9) else None),
+        ("baseline copy", str(baseline_home()) if os.access(hook, os.X_OK) else None, INSTALLED),
+        ("baseline on PATH", shutil.which("baseline"), INSTALLED),
+        ("personal rule file", str(Path.home() / ".claude" / "CLAUDE.md") if (Path.home() / ".claude" / "CLAUDE.md").is_file() else None, NOT_OURS),
+        ("git identity", _git_identity(), NOT_OURS),
+        ("infisical", shutil.which("infisical"), NOT_OURS),
+        ("python 3.9 or newer", sys.executable if sys.version_info >= (3, 9) else None, NOT_OURS),
     ]
 
 
 def tools():
-    """Each tool as (name, found detail or None, where a skill is looked for). A skill tool counts only as an installed skill."""
+    """Each tool as (name, found detail or None, how a missing one is installed). A skill tool counts only as an installed skill."""
     rules = load_rules()
     rows = []
     for tool in rules["tools"]:
         if tool in rules["skill_tools"]:
             skill = SKILLS / tool
-            rows.append((tool, str(skill) if (skill / "SKILL.md").is_file() else None, "a skill in ~/.claude/skills"))
+            rows.append((tool, str(skill) if (skill / "SKILL.md").is_file() else None, "a skill in ~/.claude/skills, " + NOT_OURS))
         else:
-            rows.append((tool, shutil.which(tool), None))
+            rows.append((tool, shutil.which(tool), NOT_OURS))
     return rows
 
 
@@ -97,14 +103,13 @@ def warnings(kind, folder, linters):
 
 
 def run(out):
-    rows = tools() + [(name, found, None) for name, found in pieces()]
     missing = 0
-    for name, found, sought in rows:
+    for name, found, how in tools() + pieces():
         if found:
             out("present  %-20s %s" % (name, found))
         else:
             missing += 1
-            out("missing  %-20s %sinstalled by your dotfiles project, not by baseline" % (name, sought + ", " if sought else ""))
+            out("missing  %-20s %s" % (name, how))
     kind = system()
     for line in environment(kind):
         out(line)
@@ -112,7 +117,7 @@ def run(out):
     for line in warnings(kind, os.getcwd(), linters):
         out(line)
     if missing:
-        out("next: add the %d missing items through your dotfiles project" % missing)
+        out("next: add the %d missing items" % missing)
     else:
         out("next: nothing is missing on this computer")
     return 1 if missing else 0

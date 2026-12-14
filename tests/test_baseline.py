@@ -438,7 +438,12 @@ class Doctor(Sandbox):
                          ["missing", "missing", "missing", "missing", "missing", "present"])
         self.assertEqual([l.split()[1] for l in lines[11:17]],
                          ["baseline", "baseline", "personal", "git", "infisical", "python"])
-        self.assertEqual(lines[-1], "next: add the 14 missing items through your dotfiles project")
+        # Intent: baseline installs without the owner's dotfiles, so doctor sends a missing copy or command
+        # to the project's own install script and claims no other tool.
+        self.assertEqual(lines[11], "missing  baseline copy        run install.sh from the baseline project's README")
+        self.assertEqual(lines[12], "missing  baseline on PATH     run install.sh from the baseline project's README")
+        self.assertEqual(lines[1], "missing  backpass             not installed by baseline")
+        self.assertEqual(lines[-1], "next: add the 14 missing items")
         self.assertEqual(result.returncode, 1)
         self.assertEqual(sorted(p.name for p in self.tmp.rglob("*")), before)
 
@@ -452,8 +457,8 @@ class Doctor(Sandbox):
         stubs = self.stub_path(["vision", "git"])
         lines = self.doctor(home, stubs).stdout.splitlines()
         self.assertEqual(lines[2], "present  kun                  %s" % (home / ".claude" / "skills" / "kun"))
-        self.assertEqual(lines[7], "missing  vision               a skill in ~/.claude/skills, installed by your dotfiles project, not by baseline")
-        self.assertEqual(lines[-1], "next: add the 15 missing items through your dotfiles project")
+        self.assertEqual(lines[7], "missing  vision               a skill in ~/.claude/skills, not installed by baseline")
+        self.assertEqual(lines[-1], "next: add the 15 missing items")
 
 
 class Gated(Sandbox):

@@ -26,7 +26,7 @@ flowchart LR
     owner -->|merges| gh
 ```
 
-baseline never pushes, never installs a tool, never changes a GitHub setting and never reads a secret value.
+The skill and the program never push, never install a tool, never change a GitHub setting and never read a secret value.
 The owner's approval of the pull request is the only way a change reaches the project's default branch.
 
 ## 2. Parts
@@ -41,6 +41,7 @@ flowchart TB
     rules[rules/rules.json<br/>the rule list]
     prof[.baseline/profile.json<br/>facts about one project]
     hook[hooks/pre-push<br/>shared hook]
+    inst[install.sh<br/>the copy on this computer]
 
     skill -->|writes| prof
     skill -->|runs| cli
@@ -48,6 +49,8 @@ flowchart TB
     libs -->|reads| rules
     libs -->|reads| prof
     libs -->|installs shim that points to| hook
+    inst -->|links the command to| cli
+    inst -->|links the skill to| skill
 ```
 
 | Part | Path | Job |
@@ -61,6 +64,7 @@ flowchart TB
 | Lint, size, scan | `baselinelib/lint.py`, `size.py`, `scan.py` | The gate's lint: project steps, six searches, the size check and the secret scanner. |
 | Test picker | `baselinelib/picker.py` | Runs only the tests a change reaches. |
 | Coverage | `baselinelib/coverage.py` | Reads LCOV, a Go cover profile or JaCoCo XML, counts the lines a change adds or edits against the default branch, and lists the untested ones. The gate runs it after the full test run; a ci workflow runs it after the test entry. |
+| Install | `install.sh` | Clones or updates the copy in `~/.baseline` over HTTPS, links the command and the skill, and adds or removes a daily refresh with the system's scheduler. Runs on macOS, Linux, WSL and Git Bash, and asks no questions. |
 | Per-computer | `baselinelib/doctor.py`, `fleet.py`, `gated.py` | Tools present or missing, the weekly audit, the push guard's check list. |
 | README rules | `baselinelib/readme.py` | Keeps the README's seven working rules equal to the rules file. |
 | Rules | `rules/rules.json`, `rules/test-rules.md` | The 21 rules, the seven working rules, the tool list, the gated and fleet projects, and the test rules. |
@@ -144,7 +148,7 @@ This section will hold one diagram per state machine when one exists.
 
 - The program asks no questions and never reads stdin.
 - Nothing pushes: `apply` stops on a local branch, and the owner approves the pull request.
-- baseline installs no tool, changes no GitHub setting and reads no secret value.
+- The program installs no tool, changes no GitHub setting and reads no secret value; `install.sh` installs only baseline itself.
 - The program writes only the marked baseline block of a shared file, and every byte outside it stays the owner's.
 - A second `apply` changes nothing.
 - A test states the exact report it expects, and never computes it with the code under test.
@@ -164,6 +168,7 @@ This section will hold one diagram per state machine when one exists.
   One file then serves every coding agent.
 - **One copy per computer.**
   Projects keep short files that point to it, so one change reaches every project.
+  `install.sh` in this project puts the copy in place and keeps it current, so installing baseline needs no other project.
 - **Python standard library only.**
   The program installs nothing, so it runs on any computer with Python 3.9.
 - **Lint starts strict through a known list.**

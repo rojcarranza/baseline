@@ -28,7 +28,7 @@ Follow this file top to bottom.
 ## Host requirement
 
 - A git working copy, with its top folder as the project.
-- The `baseline` program on the PATH. It is installed once per computer by the owner's dotfiles project.
+- The `baseline` program on the PATH. The owner installs it once per computer with the install script in the baseline project.
 - Python 3 for the program. It adds no packages.
 
 If `baseline` is not found, **stop** and tell the owner.
@@ -57,7 +57,7 @@ Run `baseline help` for the current commands and options.
 
 1. Run the program with no command in the project's top folder.
 2. Show the owner the two summary lines and the README link it printed.
-3. Run the doctor command. A missing tool or piece on this computer is the owner's to install through the dotfiles project. Report it and go on; do not install anything.
+3. Run the doctor command. A missing tool or piece on this computer is the owner's to install. Report it and go on; do not install anything.
 
 ### 2. Decide: new or existing
 
