@@ -152,6 +152,9 @@ wrapper() {
 
 # Whether $2 already leads to $1: a link, a chain of links or a junction to it, or this copy's wrapper.
 leads_to() {
+  # POSIX.1-2024 defines -ef, and dash, bash and BusyBox ash had it long before; older ShellCheck releases, such as
+  # the 0.9.0 that Chocolatey installs on Windows, still warn that sh lacks it.
+  # shellcheck disable=SC3013
   [ "$2" -ef "$1" ] && return 0
   [ "$os" = windows ] && [ -f "$2" ] && [ "$(cat "$2")" = "$(wrapper)" ]
 }
