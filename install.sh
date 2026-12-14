@@ -25,18 +25,21 @@ environment:
   BASELINE_BIN   the folder for the command, default ~/.local/bin, or ~/bin in Git Bash
   BASELINE_URL   the project the first run clones, default https://github.com/rojcarranza/baseline.git
 
-An update discards changes made inside the copy, so it refuses a copy with changed files.
+An update discards changes made inside the copy, so it refuses a copy with changed files or commits of its own.
 exit codes: 0 ok, 1 a refusal or failure, 2 a usage error
 EOF
 }
 
 row() { printf '%-10s %-8s %s\n' "$1" "$2" "$3"; }
 
+# The path made absolute and without trailing slashes: a trailing slash would put the first install's lock
+# inside the copy's own folder, and the command's folder would not match its entry on the PATH.
 absolute() {
   case $1 in
-    /*) printf '%s' "$1" ;;
-    *) printf '%s/%s' "$PWD" "$1" ;;
+    /*) abs=$1 ;;
+    *) abs=$PWD/$1 ;;
   esac
+  printf '%s' "$abs" | sed 's:\(.\)/*$:\1:'
 }
 
 # Single-quotes a value for a shell command line that a scheduler runs.
@@ -98,6 +101,16 @@ update() {
   fi
   if [ -n "$(git -C "$home" status --porcelain --untracked-files=no)" ]; then
     row refused copy "$home has changed files, which an update would discard; save them elsewhere and discard them, then run install.sh again"
+    return 1
+  fi
+  # Read before the fetch: origin/main is then the commit the copy was last moved to, so anything past it was
+  # committed in the copy, and the reset below would drop it.
+  if ! ahead=$(git -C "$home" rev-list refs/remotes/origin/main..HEAD 2>/dev/null); then
+    row refused copy "$home has no origin/main to compare with, so an update could discard commits made in it; move it away, then run install.sh again"
+    return 1
+  fi
+  if [ -n "$ahead" ]; then
+    row refused copy "$home has commits that are not on origin's main, which an update would discard; save them elsewhere and drop them, then run install.sh again"
     return 1
   fi
   if ! git -C "$home" fetch --quiet --depth 1 origin main; then

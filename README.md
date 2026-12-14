@@ -36,7 +36,7 @@ When `~/.local/bin` is not on your PATH, the script says so; add it in your shel
 
 To update, run the script again: `sh ~/.baseline/install.sh`.
 It moves the copy to the newest commit on main, and a failed fetch leaves the copy as it was.
-The script owns the copy, so it refuses to update one with changed files or with another branch checked out rather than discard them.
+The script owns the copy, so it refuses to update one with changed files, commits of its own or another branch checked out rather than discard them.
 
 To keep the copy current by itself, add `--schedule`:
 
@@ -64,7 +64,8 @@ Git Bash makes no real links by default, so the command in `~/bin` is a two-line
 The script prints a note when the installed command does not start, such as when no Python 3.9 or newer is on the PATH.
 In WSL, run the script inside the Linux system, and turn on systemd in `/etc/wsl.conf` for the timer; without it the refresh falls back to cron.
 
-To remove baseline, run `sh ~/.baseline/install.sh --unschedule`, then delete `~/.baseline`, `~/.local/bin/baseline` and `~/.claude/skills/baseline`.
+To remove baseline, run `sh ~/.baseline/install.sh --unschedule`, then delete the copy, the command and the skill link.
+They are `~/.baseline`, `baseline` in `~/.local/bin` or in `~/bin` in Git Bash, and `~/.claude/skills/baseline`, or the folders `BASELINE_HOME` and `BASELINE_BIN` name instead.
 
 ## Quick start
 

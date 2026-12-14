@@ -75,12 +75,13 @@ class Install(Sandbox):
         path.write_bytes((RECORDER % (name, self.calls, answer)).encode())
         path.chmod(0o755)
 
-    def install(self, *args, path_extra=()):
+    def install(self, *args, path_extra=(), settings=None):
         env = {"HOME": str(self.home), "USERPROFILE": str(self.home), **SYSTEM_ENV,
                "PATH": os.pathsep.join([str(self.stubs), str(self.tools), *path_extra, *self.system]),
                "BASELINE_URL": self.origin.as_uri(),
                # Empty is unset to the script, so the owner's own settings never reach these runs.
-               "BASELINE_HOME": "", "BASELINE_BIN": "", "XDG_CONFIG_HOME": "", "XDG_STATE_HOME": ""}
+               "BASELINE_HOME": "", "BASELINE_BIN": "", "XDG_CONFIG_HOME": "", "XDG_STATE_HOME": "",
+               **(settings or {})}
         return run(self.tmp, SH, str(SCRIPT), *args, env=env)
 
     def at(self, ref="HEAD"):
@@ -156,6 +157,48 @@ class Install(Sandbox):
                                         "save them elsewhere and discard them, then run install.sh again\n" % posix(self.copy))
         self.assertEqual(result.returncode, 1)
         self.assertEqual((self.copy / "README.md").read_text(), "my notes\n")
+
+    def test_a_copy_with_a_commit_of_its_own_is_refused_and_keeps_it(self):
+        # A bug the review found: the update reset the copy to origin's main over a commit made inside it, and the
+        # daily refresh does that with no one watching.
+        self.install()
+        (self.copy / "notes.txt").write_bytes(b"my notes\n")
+        run(self.copy, "git", "add", "notes.txt")
+        run(self.copy, "git", "commit", "-q", "-m", "docs: my notes")
+        mine, _ = self.at()
+        result = self.install()
+        self.assertEqual(result.stdout, "refused    copy     %s has commits that are not on origin's main, which an update "
+                                        "would discard; save them elsewhere and drop them, then run install.sh again\n"
+                                        % posix(self.copy))
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(self.at()[0], mine)
+        self.assertEqual((self.copy / "notes.txt").read_bytes(), b"my notes\n")
+
+    def test_a_copy_with_no_origin_main_is_refused_since_its_own_commits_cannot_be_told(self):
+        # Without origin/main the script cannot see a commit made in the copy, so it keeps the copy as it is.
+        self.install()
+        was, _ = self.at()
+        run(self.copy, "git", "update-ref", "-d", "refs/remotes/origin/main")
+        result = self.install()
+        self.assertEqual(result.stdout, "refused    copy     %s has no origin/main to compare with, so an update could "
+                                        "discard commits made in it; move it away, then run install.sh again\n"
+                                        % posix(self.copy))
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(self.at()[0], was)
+
+    def test_a_trailing_slash_on_the_copy_and_command_folders_is_read_as_the_folder(self):
+        # A bug the review found: with the slash kept, the first install's lock went inside the copy's folder, so the
+        # install refused itself, and the command's folder did not match the same folder on the PATH.
+        result = self.install(path_extra=[str(self.bin)],
+                              settings={"BASELINE_HOME": str(self.copy) + "/", "BASELINE_BIN": str(self.bin) + "/"})
+        self.assertTrue((self.copy / ".git").is_dir(), result.stdout)
+        short, day = self.at()
+        self.assertEqual(result.stdout,
+                         "installed  copy     %s at %s (%s)\n" % (posix(self.copy), short, day)
+                         + "linked     command  %s/baseline\n" % posix(self.bin)
+                         + "linked     skill    %s/.claude/skills/baseline\n" % posix(self.home)
+                         + "next: run baseline in a project's folder, or /baseline in Claude Code\n")
+        self.assertEqual(result.returncode, 0)
 
     def test_a_file_of_the_owners_own_where_the_command_goes_is_refused_and_left_alone(self):
         self.bin.mkdir(parents=True)
