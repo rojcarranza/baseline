@@ -330,6 +330,9 @@ class Gate(Change):
         project.rules["coverage"] = {"form": "refuse", "min_changed_percent": 100}
         code, lines = gate._cover(project, time.time())
         self.assertEqual((code, lines), (1, ["note: coverage not measured: the test run did not write coverage.lcov"]))
+        (work / "coverage.lcov").write_text("hello\n")
+        code, lines = gate._cover(project, time.time() - 60)
+        self.assertEqual((code, lines), (1, ["note: coverage not measured: the coverage file is not LCOV, a Go cover profile or JaCoCo XML"]))
 
     def test_a_picker_only_gate_measures_nothing_until_a_full_suite_command_is_named(self):
         picker = {"test_picker": "baseline tests", "picker": {"test_files": ["test_*.py"], "run": "true {files}", "run_all": "true",
