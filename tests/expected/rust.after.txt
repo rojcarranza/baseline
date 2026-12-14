@@ -7,7 +7,7 @@ PASS      6 size-limit       0 files over 900 lines, none new or grown
 PASS      7 issue-first      rule in the block; branch names checked by the push hook
 NOT YET   8 github-settings  read only when asked: check --github
 NOT YET   9 infisical        no secrets yet
-GAP      10 tests-lint       the profile names no test or lint command: add test_command and lint_steps to .baseline/profile.json
+GAP      10 tests-lint       the profile names no test command; the profile names no lint command
 PASS     11 quick-check      quick check: baseline gate, named in AGENTS.md
 NOT YET  12 test-picker      no tests yet
 NOT YET  13 nightly-suite    no tests yet

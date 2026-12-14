@@ -81,7 +81,7 @@ class CheckReports(Sandbox):
         agents.write_text(agents.read_text().replace("baseline:start v3", "baseline:start v0"))
         run(work, "git", "commit", "-qam", "chore: age the block")
         line = [l for l in baseline(work, "check").stdout.splitlines() if " one-rule-file " in l][0]
-        self.assertEqual(line, "WARNING   1 one-rule-file    baseline block is v0, current is v3")
+        self.assertEqual(line, "WARNING   1 one-rule-file    baseline block is v0, current is v3; starter placeholders remain in AGENTS.md")
 
     def rule_file_line(self, extra):
         work = make(self.tmp, "docs")
@@ -93,11 +93,11 @@ class CheckReports(Sandbox):
 
     def test_rule_file_over_1200_words_warns(self):
         line = self.rule_file_line("word " * 1200)
-        self.assertEqual(line, "WARNING   2 rule-file-small  AGENTS.md has 1373 words, over the 1200-word warning; prune it")
+        self.assertEqual(line, "WARNING   2 rule-file-small  AGENTS.md has 1373 words, over the 1200-word warning")
 
     def test_rule_file_over_1500_words_is_a_gap(self):
         line = self.rule_file_line("word " * 1500)
-        self.assertEqual(line, "GAP       2 rule-file-small  AGENTS.md has 1673 words, over the 1500-word ceiling; prune it")
+        self.assertEqual(line, "GAP       2 rule-file-small  AGENTS.md has 1673 words, over the 1500-word ceiling")
 
     def test_rule_file_naming_a_missing_path_is_a_gap_and_a_real_path_is_not(self):
         line = self.rule_file_line("See `docs/missing.md`, `README.md` and `docs/guide.md`, not `a b/c`, `src/*.go` or `https://x.test/a/b`.\n")
@@ -123,7 +123,7 @@ class CheckReports(Sandbox):
 
     def test_github_delete_merged_branches_off_is_a_gap(self):
         env = self.gh_stub(self.settings_answer("false true"))
-        self.assertEqual(self.github_line(env), "GAP       8 github-settings  delete merged branches is off; turn it on only after your click")
+        self.assertEqual(self.github_line(env), "GAP       8 github-settings  delete merged branches is off")
 
     def no_classic_protection(self, rules_answer):
         # Classic protection answers 404 as GitHub does for a branch without it; the rules read gets the given lines and exit status.
@@ -276,7 +276,7 @@ class Apply(Sandbox):
         run(work, "git", "add", "-A")
         run(work, "git", "commit", "-qm", "chore: agent settings")
         agent_no_push = lambda: next(l for l in baseline(work, "check").stdout.splitlines() if " agent-no-push " in l)
-        self.assertEqual(agent_no_push(), "GAP       4 agent-no-push    deny rule Bash(git push:*) blocks every push; run apply to narrow it")
+        self.assertEqual(agent_no_push(), "GAP       4 agent-no-push    deny rule Bash(git push:*) blocks every push")
         baseline(work, "apply")
         self.assertEqual(json.loads((work / ".claude" / "settings.json").read_text()), {"permissions": {
             "allow": ["Bash(ls:*)"],
@@ -418,7 +418,7 @@ class SizeAndScan(Sandbox):
         run(work, "git", "add", "-A")
         run(work, "git", "commit", "-qm", "feat: add")
         line = [l for l in baseline(work, "check").stdout.splitlines() if " no-secrets " in l][0]
-        self.assertEqual(line, "GAP       5 no-secrets       1 suspected secrets; run baseline scan")
+        self.assertEqual(line, "GAP       5 no-secrets       1 suspected secrets")
 
     def test_an_icon_carrying_content_credentials_scans_in_well_under_a_second(self):
         """Intent: a bug fix, the scanner took 47 seconds on a large app project, about half a second per icon.

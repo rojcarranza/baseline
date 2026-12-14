@@ -115,8 +115,7 @@ class ListedFindings(base.Sandbox):
         result = baseline(work, "lint")
         self.assertIn("fail: step:shellcheck is not on the list yet and has 1 findings; fix them, "
                       "or run baseline apply . to list today's", result.stdout)
-        self.assertEqual(self.check_line(work), "GAP      16 lint-steps       step:shellcheck not on .baseline-lint-known yet: "
-                                                "run baseline apply . to list today's findings")
+        self.assertEqual(self.check_line(work), "GAP      16 lint-steps       step:shellcheck not on .baseline-lint-known yet")
 
     @staticmethod
     def check_line(work):
@@ -176,8 +175,7 @@ class MissingLinter(base.Sandbox):
         self.assertEqual([l for l in result.stdout.splitlines() if "shellcheck" in l], [
             ("needs you: lint step shellcheck exited 127 without naming a file and line, "
              "so its entries on .baseline-lint-known stay as they were; fix it, then run apply again"),
-            ("gap remains: lint-steps - step:shellcheck not on .baseline-lint-known yet: "
-             "run baseline apply . to list today's findings")])
+            "gap remains: lint-steps - step:shellcheck not on .baseline-lint-known yet"])
         self.assertEqual((work / ".baseline-lint-known").read_text(),
                          HEADER + "one-sentence\ntest-asserts\ntest-process\ntest-retry\ntest-sleep\nui-structure\n")
 
@@ -296,8 +294,7 @@ class Rules(base.Sandbox):
 
     def test_npm_packages_without_an_install_script_allowlist_are_a_gap(self):
         self.assertEqual(self.install_line({"worker/package.json": "{\"name\": \"worker\"}\n"}),
-                         "GAP      17 install-scripts  worker/package.json lets every package run install scripts: "
-                         "set ignore-scripts=true in .npmrc, or list the allowed packages in pnpm's onlyBuiltDependencies")
+                         "GAP      17 install-scripts  worker/package.json lets every package run install scripts")
 
     def test_ignore_scripts_or_a_pnpm_allowlist_passes(self):
         for files in ({"package.json": "{}\n", ".npmrc": "ignore-scripts=true\n"},

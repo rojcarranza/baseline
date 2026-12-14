@@ -4,7 +4,7 @@ GAP       3 push-hook        .githooks/pre-push missing
 GAP       4 agent-no-push    .claude/settings.json missing
 GAP       5 no-secrets       .env is not ignored in .gitignore
 PASS      6 size-limit       0 files over 900 lines, none new or grown
-GAP       7 issue-first      the issue and branch rule is not in the baseline block
+GAP       7 issue-first      the issue and branch rule is not in the baseline block; no hook checks branch names: .githooks/pre-push missing
 NOT YET   8 github-settings  read only when asked: check --github
 NOT YET   9 infisical        no secrets yet
 NOT YET  10 tests-lint       no code yet

@@ -40,9 +40,7 @@ class CrewPush(base.Sandbox):
     def test_a_plain_gate_push_in_a_code_block_or_in_prose_is_a_gap_naming_each_line(self):
         work = self.rule_file("AGENTS.md", PLAIN)
         self.assertEqual(self.crew_push(work), (
-            "GAP      19 crew-push        a line at AGENTS.md:5, AGENTS.md:7 starts a no-mistakes run or pushes to its remote: "
-            "crew pushes run baseline gate, then git push origin <branch>; baseline apply . rewrites a no-mistakes run line, "
-            "a push to the remote is yours to change"))
+            "GAP      19 crew-push        a line at AGENTS.md:5, AGENTS.md:7 starts a no-mistakes run or pushes to its remote"))
 
     def test_a_plain_gate_push_in_claude_md_is_a_gap_too(self):
         work = self.rule_file("CLAUDE.md", "Conventional Commits.\n" + PLAIN)
@@ -50,7 +48,9 @@ class CrewPush(base.Sandbox):
 
     def test_an_old_gate_run_line_is_a_gap_until_apply_rewrites_it(self):
         work = self.rule_file("AGENTS.md", OLD_CREW)
-        self.assertIn("a line at AGENTS.md:4, AGENTS.md:6 starts a no-mistakes run", self.crew_push(work))
+        # Apply rewrites line 6's run command; line 4 also holds a plain push in a comment, which stays, so it is listed apart.
+        self.assertIn("a line at AGENTS.md:6 starts a no-mistakes run", self.crew_push(work))
+        self.assertIn("a line at AGENTS.md:4 starts a no-mistakes run", self.crew_push(work))
         baseline(work, "apply")
         text = (work / "AGENTS.md").read_text()
         self.assertIn("baseline gate   # the gate for crew pushes; a plain `git push no-mistakes` pauses", text)
@@ -71,7 +71,7 @@ class CrewPush(base.Sandbox):
         (work / ".baseline").mkdir()
         (work / ".baseline" / "profile.json").write_text('{"gate_command": "no-mistakes"}\n')
         self.assertEqual(self.crew_push(work),
-                         "GAP      19 crew-push        .baseline/profile.json gate_command is no longer read: remove it")
+                         "GAP      19 crew-push        .baseline/profile.json still holds gate_command, which nothing reads")
 
     def test_another_tools_skip_flag_is_left_alone_by_apply(self):
         """Intent: review finding, a --skip on git rebase or cargo test is not the gate's and must stay as written."""

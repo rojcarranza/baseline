@@ -25,14 +25,11 @@ WARNING (1)
 
 GAP (3)
    3  push-hook        core.hooksPath is not .githooks in this working copy
-   7  issue-first      rule in the block, but no hook checks branch names:
-                       core.hooksPath is not .githooks in this working copy
+   7  issue-first      no hook checks branch names: core.hooksPath is not
+                       .githooks in this working copy
   19  crew-push        a line at AGENTS.md:25 starts a no-mistakes run or pushes
-                       to its remote: crew pushes run baseline gate, then git
-                       push origin <branch>; baseline apply . rewrites a
-                       no-mistakes run line, a push to the remote is yours to
-                       change; .baseline/profile.json gate_command is no longer
-                       read: remove it
+                       to its remote; .baseline/profile.json still holds
+                       gate_command, which nothing reads
 
 summary: 5 pass, 3 gap, 1 warning, 12 not yet
 next: run baseline apply . to write the missing pieces

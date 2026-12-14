@@ -358,20 +358,20 @@ class Rule(Change):
         del profile["coverage_file"]
         (work / ".baseline" / "profile.json").write_text(json.dumps(profile))
         self.assertEqual(self.line(work), "GAP      21 line-coverage    "
-                         "the profile names no coverage file: add coverage_file to .baseline/profile.json, or none: <reason>")
+                         "the profile names no coverage file")
 
     def test_a_coverage_file_that_is_not_text_or_leaves_the_project_is_a_gap(self):
         self.assertEqual(self.line(self.change("python", {"coverage_file": 3})), "GAP      21 line-coverage    "
-                         "coverage_file in .baseline/profile.json must be text")
+                         "coverage_file in .baseline/profile.json is not text")
         for name, file in (("up", "../coverage.lcov"), ("abs", "/tmp/coverage.lcov")):
             self.assertEqual(self.line(self.change("python", {"coverage_file": file}, name=name)),
-                             "GAP      21 line-coverage    coverage_file in .baseline/profile.json must be a file path inside the project")
+                             "GAP      21 line-coverage    coverage_file in .baseline/profile.json is not a file path inside the project")
 
     def test_a_coverage_file_git_does_not_ignore_is_a_gap_because_the_gate_would_refuse_the_next_run(self):
         work = self.change("python")
         (work / ".gitignore").write_text("")
-        self.assertEqual(self.line(work), "GAP      21 line-coverage    git does not ignore coverage.lcov: add it, and the "
-                         "coverage tool's data files, to .gitignore, or the gate refuses the next run")
+        self.assertEqual(self.line(work), "GAP      21 line-coverage    git does not ignore coverage.lcov, so "
+                         "the gate refuses the next run")
 
     def test_a_local_gate_that_runs_the_full_suite_passes(self):
         self.assertEqual(self.line(self.change("python")), "PASS     21 line-coverage    "
@@ -384,8 +384,7 @@ class Rule(Change):
     def test_a_picker_only_gate_needs_coverage_command_or_none(self):
         picker = {"test_picker": "baseline tests"}
         self.assertEqual(self.line(self.change("python", picker)), "GAP      21 line-coverage    "
-                         "the gate runs only the test picker, so coverage needs a full-suite run: add coverage_command to "
-                         ".baseline/profile.json, or none: <reason>")
+                         "the gate runs only the test picker, so coverage needs a full-suite run")
         full = self.change("python", {**picker, "coverage_command": "make coverage"}, name="full")
         self.assertEqual(self.line(full), "PASS     21 line-coverage    "
                          "the gate runs coverage_command, a full-suite run, and reads coverage.lcov")

@@ -86,15 +86,15 @@ class QuickCheckNightlyAndFleet(base.Sandbox):
         work = make(self.tmp, "go")
         self.profile(work, test_command="go test ./...", test_picker=["scripts/pick"])
         self.assertEqual(base.Apply.check_line(work, "test-picker"),
-                         "GAP      12 test-picker      test_picker in .baseline/profile.json must be text")
+                         "GAP      12 test-picker      test_picker in .baseline/profile.json is not text")
 
     def test_picker_and_nightly_suite_need_a_name_or_a_stated_reason_once_tests_exist(self):
         work = make(self.tmp, "go")
         self.profile(work, test_command="go test ./...")
         self.assertEqual(base.Apply.check_line(work, "nightly-suite"),
-                         "GAP      13 nightly-suite    the profile names no nightly suite: add nightly_suite to .baseline/profile.json")
+                         "GAP      13 nightly-suite    the profile names no nightly suite")
         self.assertEqual(base.Apply.check_line(work, "test-picker"),
-                         "GAP      12 test-picker      the profile names no test picker: add test_picker to .baseline/profile.json")
+                         "GAP      12 test-picker      the profile names no test picker")
         self.profile(work, test_command="go test ./...", test_picker="none: the suite takes 3 seconds",
                      nightly_suite="scripts/nightly")
         self.assertEqual(base.Apply.check_line(work, "test-picker"), "PASS     12 test-picker      test picker: none: the suite takes 3 seconds")
@@ -105,7 +105,7 @@ class QuickCheckNightlyAndFleet(base.Sandbox):
         self.profile(work, test_command="go test ./...", test_picker="scripts/pick",
                      nightly_suite="none: later")
         self.assertEqual(base.Apply.check_line(work, "nightly-suite"),
-                         "GAP      13 nightly-suite    the test picker skips tests on each push, so the nightly suite must run the full suite: name it")
+                         "GAP      13 nightly-suite    the test picker skips tests on each push, so the nightly suite must run the full suite")
 
     def baseline_fleet(self, *args, listed=None, cwd=None):
         """Runs baseline fleet with HOME and XDG_CONFIG_HOME in the sandbox; listed is the watch list's text, written first."""
@@ -147,8 +147,8 @@ class QuickCheckNightlyAndFleet(base.Sandbox):
         alpha, beta, delta, gamma = self.projects()
         result = self.baseline_fleet(listed="".join("%s\n" % f for f in (alpha, beta, delta, gamma)))
         self.assertEqual(result.stdout, (
-            "WARNING  alpha                  %s: one-rule-file\n"
-            "GAP      beta                   %s: one-rule-file, push-hook, agent-no-push, no-secrets, issue-first, tests-lint, quick-check, lint-steps\n"
+            "WARNING  alpha                  8 of 9 (88%%)   %s: one-rule-file\n"
+            "GAP      beta                   2 of 10 (20%%)  %s: one-rule-file, push-hook, agent-no-push, no-secrets, issue-first, tests-lint, quick-check, lint-steps\n"
             "ERROR    delta                  UsageError: .baseline/profile.json is not valid JSON\n"
             "MISSING  gamma                  no git working copy at %s\n"
             "fleet: 3 of 4 projects out of step or not found\n"

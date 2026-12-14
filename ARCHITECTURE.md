@@ -57,8 +57,8 @@ flowchart TB
 | --- | --- | --- |
 | Skill | `skills/baseline/SKILL.md` | Tells the agent what to read, ask and stop on. Names no command options. |
 | Entry point | `bin/baseline`, `baselinelib/cli.py` | Parses the command, sends it to a module, never asks a question. |
-| Checks | `baselinelib/checks.py`, `block.py`, `project.py` | One result per rule: pass, gap, warning or not yet. Holds the one proof-owner reader, over the working copy or one commit; every reader of file content goes through the project, so a check can answer for a commit. Changes nothing. |
-| Report | `baselinelib/report.py` | Lays out the check's results: one line per rule through a pipe, grouped by status and wrapped to the window in a terminal. |
+| Checks | `baselinelib/checks.py`, `block.py`, `project.py` | One result per rule: pass, gap, warning or not yet, and one fix per cause, each naming who acts: apply, the profile or the owner. Holds the one proof-owner reader, over the working copy or one commit; every reader of file content goes through the project, so a check can answer for a commit. Changes nothing. |
+| Report | `baselinelib/report.py` | Lays out the results: one line per rule through a pipe, grouped by status and wrapped to the window in a terminal. For `baseline compliance` it adds each fix, the figure (rules met over rules that apply) and the first step. |
 | Apply | `baselinelib/apply.py` | Writes and commits the missing pieces on the current branch; from the default branch or a detached head, on a new `chore/baseline-setup`. Puts the hook's shim in the gate's own hooks folder, for the owner's pushes there. A second run changes nothing. |
 | Gate | `baselinelib/gate.py` | The one run before a push: refuses a dirty tree, runs lint then the test entry on the committed tree, then the change's coverage, lists every failure, writes a record named for the tree in the clone's shared git folder and one log line per run, and turns the hook on in a clone. |
 | Lint, size, scan | `baselinelib/lint.py`, `size.py`, `scan.py` | The gate's lint: project steps, six searches, the size check and the secret scanner. |
@@ -87,8 +87,8 @@ sequenceDiagram
     Skill->>Prog: state, then doctor
     Skill->>Proj: read languages, tests, lint, rule files
     Skill->>Proj: write .baseline/profile.json
-    Skill->>Prog: check
-    Prog-->>Skill: one line per rule
+    Skill->>Prog: compliance
+    Prog-->>Skill: one line per rule, each fix, the figure
     Skill->>Prog: apply
     Prog->>Proj: commit pieces on the task branch
     Skill->>Proj: tailor commands and facts
@@ -204,6 +204,11 @@ This section will hold one diagram per state machine when one exists.
   A change cannot loosen its own gate.
 - **On Windows the picker holds each run in a job object.**
   Windows has no process groups; a job ends every process the run started, even when the picker itself is killed.
+- **A fix is owned by the check that finds the cause.**
+  A check returns each cause beside its status, with one fix naming who acts: apply when `baseline apply` writes it, the profile for a fact read from the project's files, the owner for a decision or a change to the project's own code.
+  A check reports every cause it finds, not the first.
+  A fix names apply only when apply's own rewrite clears the cause, which the check reads from the same rule apply uses, so the first step is never to run apply when it would write nothing.
+  `baseline compliance` runs no lint or test and never plans an apply, because the checks only read.
 - **The check prints two views.**
   A terminal gets the rows grouped by status, gaps last and just above the summary, each long message wrapped under its own row, and color unless `NO_COLOR` or `TERM=dumb` turns it off.
   A pipe gets one line per rule, because agents, scripts and the tests read it line by line.

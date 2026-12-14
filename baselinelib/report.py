@@ -1,6 +1,7 @@
-"""The check report in its two views: one line per rule through a pipe, and grouped by status in a terminal.
+"""The check and compliance reports in their two views: one line per rule through a pipe, and grouped by status in a terminal.
 
 Agents, scripts and the tests read the piped view line by line, so only a terminal gets the grouped one.
+The compliance report adds each fix, the compliance figure and the first step; a result is (number, id, status, detail, fixes).
 """
 import os
 import shutil
@@ -25,9 +26,36 @@ def tally(results, paint=lambda status, text: text):
     return ", ".join(paint(s, "%d %s" % (sum(1 for r in results if r[2] == s), LABELS[s].lower())) for s in kinds)
 
 
-def plain(results, next_step):
-    lines = ["%-8s %2d %-16s %s" % (LABELS[status], number, rule_id, detail) for number, rule_id, status, detail in results]
-    return lines + ["summary: " + tally(results), "next: " + next_step]
+def figure(results):
+    """(met, applying, percent): rules met over rules that apply. A warning applies and is not met; not yet applies to nothing."""
+    met = sum(1 for r in results if r[2] == checks.PASS)
+    applying = sum(1 for r in results if r[2] in (checks.PASS, checks.WARNING, checks.GAP))
+    return met, applying, 100 * met // applying if applying else 100
+
+
+def figure_text(results):
+    met, applying, percent = figure(results)
+    return "%d of %d rules met (%d%%)" % (met, applying, percent)
+
+
+def next_step(results):
+    """The first step: apply only while a fix is apply's, then the profile facts, then the owner's items."""
+    who = {w for r in results for w, _ in r[4]}
+    if checks.APPLY in who:
+        return "run baseline apply . to write what it can, then run baseline compliance . again"
+    if checks.PROFILE in who:
+        return "add the profile facts listed above to .baseline/profile.json, then run baseline compliance . again"
+    if checks.YOU in who:
+        return "the owner's items listed above need a decision or a change; apply and the profile cannot do them"
+    return "nothing to fix"
+
+
+def plain(results, next_text, fixes=False):
+    lines = ["%-8s %2d %-16s %s" % (LABELS[r[2]], r[0], r[1], r[3]) for r in results]
+    if fixes:
+        lines += ["%-8s %2d %-16s %s: %s" % ("FIX", r[0], r[1], who, action) for r in results for who, action in r[4]]
+        lines.append("compliance: " + figure_text(results))
+    return lines + ["summary: " + tally(results), "next: " + next_text]
 
 
 def is_terminal(stream):
@@ -47,7 +75,7 @@ def terminal_width():
     return min(shutil.get_terminal_size().columns, MAX_WIDTH)
 
 
-def grouped(results, next_step, columns, color):
+def grouped(results, next_text, columns, color, fixes=False):
     """The terminal view: one group per status with its count, each message wrapped under its own column."""
     def paint(code, text):
         return "\x1b[%sm%s\x1b[0m" % (code, text) if color else text
@@ -64,9 +92,13 @@ def grouped(results, next_step, columns, color):
         if lines:
             lines.append("")
         lines.append(paint("1;" + COLORS[status], "%s (%d)" % (LABELS[status], len(rows))))
-        for number, rule_id, _, detail in rows:
+        for number, rule_id, _, detail, fix_list in rows:
             parts = textwrap.wrap(detail, wrap, break_long_words=False, break_on_hyphens=False) or [""]
             lines.append(("  %*d  %-*s  %s" % (number_width, number, id_width, rule_id, parts[0])).rstrip())
             lines += [" " * indent + part for part in parts[1:]]
+            for who, action in fix_list if fixes else []:
+                lines += textwrap.wrap("-> %s: %s" % (who, action), wrap + indent, initial_indent=" " * (indent - 3),
+                                       subsequent_indent=" " * indent, break_long_words=False, break_on_hyphens=False)
     counts = tally(results, lambda s, text: paint(COLORS[s], text) if any(r[2] == s for r in results) else text)
-    return lines + ["", paint("1", "summary:") + " " + counts, paint("1", "next: " + next_step)]
+    ending = [paint("1", "compliance:") + " " + figure_text(results)] if fixes else []
+    return lines + [""] + ending + [paint("1", "summary:") + " " + counts, paint("1", "next: " + next_text)]

@@ -1,7 +1,6 @@
 """apply: write the missing pieces, commit them on a task branch and stop before pushing. A second run changes nothing."""
 import json
 import os
-import re
 import stat
 import subprocess
 
@@ -9,17 +8,6 @@ from . import block, checks, lint, size, work
 from .project import HOME, UsageError, git, write_lf
 
 BRANCH = "chore/baseline-setup"
-
-
-# The two ways a rule file line once started the gate for a crew push: a gate run with its options, and a push to the gate
-# with skip options. Inside or outside a code span, the match ends before the span's closing backtick or a trailing comment.
-OLD_CREW = re.compile(r"no-mistakes axi run(?:[ \t]+--[a-z-]+(?:(?:=|[ \t]+)[^\s`#-][^\s`#]*)?)*"
-                      r"|git push -o no-mistakes\.skip=[a-z,]+ no-mistakes <branch>")
-
-
-def crew_flow(text):
-    """Rewrite each text that starts the no-mistakes crew flow to the one command crew pushes run now."""
-    return OLD_CREW.sub("baseline gate", text)
 
 
 def _starter(p):
@@ -51,7 +39,7 @@ def _rule_files(p, notes):
         out["AGENTS.md"] = _starter(p)
         agents = None
     if agents is not None:
-        new = crew_flow(block.replace(agents, p.rules, p.profile()))
+        new = block.crew_flow(block.replace(agents, p.rules, p.profile()))
         if new != p.read("AGENTS.md"):
             out["AGENTS.md"] = new
     if not pointer:
@@ -334,7 +322,7 @@ def run(p, out):
     for note in notes:
         out("needs you: " + note)
     gaps = [r for r in checks.run(p) if r[2] == checks.GAP]
-    for number, rule_id, _, detail in gaps:
+    for _, rule_id, _, detail, _ in gaps:
         out("gap remains: %s - %s" % (rule_id, detail))
     if gaps or notes:
         out("next: fix what is listed, commit it, then run: baseline check .")
