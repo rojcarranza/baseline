@@ -27,7 +27,7 @@ def tally(results, paint=lambda status, text: text):
 
 
 def figure(results):
-    """(met, applying, percent): rules met over rules that apply. A warning applies and is not met; not yet applies to nothing."""
+    """(met, applying, percent): rules met over rules that apply. A warning applies and is not met; not yet and off apply to nothing."""
     met = sum(1 for r in results if r[2] == checks.PASS)
     applying = sum(1 for r in results if r[2] in (checks.PASS, checks.WARNING, checks.GAP))
     return met, applying, 100 * met // applying if applying else 100
@@ -44,11 +44,13 @@ def todo_text(results):
     return "to do: %d by baseline apply, %d in the profile, %d yours" % (count[checks.APPLY], count[checks.PROFILE], count[checks.YOU])
 
 
-def next_step(results):
-    """The first step: apply only while a fix is apply's, then the profile facts, then the owner's items."""
+def next_step(results, first=()):
+    """The first step: apply only while a fix is apply's and apply would write, then the profile facts, then the owner's
+    items. first holds what must happen before apply can write at all, such as a branch that carries a Jira key."""
     who = {w for r in results for w, _ in r[4]}
     if checks.APPLY in who:
-        return "run baseline apply . to write what it can, then run baseline compliance . again"
+        before = "".join("%s, then " % step for step in first)
+        return before + "run baseline apply . to write what it can, then run baseline compliance . again"
     if checks.PROFILE in who:
         return "add the profile facts listed above to .baseline/profile.json, then run baseline compliance . again"
     if checks.YOU in who:
@@ -115,4 +117,6 @@ def grouped(results, next_text, columns, color, fixes=False):
                                        subsequent_indent=" " * indent, break_long_words=False, break_on_hyphens=False)
     counts = tally(results, lambda s, text: paint(COLORS[s], text) if any(r[2] == s for r in results) else text)
     ending = [paint("1", "compliance:") + " " + figure_text(results), todo_text(results)] if fixes else []
-    return lines + [""] + ending + [paint("1", "summary:") + " " + counts, paint("1", "next: " + next_text)]
+    # One column short of the window: a Windows console wraps a line that fills its last column, which splits the step mid-sentence.
+    steps = textwrap.wrap("next: " + next_text, columns - 1, subsequent_indent="      ", break_long_words=False, break_on_hyphens=False)
+    return lines + [""] + ending + [paint("1", "summary:") + " " + counts] + [paint("1", step) for step in steps]

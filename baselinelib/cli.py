@@ -79,7 +79,7 @@ def _check(project, github, out, compliance=False):
     results = checks.run(project, github)
     gaps = [r for r in results if r[2] == checks.GAP]
     if compliance:
-        next_text = report.next_step(results)
+        next_text = report.next_step(results, [step for step, _ in apply.work_refusals(project)] if project.is_work() else [])
     else:
         next_text = "run baseline apply . to write the missing pieces" if gaps else "nothing to fix"
     # A caller that passes its own out reads lines, as a pipe does; only print to a terminal gets the grouped view.

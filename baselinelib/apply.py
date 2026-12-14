@@ -218,28 +218,33 @@ def _uncommitted(p, paths):
     return sorted({entry[3:] for entry in out.split("\0") if entry})
 
 
-def _keyed_branch(p):
-    """The branch a work apply writes on, which must already carry a Jira key: apply never creates or commits one."""
+def work_refusals(p):
+    """What stops a work apply before it writes, as (step, message): the step is what to do first, the message is what
+    apply says. compliance reads it too, so its next never names apply while apply would write nothing."""
+    refusals = []
+    if checks.copilot_instructions_text(p):
+        refusals.append(("decide with the team where the rules live and move what stays into AGENTS.md",
+                         "%s holds text: decide with the team where the rules live, move what stays into AGENTS.md, "
+                         "then run apply again; nothing was written" % checks.COPILOT_INSTRUCTIONS))
     current = git(p.root, "symbolic-ref", "--quiet", "--short", "HEAD", check=False).stdout.strip()
+    step = "switch to a branch named <prefix>/<JIRA-KEY>-<topic>, such as feature/PROJ-123-baseline-setup"
     if not current or current == _default_branch(p):
-        raise UsageError("a work project's setup goes on its own branch, and %s is not one: switch to a branch named "
-                         "<prefix>/<JIRA-KEY>-<topic>, such as feature/PROJ-123-baseline-setup, then run apply again; nothing was written"
-                         % (current or "a detached head"))
-    key = work.key_in(current)
-    if key is None:
-        raise UsageError("branch %s carries no Jira key: switch to a branch named <prefix>/<JIRA-KEY>-<topic>, such as "
-                         "feature/PROJ-123-baseline-setup, then run apply again; nothing was written" % current)
-    return current, key
+        refusals.append((step, "a work project's setup goes on its own branch, and %s is not one: %s, then run apply again; "
+                               "nothing was written" % (current or "a detached head", step)))
+    elif work.key_in(current) is None:
+        refusals.append((step, "branch %s carries no Jira key: %s, then run apply again; nothing was written" % (current, step)))
+    return refusals
 
 
 def _run_work(p, out):
     """A work project is reviewed by its owner before anything is committed: apply writes the pieces, stages and
     commits nothing, and each run prints the command that commits every piece still uncommitted, with a message
     that starts with the key the branch carries."""
-    if checks.copilot_instructions_text(p):
-        raise UsageError("%s holds text: decide with the team where the rules live, move what stays into AGENTS.md, "
-                         "then run apply again; nothing was written" % checks.COPILOT_INSTRUCTIONS)
-    branch, key = _keyed_branch(p)
+    refusals = work_refusals(p)
+    if refusals:
+        raise UsageError(refusals[0][1])
+    branch = git(p.root, "symbolic-ref", "--short", "HEAD").stdout.strip()
+    key = work.key_in(branch)
     changes, notes = plan(p)
     hooks_set = git(p.root, "config", "--local", "core.hooksPath", check=False).stdout.strip() == ".githooks"
     for rel, text in sorted(changes.items()):

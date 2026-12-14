@@ -133,7 +133,7 @@ Read before you change anything.
 
 1. Run the compliance command on the project.
    It prints one line per rule, then one fix for each cause, then how compliant the project is as N of M rules and a percent, then the first step.
-2. Read every line. A line is pass, gap, warning or not yet, and each gap or warning has at least one fix.
+2. Read every line. A line is pass, gap, warning or not yet (a work project also has off lines), and each gap or warning has at least one fix.
 3. A fix says who acts.
    **apply**: the apply command writes it.
    **profile**: a fact for the profile, which you read from the project's files.
@@ -141,6 +141,7 @@ Read before you change anything.
 4. A **gap** needs its fixes.
    A **warning** keeps the project below 100%, so it has fixes too.
    A **not yet** is a reminder for later and is never counted: it is correct on day 0.
+   An **off** line, in a work project, is a rule its profile turns off and is never counted either.
 5. Note the figure for the pull request text, which gives it before and after.
 6. If nothing is left to do, report that and stop. Do not apply anything.
 7. The compliance and check commands never change the working copy and run no lint or test.

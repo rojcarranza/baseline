@@ -11,6 +11,7 @@ from pathlib import Path, PurePosixPath
 
 from . import block, guard, lint, picker, scan, size, work
 from .project import HOME, SKIPPED_PARTS, UsageError, git
+from .workflow import runs_on_default_branch, runs_on_pull_requests, uncomment
 
 PASS, GAP, WARNING, NOT_YET, OFF = "pass", "gap", "warning", "not yet", "off"
 APPLY, PROFILE, YOU = "apply", "profile", "you"
@@ -36,16 +37,17 @@ def _work_rule_file(p):
     if agents is None:
         return GAP, "AGENTS.md missing", [(APPLY, "write AGENTS.md with the work block")]
     found = block.find(agents)
-    if not found:
-        return GAP, "baseline block missing in AGENTS.md", [(APPLY, "write the work block into AGENTS.md")]
     version = p.rules["version"]
-    if found[0] < version:
-        return WARNING, "baseline block is v%d, current is v%d" % (found[0], version), [(APPLY, "rewrite the baseline block to v%d" % version)]
-    if found[1] != block.render(p.rules, p.profile()):
-        return WARNING, "baseline block differs from the current rules", [(APPLY, "rewrite the baseline block to the current rules")]
+    causes = []
+    if not found:
+        causes.append((GAP, "baseline block missing in AGENTS.md", [(APPLY, "write the work block into AGENTS.md")]))
+    elif found[0] < version:
+        causes.append((WARNING, "baseline block is v%d, current is v%d" % (found[0], version), [(APPLY, "rewrite the baseline block to v%d" % version)]))
+    elif found[1] != block.render(p.rules, p.profile()):
+        causes.append((WARNING, "baseline block differs from the current rules", [(APPLY, "rewrite the baseline block to the current rules")]))
     if block.has_placeholders(agents):
-        return WARNING, "starter placeholders remain in AGENTS.md", [(YOU, "replace each starter placeholder in AGENTS.md with the project's own text")]
-    return PASS, "AGENTS.md alone, with the current work block v%d" % version
+        causes.append((WARNING, "starter placeholders remain in AGENTS.md", [(YOU, "replace each starter placeholder in AGENTS.md with the project's own text")]))
+    return _verdict(causes, "AGENTS.md alone, with the current work block v%d" % version)
 
 
 def _verdict(causes, ok):
@@ -117,189 +119,6 @@ def _rule_file_small(p):
     return _verdict(causes, "AGENTS.md has %d words and every path it names exists" % words)
 
 
-ON_KEY_RE = re.compile(r"""^(?:on|"on"|'on')\s*:(.*)$""")
-
-
-def _uncomment(line):
-    return re.sub(r"(^|\s)#.*$", "", line).rstrip()
-
-
-def _flow_items(body):
-    """The top-level names in the inside of a [list] or {map}: an item's text before its first colon."""
-    names, depth, part = [], 0, ""
-    for ch in body + ",":
-        depth += (ch in "[{") - (ch in "]}")
-        if ch == "," and depth == 0:
-            names.append(part.split(":")[0].strip().strip("'\""))
-            part = ""
-        else:
-            part += ch
-    return [n for n in names if n]
-
-
-def _walk_on(text):
-    """The events under a workflow's top-level on: key, in its word, [list], {map} or block form, as (event, value,
-    children): value is the text after the event's own colon and children the deeper lines under it. None when unread."""
-    lines = text.splitlines()
-    start = next((i for i, l in enumerate(lines) if ON_KEY_RE.match(l)), None)
-    if start is None:
-        return None
-    inline = _uncomment(ON_KEY_RE.match(lines[start]).group(1)).strip()
-    if inline[:1] in ("[", "{"):
-        if inline[-1:] != {"[": "]", "{": "}"}[inline[0]]:
-            return None
-        # A {map} may carry filters in nested braces, which the reader does not parse.
-        value = "?" if inline[0] == "{" and any(k in inline for k in FILTER_KEYS + OTHER_FILTER_KEYS) else ""
-        return [(e, value, []) for e in _flow_items(inline[1:-1])] or None
-    if inline:
-        return [(inline.strip("'\""), "", [])]
-    found, indent = [], None
-    for line in lines[start + 1:]:
-        body = _uncomment(line)
-        if not body.strip():
-            continue
-        depth = len(body) - len(body.lstrip())
-        # YAML lets a list under a key start at the key's own column; any other column-0 line is the next key.
-        if depth == 0 and not (body.startswith("-") and indent in (None, 0)):
-            break
-        indent = depth if indent is None else indent
-        if depth < indent:
-            break
-        if depth == indent:
-            item = body.strip()
-            if item.startswith("-"):
-                found.append((item[1:].strip().strip("'\""), "", []))
-            else:
-                name, _, value = item.partition(":")
-                found.append((name.strip().strip("'\""), value.strip(), []))
-        elif found:
-            found[-1][2].append(body)
-    return found or None
-
-
-def _flow_values(text):
-    text = text.strip()
-    if text[:1] == "[":
-        text = text[1:text.rfind("]")] if "]" in text else text[1:]
-    return [v.strip().strip("'\"") for v in text.split(",") if v.strip().strip("'\"")]
-
-
-FILTER_KEYS = ("branches", "branches-ignore", "tags")
-# Filters that narrow a run further; the reader does not model them, so an event that has one is unread.
-OTHER_FILTER_KEYS = ("types", "paths", "paths-ignore")
-
-
-def _filters(children):
-    """The lines under one event as {key: patterns}; a key the reader does not model is "?"."""
-    found = {}
-    for i, line in enumerate(children):
-        key, _, rest = line.strip().partition(":")
-        if key in OTHER_FILTER_KEYS:
-            found["?"] = []
-        if key not in FILTER_KEYS:
-            continue
-        rest = _uncomment(rest).strip()
-        if rest:
-            found[key] = _flow_values(rest)
-            continue
-        depth, values = len(line) - len(line.lstrip()), []
-        for after in children[i + 1:]:
-            if len(after) - len(after.lstrip()) < depth or not after.strip().startswith("-"):
-                break
-            values.append(after.strip()[1:].strip().strip("'\""))
-        found[key] = values
-    return found
-
-
-def workflow_triggers(text):
-    """Each event under a workflow's on: key with its filters, or None when the events are unread. An event whose
-    filters are not fully read, such as a value on its own line or a paths filter, carries the key "?"."""
-    walked = _walk_on(text)
-    if walked is None:
-        return None
-    triggers = {}
-    for event, value, children in walked:
-        filters = _filters(children)
-        # GitHub reads ?, + and [] in a branch pattern as repetition and a character class; the reader models none.
-        if any(c in pattern for key in ("branches", "branches-ignore") for pattern in filters.get(key, []) for c in "?+["):
-            filters["?"] = []
-        if value == "?" or (value and value not in ("{}", "[]", "null", "~")):
-            filters["?"] = []
-        triggers[event] = filters
-    return triggers
-
-
-# The events that give a pull request checks of their own. pull_request_target runs the base branch's workflow,
-# so a workflow in the pushed commit is not what runs there and it is no pull request check here.
-PR_EVENTS = {"pull_request", "merge_group"}
-DEFAULT_BRANCHES = ("main", "master")
-# Branch names the hook accepts, one per type, kept equal to the type list in hooks/pre-push: a push filter gives pull requests checks only when it lets them all in.
-PROBE_BRANCHES = tuple(t + "/x" for t in ("feat", "fix", "chore", "test", "refactor", "docs", "perf", "ci", "build", "inf", "tmp"))
-
-
-def _glob(pattern):
-    """GitHub's branch pattern as a regular expression: ** is any characters and * stays inside one path part.
-    A pattern with ?, + or [ never gets here: workflow_triggers marks its event unread."""
-    out, i = "", 0
-    while i < len(pattern):
-        two = pattern[i:i + 2]
-        if two == "**":
-            out, i = out + ".*", i + 2
-        elif pattern[i] == "*":
-            out, i = out + "[^/]*", i + 1
-        else:
-            out, i = out + re.escape(pattern[i]), i + 1
-    return out
-
-
-def _matches(patterns, branch):
-    """GitHub's reading of a branch list: patterns in order, a ! pattern takes a match back out."""
-    included = False
-    for pattern in patterns:
-        negated = pattern.startswith("!")
-        if re.fullmatch(_glob(pattern.removeprefix("!")), branch):
-            included = not negated
-    return included
-
-
-def _lets_in(filters, branch):
-    """True when the branches or branches-ignore filter lets a push or pull request on branch through."""
-    if "branches" in filters:
-        return _matches(filters["branches"], branch)
-    if "branches-ignore" in filters:
-        return not _matches([p for p in filters["branches-ignore"] if not p.startswith("!")], branch)
-    return "tags" not in filters
-
-
-def runs_on_pull_requests(text):
-    """True when a pull request to the default branch gets this workflow's checks: it runs on a pull request or a
-    merge group that takes the default branch, or on a push that every other branch gets. False when it does not; None when its events or filters are unread."""
-    triggers = workflow_triggers(text)
-    if triggers is None:
-        return None
-    unread = False
-    for event, filters in triggers.items():
-        if "?" in filters:
-            unread = unread or event in PR_EVENTS | {"push", "pull_request_target"}
-        elif event in PR_EVENTS:
-            if any(_lets_in(filters, b) for b in DEFAULT_BRANCHES):
-                return True
-        elif event == "push" and all(_lets_in(filters, b) for b in PROBE_BRANCHES):
-            return True
-    return None if unread else False
-
-
-def runs_on_default_branch(text):
-    """True when a push to the default branch runs this workflow; None when its events or filters are unread."""
-    triggers = workflow_triggers(text)
-    if triggers is None:
-        return None
-    filters = triggers.get("push")
-    if filters is None:
-        return False
-    return None if "?" in filters else any(_lets_in(filters, b) for b in DEFAULT_BRANCHES)
-
-
 WORKFLOW_RE = re.compile(r"^\.github/workflows/[^/]+\.ya?ml$")
 
 
@@ -367,7 +186,7 @@ def proof_owner(p):
     entries = test_entries(p)
     if not entries:
         return Proof("local", "the project names no test entry for the workflow to run", claimed=True)
-    lines = [_uncomment(l) for l in text.splitlines()]
+    lines = [uncomment(l) for l in text.splitlines()]
     if not any(runs_entry(line, entry) for entry in entries for line in lines):
         return Proof("local", "the claimed workflow %s does not run the test entry: %s" % (path, " or ".join(entries)), claimed=True)
     return Proof("ci", "%s runs the test entry on pull requests" % path, claimed=True, workflow=path,
@@ -417,18 +236,20 @@ def gate_problem(p):
     return None
 
 
-SHIM_FILE = HOME / "templates" / "pre-push.shim"
+def _hook_fix(p, name, writes):
+    """Who clears a problem with one shared hook: apply, unless the project's own hook is there or the shim only lacks
+    the executable bit, which apply does not rewrite. writes says what apply does for the hook."""
+    hook = p.root / ".githooks" / name
+    text = hook.read_text(encoding="utf-8") if hook.is_file() else None
+    if text is not None and "baseline" not in text:
+        return YOU, "read the project's own .githooks/%s, then replace it with templates/%s.shim; apply never overwrites it" % (name, name)
+    if text is not None and text != (HOME / "templates" / (name + ".shim")).read_text(encoding="utf-8") and not os.access(hook, os.X_OK):
+        return YOU, "make .githooks/%s executable with chmod +x" % name
+    return APPLY, writes
 
 
 def _shim_fix(p):
-    """Who clears a shim problem: apply, unless the project's own hook is there or the shim only lacks the executable bit, which apply does not rewrite."""
-    hook = p.root / ".githooks" / "pre-push"
-    text = hook.read_text(encoding="utf-8") if hook.is_file() else None
-    if text is not None and "baseline" not in text:
-        return YOU, "read the project's own .githooks/pre-push, then replace it with templates/pre-push.shim; apply never overwrites it"
-    if text is not None and text != SHIM_FILE.read_text(encoding="utf-8") and not os.access(hook, os.X_OK):
-        return YOU, "make .githooks/pre-push executable with chmod +x"
-    return APPLY, "write the .githooks/pre-push shim and set core.hooksPath to .githooks"
+    return _hook_fix(p, "pre-push", "write the .githooks/pre-push shim and set core.hooksPath to .githooks")
 
 
 def _gate_fix(p):
@@ -519,8 +340,9 @@ def _crew_push(p):
                        [(APPLY, "rewrite the baseline block so it carries %s" % ("the stop-for-review line" if p.is_work() else "the crew push line"))]))
     # Apply rewrites the one file that becomes AGENTS.md (the block replaced, then each run text): a line it leaves
     # standing, such as a plain push, or any line of a CLAUDE.md that stays beside an AGENTS.md, is the owner's.
-    source = "AGENTS.md" if p.read("AGENTS.md") is not None else "CLAUDE.md"
-    replaced = set(block.replace(dict(files)[source], p.rules, p.profile()).splitlines())
+    # A work apply writes the starter AGENTS.md and never touches CLAUDE.md, so only a personal project moves CLAUDE.md over.
+    source = "AGENTS.md" if p.read("AGENTS.md") is not None or p.is_work() else "CLAUDE.md"
+    replaced = set(block.replace(dict(files)[source], p.rules, p.profile()).splitlines()) if source in dict(files) else set()
     old = {APPLY: [], YOU: []}
     for name, text in files:
         lines = text.splitlines()
@@ -599,21 +421,27 @@ def commit_msg_problem(p):
 
 def _work_issue_first(p):
     found = block.find(p.read("AGENTS.md"))
-    if not (found and "Find the Jira issue first" in found[1]):
-        return GAP, "the Jira issue and branch rule is not in the baseline block", [(APPLY, "rewrite the baseline block so it carries the Jira issue and branch rule")]
+    causes = []
+    in_block = bool(found and "Find the Jira issue first" in found[1])
+    if not in_block:
+        causes.append((GAP, "the Jira issue and branch rule is not in the baseline block", [(APPLY, "rewrite the baseline block so it carries the Jira issue and branch rule")]))
     try:
         named = work.prefixes(p)
     except UsageError as error:
-        return GAP, str(error), [(PROFILE, "make branch_prefixes in .baseline/profile.json a list of text prefixes")]
-    if named is None:
-        seen = work.seen_prefixes(p)
-        hint = "; the project's branches use %s" % ", ".join(seen) if seen else ""
-        return GAP, "the profile names no branch_prefixes", [(PROFILE, "add them to .baseline/profile.json%s" % hint)]
-    problem = shim_problem(p) or commit_msg_problem(p)
-    if problem:
-        fix = _shim_fix(p) if shim_problem(p) else (APPLY, "write the .githooks/commit-msg shim, executable")
-        return GAP, "rule in the block, but the hooks would not check the Jira key: %s" % problem, [fix]
-    return PASS, "rule in the block; the hooks check branches with prefixes %s and each commit message for a Jira key" % ", ".join(named)
+        named = None
+        causes.append((GAP, str(error), [(PROFILE, "make branch_prefixes in .baseline/profile.json a list of text prefixes")]))
+    else:
+        if named is None:
+            seen = work.seen_prefixes(p)
+            hint = "; the project's branches use %s" % ", ".join(seen) if seen else ""
+            causes.append((GAP, "the profile names no branch_prefixes", [(PROFILE, "add them to .baseline/profile.json%s" % hint)]))
+    lead = "rule in the block, but the hooks would not check the Jira key" if in_block else "the hooks would not check the Jira key"
+    for problem, fix in ((shim_problem(p), _shim_fix(p)),
+                         (commit_msg_problem(p), _hook_fix(p, "commit-msg", "write the .githooks/commit-msg shim, executable"))):
+        if problem:
+            first = not any(c[1].startswith(lead) for c in causes)
+            causes.append((GAP, "%s: %s" % (lead, problem) if first else problem, [fix]))
+    return _verdict(causes, "rule in the block; the hooks check branches with prefixes %s and each commit message for a Jira key" % ", ".join(named or []))
 
 
 def _issue_first(p):

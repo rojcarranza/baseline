@@ -4,7 +4,7 @@ GAP       3 push-hook        .githooks/pre-push missing: write the .githooks/pre
 GAP       4 agent-no-push    no PreToolUse hook runs copilot-guard.py in Copilot's settings.json: run baseline guard --write
 GAP       5 no-secrets       .env is not ignored in .gitignore: add .env to .gitignore
 PASS      6 size-limit       0 files over 900 lines, none new or grown
-GAP       7 issue-first      the Jira issue and branch rule is not in the baseline block: rewrite the baseline block so it carries the Jira issue and branch rule
+GAP       7 issue-first      the Jira issue and branch rule is not in the baseline block; the hooks would not check the Jira key: .githooks/pre-push missing; .githooks/commit-msg missing: rewrite the baseline block so it carries the Jira issue and branch rule; write the .githooks/pre-push shim and set core.hooksPath to .githooks; write the .githooks/commit-msg shim, executable
 OFF       8 github-settings  a work project's host settings belong to the team: baseline reads none
 PASS      9 infisical        secrets live in the team's vault, named in the profile
 PASS     10 tests-lint       the gate runs test and lint

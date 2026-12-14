@@ -43,4 +43,5 @@ GAP (3)
 compliance: 5 of 9 rules met (55%)
 to do: 2 by baseline apply, 1 in the profile, 2 yours
 summary: 5 pass, 3 gap, 1 warning, 12 not yet
-next: run baseline apply . to write what it can, then run baseline compliance . again
+next: run baseline apply . to write what it can, then run baseline compliance .
+      again

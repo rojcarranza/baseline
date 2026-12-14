@@ -8,7 +8,7 @@ Each expected line is typed by hand.
 """
 import json
 
-from baselinelib.checks import (
+from baselinelib.workflow import (
     runs_on_default_branch,
     runs_on_pull_requests,
     workflow_triggers,
