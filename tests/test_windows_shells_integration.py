@@ -54,7 +54,7 @@ class Launcher(Sandbox):
         self.stub(stubs, "python3", 'echo "Python was not found; run without arguments to install from the Microsoft Store" >&2\nexit 49')
         self.stub(stubs, "python", 'exec "%s" "$@"' % Path(sys.executable).as_posix())
         result = self.start(stubs)
-        self.assertEqual((result.returncode, result.stdout.splitlines()[0], result.stderr), (0, FIRST_LINE, ""))
+        self.assertEqual((result.returncode, result.stdout.splitlines()[:1], result.stderr), (0, [FIRST_LINE], ""))
 
     def test_a_python_that_fails_the_version_check_is_passed_over(self):
         stubs = self.tmp / "bin"
@@ -62,7 +62,7 @@ class Launcher(Sandbox):
         self.stub(stubs, "python3", "exit 1")
         self.stub(stubs, "py", 'exec "%s" "$@"' % Path(sys.executable).as_posix())
         result = self.start(stubs)
-        self.assertEqual((result.returncode, result.stdout.splitlines()[0]), (0, FIRST_LINE))
+        self.assertEqual((result.returncode, result.stdout.splitlines()[:1], result.stderr), (0, [FIRST_LINE], ""))
 
     def test_py_is_never_handed_the_script_to_read_its_shebang(self):
         # py.exe reads a script's `#!/bin/sh` line as a Windows program path and fails with "Unable to create process".
@@ -71,7 +71,7 @@ class Launcher(Sandbox):
         self.stub(stubs, "py", 'case "$1" in -c) exec "%s" "$@" ;; *) echo "Unable to create process" >&2; exit 103 ;; esac'
                   % Path(sys.executable).as_posix())
         result = self.start(stubs)
-        self.assertEqual((result.returncode, result.stdout.splitlines()[0], result.stderr), (0, FIRST_LINE, ""))
+        self.assertEqual((result.returncode, result.stdout.splitlines()[:1], result.stderr), (0, [FIRST_LINE], ""))
 
     def test_no_usable_python_says_what_was_tried(self):
         stubs = self.tmp / "bin"

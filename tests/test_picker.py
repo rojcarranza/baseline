@@ -236,7 +236,7 @@ class WindowsPython(Picker):
         stub.chmod(0o755)
         with mock.patch.dict(os.environ, {"PATH": str(git_bash)}):
             with mock.patch.object(picker, "WINDOWS", True):
-                self.assertEqual(picker._shell(), str(stub))
+                self.assertEqual(os.path.normcase(picker._shell()), os.path.normcase(str(stub)))
             with mock.patch.object(picker, "WINDOWS", False):
                 self.assertEqual(picker._shell(), "/bin/sh")
 
