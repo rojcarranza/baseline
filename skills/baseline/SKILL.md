@@ -100,10 +100,11 @@ Read before you change anything.
    Use the language's own source:
    - Python: coverage.py, writing LCOV; add `patch = subprocess` to its config for a command line tool the tests start through a subprocess.
    - JavaScript and TypeScript: Vitest or Jest coverage (V8 or Istanbul) with the `lcov` reporter, or c8.
-   - Go: `go test -coverprofile`, which is built in.
+   - Go: `go test` writing a cover profile, which is built in.
    - Rust: cargo-llvm-cov, writing LCOV; baseline doctor lists it, and it is the owner's to install.
    - Swift: `swift test` with code coverage enabled, then `llvm-cov export` to LCOV.
    - Java with Maven: JaCoCo, whose `jacoco.xml` the program reads.
+   Add the coverage file and the coverage tool's data files, such as `.coverage`, to `.gitignore`: the gate refuses a working copy with untracked files, and rule 21 is a gap until git ignores the coverage file.
    Measure only where the full suite runs, never on the picker's subset.
    A project whose proof is `ci` runs `baseline coverage` as a workflow step after the test entry, with the full git history fetched; write that step, and the proof-owner reader confirms it as it confirms the test entry.
    A local project whose gate runs its full `test_command` has that run write the coverage file.

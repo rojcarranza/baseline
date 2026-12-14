@@ -52,8 +52,10 @@ def _go(text):
 
 
 def _jacoco(text):
-    files = {}
-    for package in ET.fromstring(text).iter("package"):
+    files, root = {}, ET.fromstring(text)
+    if root.tag != "report":
+        raise UsageError("the XML coverage file is %s, not JaCoCo: write JaCoCo's jacoco.xml, or LCOV" % root.tag)
+    for package in root.iter("package"):
         for source in package.iter("sourcefile"):
             name = "%s/%s" % (package.get("name"), source.get("name")) if package.get("name") else source.get("name")
             lines = files.setdefault(name, {})
@@ -79,9 +81,16 @@ def read(text):
 
 def find(files, rel):
     """The coverage entry for a repository path. Tools write absolute, module or package-relative names, so a
-    name matches when one ends at a folder boundary of the other; the longest name wins."""
-    found = [n for n in files if n == rel or n.endswith("/" + rel) or rel.endswith("/" + n)]
-    return files[max(found, key=len)] if found else None
+    name matches when one ends at a folder boundary of the other. An exact name wins; then the shortest longer name,
+    which is the nearest to the project's top; then the longest shorter name. A deeper file of the same name
+    (conftest.py and tests/conftest.py) is never taken for the one asked about."""
+    if rel in files:
+        return files[rel]
+    longer = [n for n in files if n.endswith("/" + rel)]
+    if longer:
+        return files[min(longer, key=len)]
+    shorter = [n for n in files if rel.endswith("/" + n)]
+    return files[max(shorter, key=len)] if shorter else None
 
 
 def changed_lines(root, ref):
@@ -90,6 +99,7 @@ def changed_lines(root, ref):
     if fork.returncode != 0:
         raise UsageError("this branch shares no history with %s" % ref)
     diff = git(root, "-c", "core.quotepath=false", "diff", "-U0", "--no-color", "--no-ext-diff",
+               "--src-prefix=a/", "--dst-prefix=b/",
                fork.stdout.strip(), "HEAD").stdout
     changed, path = {}, None
     for raw in diff.splitlines():
@@ -105,7 +115,8 @@ def marks(text):
     """Return (marks, unreasoned): marks maps the anchor line of each baseline:no-cover marker to (reason, set of
     left-out lines); unreasoned lists marker lines with no reason, which leave nothing out.
     A marker after code marks that line. A marker alone on a comment marks the next code line. A marked line that
-    ends in a colon or an opening brace marks its body too: the lines indented deeper than it."""
+    ends in a colon or an opening brace marks its body too: the lines indented deeper than it, and for a brace
+    the closing line."""
     lines = text.splitlines()
     found, unreasoned = {}, []
     for index, line in enumerate(lines):
@@ -126,10 +137,15 @@ def marks(text):
         left = {anchor + 1}
         if code.endswith((":", "{")):
             indent = len(lines[anchor]) - len(lines[anchor].lstrip())
+            end = len(lines)
             for i in range(anchor + 1, len(lines)):
                 if lines[i].strip() and len(lines[i]) - len(lines[i].lstrip()) <= indent:
+                    end = i
                     break
                 left.add(i + 1)
+            # LLVM and V8 count the closing brace as a line of the block.
+            if code.endswith("{") and end < len(lines) and lines[end].lstrip().startswith("}"):
+                left.add(end + 1)
         found[anchor + 1] = (reason, left)
     return found, unreasoned
 

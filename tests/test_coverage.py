@@ -63,6 +63,7 @@ class Change(base.Sandbox):
         run(work, "git", "push", "-q", "origin", "main")
         run(work, "git", "checkout", "-qb", "inf/change")
         place(SAMPLES / kind / "head", work)
+        (work / ".gitignore").write_text(FILES[kind] + "\n")
         (work / ".baseline").mkdir()
         (work / ".baseline" / "profile.json").write_text(json.dumps(
             {"test_command": PYTHON_TESTS, "coverage_file": FILES[kind], **(profile or {})}))
@@ -105,6 +106,12 @@ class Reports(Change):
             "note: not in the coverage file: src/test/java/app/CalcTest.java",
             "total: 62.5% of 8 lines in the coverage file run; printed, never gated",
             NEXT, ""])))
+
+    def test_a_diff_prefix_setting_does_not_hide_the_changed_lines(self):
+        work = self.change("python")
+        env = {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "diff.noprefix", "GIT_CONFIG_VALUE_0": "true"}
+        self.assertEqual(baseline(work, "coverage", env=env).stdout, baseline(work, "coverage").stdout)
+        self.assertIn("untested: calc.py:10", baseline(work, "coverage", env=env).stdout)
 
     def test_the_default_branch_itself_has_no_changed_lines(self):
         work = self.change("python")
@@ -179,6 +186,17 @@ class Unmeasurable(Change):
 
 
 class Marks(unittest.TestCase):
+    def test_a_marker_on_a_brace_block_leaves_out_its_closing_brace_which_llvm_and_v8_count(self):
+        text = "\n".join([
+            "fn drive() {",
+            "    if windows() {  " + MARK.replace("# ", "// ") + " windows only",
+            "        a();",
+            "    }",
+            "    b();",
+            "}",
+            ""])
+        self.assertEqual(coverage.marks(text), ({2: ("windows only", {2, 3, 4})}, []))
+
     def test_a_marker_alone_on_a_comment_marks_the_next_code_block_by_indent(self):
         text = joined([
             "def drive():",
@@ -203,6 +221,19 @@ class Marks(unittest.TestCase):
 
 
 class Read(unittest.TestCase):
+    def test_a_cobertura_xml_is_refused_not_read_as_an_empty_jacoco_report(self):
+        with self.assertRaises(UsageError) as raised:
+            coverage.read((SAMPLES / "python" / "coverage.xml").read_text())
+        self.assertEqual(str(raised.exception), "the XML coverage file is coverage, not JaCoCo: write JaCoCo's jacoco.xml, or LCOV")
+
+    def test_a_file_name_matches_exactly_before_any_deeper_file_of_the_same_name(self):
+        files = {"tests/conftest.py": {1: 0}, "conftest.py": {1: 1}, "/abs/proj/conftest.py": {1: 5}}
+        self.assertEqual(coverage.find(files, "conftest.py"), {1: 1})
+        deeper = {"mod/cmd/x/main.go": {1: 0}, "mod/main.go": {1: 1}}
+        self.assertEqual(coverage.find(deeper, "main.go"), {1: 1})
+        self.assertEqual(coverage.find({"lib.rs": {1: 1}, "a/lib.rs": {1: 2}}, "crates/a/lib.rs"), {1: 2})
+
+
     def test_a_jacoco_file_is_named_by_package_and_source(self):
         files = coverage.read((SAMPLES / "java" / "jacoco.xml").read_text())
         self.assertEqual(files, {"app/Calc.java": {3: 0, 5: 4, 9: 2, 10: 0, 12: 4, 16: 2, 17: 0, 19: 2}})
@@ -262,7 +293,7 @@ class Gate(Change):
     def test_a_test_run_that_wrote_no_coverage_file_is_a_note_never_a_stale_reading(self):
         work = self.gate_project({"test_command": "true"})
         shutil.copy(SAMPLES / "python" / "coverage.lcov", work / "coverage.lcov")
-        run(work, "git", "add", "-A")
+        run(work, "git", "add", "-Af")
         run(work, "git", "commit", "-qm", "chore: a committed coverage file from an earlier run")
         result = baseline(work, "gate")
         self.assertEqual(result.returncode, 0, result.stdout)
@@ -321,6 +352,12 @@ class Rule(Change):
         for name, file in (("up", "../coverage.lcov"), ("abs", "/tmp/coverage.lcov")):
             self.assertEqual(self.line(self.change("python", {"coverage_file": file}, name=name)),
                              "GAP      21 line-coverage    coverage_file in .baseline/profile.json must be a file path inside the project")
+
+    def test_a_coverage_file_git_does_not_ignore_is_a_gap_because_the_gate_would_refuse_the_next_run(self):
+        work = self.change("python")
+        (work / ".gitignore").write_text("")
+        self.assertEqual(self.line(work), "GAP      21 line-coverage    git does not ignore coverage.lcov: add it, and the "
+                         "coverage tool's data files, to .gitignore, or the gate refuses the next run")
 
     def test_a_local_gate_that_runs_the_full_suite_passes(self):
         self.assertEqual(self.line(self.change("python")), "PASS     21 line-coverage    "

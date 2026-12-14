@@ -567,6 +567,8 @@ def _changed_line_coverage(p):
         return PASS, "changed-line coverage: %s" % file
     if PurePosixPath(file).is_absolute() or ".." in PurePosixPath(file).parts:
         return GAP, "coverage_file in .baseline/profile.json must be a file path inside the project"
+    if git(p.root, "check-ignore", "-q", file, check=False).returncode != 0:
+        return GAP, "git does not ignore %s: add it, and the coverage tool's data files, to .gitignore, or the gate refuses the next run" % file
     if proof.owner == "ci":
         if not proof.coverage_step:
             return GAP, "the claimed workflow %s does not run %s after the test entry" % (proof.workflow, COVERAGE_ENTRY)
