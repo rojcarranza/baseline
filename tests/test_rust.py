@@ -213,7 +213,8 @@ class Picker(base.Sandbox):
         work = rust(self, {"test_command": NEXTEST, "test_picker": "baseline tests", "picker": {
             "test_files": ["tests/*.rs"], "run": "echo {tests}", "run_all": "echo all", "budget_seconds": 60}},
             {"src/store.rs": "pub fn put() {}\n", "tests/store.rs": "use app::store;\n#[test]\nfn puts() { assert!(true); }\n",
-             "tests/other.rs": "#[test]\nfn other() { assert!(true); }\n"})
+             "tests/other.rs": "#[test]\nfn other() { assert!(true); }\n",
+             "tests/common/mod.rs": "pub fn store() {}\n"})
         # The picker reads its settings from the default branch, so they must be pushed there first.
         run(work, "git", "push", "-q", "origin", "main")
         run(work, "git", "checkout", "-q", "-b", "feat/store")
@@ -224,6 +225,7 @@ class Picker(base.Sandbox):
         self.assertIn("  tests/store.rs: reads src/store.rs", out)
         self.assertIn("--test store", out)
         self.assertNotIn("--test other", out)
+        self.assertNotIn("--test common", out)
         write(work, {"Cargo.toml": "[package]\nname = \"app\"\nversion = \"0.2.0\"\n"})
         run(work, "git", "commit", "-qam", "chore: bump")
         self.assertIn("tests: runs everything: Cargo.toml is shared setup", baseline(work, "tests").stdout)
