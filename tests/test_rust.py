@@ -152,6 +152,24 @@ class TestSearches(base.Sandbox):
             "fail: test-process is not on the list yet and has 1 findings; fix them, or run baseline apply . to list today's",
         ])
 
+    def test_a_sleep_in_a_test_helper_of_tests_is_found_because_the_whole_file_is_test_code(self):
+        files = {"tests/common/mod.rs": "pub fn settle() {\n    std::thread::sleep(std::time::Duration::from_millis(5));\n}\n",
+                 "tests/cli.rs": "fn helper() {\n    std::thread::sleep(std::time::Duration::from_millis(5));\n}\n"}
+        self.assertEqual(self.findings(files), [
+            "fail: test-sleep tests/cli.rs:2 std::thread::sleep(std::time::Duration::from_millis(5));",
+            "fail: test-sleep tests/common/mod.rs:2 std::thread::sleep(std::time::Duration::from_millis(5));",
+            "fail: test-sleep is not on the list yet and has 2 findings; fix them, or run baseline apply . to list today's",
+        ])
+
+    def test_a_nextest_retry_setting_is_refused_and_a_zero_count_is_not(self):
+        """Intent: README says test-retry refuses every retry setting; nextest is the runner roj plans."""
+        two = self.findings({".config/nextest.toml": "[profile.default]\nretries = 2\n"})
+        self.assertEqual(two, [
+            "fail: test-retry .config/nextest.toml:2 retries = 2",
+            "fail: test-retry .config/nextest.toml has 1 test retry settings; fix the test where the fault is, never retry it",
+        ])
+        self.assertEqual(self.findings({".config/nextest.toml": "[profile.default]\nretries = 0\n"}), [])
+
     def test_a_retry_setting_in_a_test_function_is_refused_and_one_in_product_code_is_not(self):
         files = {"src/lib.rs": 'pub fn flag() -> &\'static str {\n    "RERUN_FLAG"\n}\n',
                  "tests/retry.rs": '#[test]\nfn runs() {\n    assert!(true);\n    let _flag = "RERUN_FLAG";\n}\n'}

@@ -144,7 +144,7 @@ def _line_search(check, table, rel, lines):
 
 # Files that hold a test runner's settings, where a retry count is a test retry and not the product's own.
 TEST_CONFIG = re.compile(r"^((vitest|jest|playwright|cypress|karma)\.config\.\w+|\.mocharc.*|package\.json|pytest\.ini"
-                         r"|pyproject\.toml|setup\.cfg|tox\.ini|.*\.xctestplan"
+                         r"|pyproject\.toml|setup\.cfg|tox\.ini|.*\.xctestplan|nextest\.toml"
                          r"|pom\.xml|maven\.config|junit-platform\.properties)$")
 # Switches that mean nothing but a retry: pytest-rerunfailures, flaky, Jest, Mocha, gotestsum and Xcode.
 RETRY_SWITCH = re.compile(r"--reruns\b|pytest-rerunfailures|pytest\.mark\.flaky|^\s*@flaky\b|\bjest\.retryTimes\("
@@ -255,6 +255,12 @@ def _no_assert(rel, lines):
     start_re, assert_re = TEST_START.get(kind), ASSERTS.get(kind)
     if not start_re:
         return []
+    if kind == ".rs":
+        return [("test-asserts", rel, number, "%s asserts nothing" % name)
+                for number, name, body, attributes in rust_tests(lines)
+                # #[should_panic] sits above the function, outside its body.
+                if "should_panic" not in attributes and not re.search(assert_re, "\n".join(body))
+                and "baseline:allow-test-asserts" not in body[0]]
     found = []
     for number, line in enumerate(lines, 1):
         match = start_re.match(line)
@@ -265,8 +271,6 @@ def _no_assert(rel, lines):
             continue
         if kind == ".java" and not _junit_method(lines, number - 1):
             continue
-        if kind == ".rs":
-            continue
         if kind == ".py":
             body, name = _indent_body(lines, number - 1, len(match.group(1))), match.group(2)
         else:
@@ -274,12 +278,6 @@ def _no_assert(rel, lines):
             name = match.group(2) if kind == "js" else match.group(1)
         if not re.search(assert_re, "\n".join(body[1:] if kind == ".py" else body)):
             found.append(("test-asserts", rel, number, "%s asserts nothing" % name))
-    if kind == ".rs":
-        for number, name, body, attributes in rust_tests(lines):
-            # #[should_panic] sits above the function, outside its body.
-            if "should_panic" not in attributes and not re.search(assert_re, "\n".join(body)) \
-                    and "baseline:allow-test-asserts" not in body[0]:
-                found.append(("test-asserts", rel, number, "%s asserts nothing" % name))
     return found
 
 
@@ -387,8 +385,8 @@ def search(project, planned=None):
             found += _sentences(rel, lines)
             continue
         searched = lines
-        if is_rust:
-            # Only the marked test functions are test code; the line numbers stay those of the file.
+        if is_rust and not is_test(rel):
+            # Outside tests/ only the marked test functions are test code; the line numbers stay those of the file.
             searched = [""] * len(lines)
             for number, _, body, _ in rust_tests(lines):
                 searched[number - 1:number - 1 + len(body)] = body

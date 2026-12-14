@@ -235,9 +235,10 @@ The six searches:
 | `test-sleep` | A fixed sleep; a test waits for state instead | All tests |
 | `test-process` | A test that starts a program | Unit tests; UI, end-to-end and integration folders may |
 | `ui-structure` | A control found by its place on screen, not its name or role | UI and end-to-end tests |
-| `test-retry` | A test retry setting, such as pytest reruns, a Jest or Vitest retry count, Xcode's retry on failure or Surefire's `rerunFailingTestsCount` above 0; never listed, so each one fails | Tests and test runner settings |
+| `test-retry` | A test retry setting, such as pytest reruns, a Jest or Vitest retry count, Xcode's retry on failure, Surefire's `rerunFailingTestsCount` above 0 or a `retries` setting in cargo-nextest's `nextest.toml`; never listed, so each one fails | Tests and test runner settings |
 
-In Rust every search reaches a file only inside the functions marked `#[test]` or `#[tokio::test]`, since the product's own code may sleep, start programs or hold retry text.
+In Rust a file in `tests/` or named `*_test.rs` is searched whole, helpers included.
+Any other Rust file is searched only inside the functions marked `#[test]` or `#[tokio::test]`, since the product's own code may sleep, start programs or hold retry text.
 A file in the crate's `tests/` folder is an integration test, which may start programs; a `tests` folder under `src` is unit test code.
 
 A line that must stay takes the marker `baseline:allow-<search>`, such as `baseline:allow-test-sleep`.
