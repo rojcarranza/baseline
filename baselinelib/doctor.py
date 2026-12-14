@@ -38,8 +38,8 @@ def shell_command(name):
     """Where the command name is on PATH, or None.
 
     Windows Python's shutil.which finds a name only with a PATHEXT extension, such as .EXE or .CMD, but Git Bash also
-    starts a file with no extension by its first bytes. This takes such a file only when it begins with #!, the form
-    the copy's bin/baseline and install.sh's two-line script take."""
+    counts a file with no extension as executable by its first bytes. This takes such a file only when it begins with
+    #!, the form the copy's bin/baseline and install.sh's two-line script take."""
     found = shutil.which(name)
     if found or sys.platform != "win32":
         return found
