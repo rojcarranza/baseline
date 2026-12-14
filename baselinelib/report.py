@@ -117,6 +117,6 @@ def grouped(results, next_text, columns, color, fixes=False):
                                        subsequent_indent=" " * indent, break_long_words=False, break_on_hyphens=False)
     counts = tally(results, lambda s, text: paint(COLORS[s], text) if any(r[2] == s for r in results) else text)
     ending = [paint("1", "compliance:") + " " + figure_text(results), todo_text(results)] if fixes else []
-    # One column short of the window: a Windows console wraps a line that fills its last column, which splits the step mid-sentence.
-    steps = textwrap.wrap("next: " + next_text, columns - 1, subsequent_indent="      ", break_long_words=False, break_on_hyphens=False)
+    # A next step longer than the window breaks at a word, like every other line; the floor keeps a window of one column from reaching textwrap as width 0.
+    steps = textwrap.wrap("next: " + next_text, max(columns, MIN_MESSAGE), subsequent_indent="      ", break_long_words=False, break_on_hyphens=False)
     return lines + [""] + ending + [paint("1", "summary:") + " " + counts] + [paint("1", step) for step in steps]
