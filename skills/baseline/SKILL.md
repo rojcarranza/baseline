@@ -291,7 +291,8 @@ Nothing about an employer goes into the profile, the rule file or the pull reque
    On the default branch, stop and ask the owner for it; never create a branch and never switch to one yourself.
 5. **Check, then apply.**
    Run the check command, then the apply command.
-   In a work project apply writes the pieces and leaves them uncommitted and unstaged, and prints the commit message to use, which starts with the key.
+   In a work project apply writes the pieces and leaves them uncommitted and unstaged, and prints the command that commits them, with a message that starts with the key.
+   Each run names every piece still uncommitted, so the last run's command is the one to show the owner.
    Read its output.
 6. **Tailor.**
    Fill the starter placeholders in `AGENTS.md` as step 7 says, uncommitted.
@@ -302,7 +303,7 @@ Nothing about an employer goes into the profile, the rule file or the pull reque
    Do not edit the Copilot settings yourself.
 8. **Stop for the review.**
    Never commit, push, open a pull request or skip a git hook; the Copilot guard refuses an agent commit, push, merge, pull, rebase, revert, cherry-pick or am in a work project.
-   Run the check again, show the owner `git status` and the message the program printed, and stop.
+   Run the check again, show the owner `git status` and the commit command the last apply printed, and stop.
    The owner reads every change, commits, runs the gate, pushes and opens the pull request by hand.
 
 Report in this order: what you found, what the program wrote, what you wrote, what is left for the owner.

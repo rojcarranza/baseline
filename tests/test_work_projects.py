@@ -96,10 +96,11 @@ class WorkReports(WorkSandbox):
         self.assertEqual(run(work, "git", "diff", "--cached", "--name-only").stdout, "")
         self.assertIn("nothing was staged or committed: review the changes on %s first" % BRANCH, applied.stdout)
         self.assertIn('git commit -m "PROJ-123 - Set up baseline"', applied.stdout)
-        # Unrelated work in progress must not be staged: the command names the written files, never -A.
+        # Unrelated work in progress must not be staged: the command names apply's own pieces, never -A.
         self.assertNotIn("git add -A", applied.stdout)
-        self.assertIn("git add -- .baseline-lint-known .baseline-long-files .baseline/profile.json .gitattributes .githooks/commit-msg "
-                      ".githooks/pre-push .gitignore AGENTS.md", applied.stdout)
+        # The sample's profile is already committed, so only the pieces apply wrote are left to add.
+        self.assertIn("git add -- .baseline-lint-known .baseline-long-files .gitattributes .githooks/commit-msg "
+                      ".githooks/pre-push .gitignore AGENTS.md &&", applied.stdout)
         self.assertEqual(sorted(l[3:] for l in self.status(work)),
                          sorted([".baseline-lint-known", ".baseline-long-files", ".gitattributes", ".githooks/commit-msg",
                                  ".githooks/pre-push", ".gitignore", "AGENTS.md"]))
@@ -117,6 +118,53 @@ class WorkReports(WorkSandbox):
         second = self.baseline(work, "apply")
         self.assertIn("nothing to do", second.stdout)
         self.assertEqual(self.status(work), state)
+
+    def test_every_apply_names_every_uncommitted_piece_so_its_command_commits_the_whole_setup(self):
+        """Intent: issue #104, a bug fix. Following the README's "Use at work" steps after a second apply, the command a
+        later run printed named only the files that run wrote; it left the earlier pieces uncommitted and the gate refused."""
+        work = self.make(files={k: v for k, v in FILES.items() if k != ".baseline/profile.json"})
+        # The skill writes the profile, uncommitted, before the first apply. Its lint step first exits 1 without naming
+        # a file and line, so apply keeps the step off the lint list and asks for a fix.
+        profile = work / ".baseline" / "profile.json"
+        profile.parent.mkdir()
+        profile.write_bytes((json.dumps({**PROFILE, "lint_steps": {"checkstyle": "false mvn -B -q checkstyle:check"}}, indent=2) + "\n").encode())
+        self.baseline(work, "guard", "--write")
+        self.baseline(work, "apply")
+        commit = ('next: after your review, run: git add -- .baseline-lint-known .baseline-long-files .baseline/profile.json '
+                  '.gitattributes .githooks/commit-msg .githooks/pre-push .gitignore AGENTS.md '
+                  '&& git add --chmod=+x .githooks/pre-push .githooks/commit-msg && git commit -m "PROJ-123 - Set up baseline"\n')
+        review = "nothing was staged or committed: review the changes on %s first\n" % BRANCH
+        broken = ("needs you: lint step checkstyle exited 1 without naming a file and line, so its entries on .baseline-lint-known "
+                  "stay as they were; fix it, then run apply again\n"
+                  "gap remains: lint-steps - step:checkstyle not on .baseline-lint-known yet: run baseline apply . to list today's findings\n")
+        self.assertEqual(self.baseline(work, "apply").stdout,
+                         "nothing to do: every piece apply writes is already in place\n" + review + broken + commit)
+        # The fixed step names its finding the way Checkstyle does, so this run writes the lint list alone.
+        finding = "echo '[WARN] src/main/java/example/Totals.java:4:5: Missing a Javadoc comment. [MissingJavadocMethod]'"
+        profile.write_bytes((json.dumps({**PROFILE, "lint_steps": {"checkstyle": finding + "; false mvn -B -q checkstyle:check"}}, indent=2) + "\n").encode())
+        later = self.baseline(work, "apply")
+        self.assertEqual(later.stdout, "wrote .baseline-lint-known\n" + review + commit)
+        done = run(work, "sh", "-c", later.stdout.splitlines()[-1][len("next: after your review, run: "):], env=self.env)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(self.status(work), [])
+        gate = self.baseline(work, "gate")
+        self.assertEqual(gate.returncode, 0, gate.stdout)
+        self.assertEqual(self.baseline(work, "apply").stdout,
+                         "nothing to do: every piece apply writes is already in place\n"
+                         "next: review the branch, then push through the gate\n")
+
+    def test_the_commit_command_never_names_unrelated_work_in_progress(self):
+        """Intent: issue #104. The command names only the pieces apply owns, so the owner's other edits stay theirs."""
+        work = self.make()
+        (work / "src/main/java/example/Totals.java").write_bytes(FILES["src/main/java/example/Totals.java"].replace("a + b", "b + a").encode())
+        (work / "notes.txt").write_bytes(b"Ask the team about the totals rounding.\n")
+        line = self.baseline(work, "apply").stdout.splitlines()[-1]
+        self.assertEqual(line, 'next: after your review, run: git add -- .baseline-lint-known .baseline-long-files .gitattributes '
+                               '.githooks/commit-msg .githooks/pre-push .gitignore AGENTS.md '
+                               '&& git add --chmod=+x .githooks/pre-push .githooks/commit-msg && git commit -m "PROJ-123 - Set up baseline"')
+        done = run(work, "sh", "-c", line[len("next: after your review, run: "):], env=self.env)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(self.status(work), [" M src/main/java/example/Totals.java", "?? notes.txt"])
 
     def test_apply_on_the_default_branch_stops_and_asks_for_a_keyed_branch(self):
         work = self.make(branch=None)

@@ -220,6 +220,14 @@ def _work_branch(p):
 
 HOOK_FILES = (".githooks/pre-push", ".githooks/commit-msg")
 WORK_MESSAGE = "%s - Set up baseline"
+# The files a work setup commits: what plan writes there, and the profile the skill writes beside them.
+WORK_PIECES = ("AGENTS.md", ".gitignore", ".gitattributes") + HOOK_FILES + (size.LIST_FILE, lint.LIST_FILE, ".baseline/profile.json")
+
+
+def _uncommitted(p, paths):
+    """The paths that differ from HEAD, staged, unstaged or untracked, sorted; git ignores a path that matches nothing."""
+    out = git(p.root, "status", "--porcelain", "-z", "--no-renames", "--untracked-files=all", "--", *paths).stdout
+    return sorted({entry[3:] for entry in out.split("\0") if entry})
 
 
 def _keyed_branch(p):
@@ -238,7 +246,8 @@ def _keyed_branch(p):
 
 def _run_work(p, out):
     """A work project is reviewed by its owner before anything is committed: apply writes the pieces, stages and
-    commits nothing, and prints the message to commit with, which starts with the key the branch carries."""
+    commits nothing, and each run prints the command that commits every piece still uncommitted, with a message
+    that starts with the key the branch carries."""
     if checks.copilot_instructions_text(p):
         raise UsageError("%s holds text: decide with the team where the rules live, move what stays into AGENTS.md, "
                          "then run apply again; nothing was written" % checks.COPILOT_INSTRUCTIONS)
@@ -255,21 +264,22 @@ def _run_work(p, out):
     if not hooks_set:
         git(p.root, "config", "--local", "core.hooksPath", ".githooks")
         out("set core.hooksPath to .githooks in this working copy")
+    # A later run may write one piece while earlier ones still wait, so the list is every piece that differs from
+    # HEAD, never only this run's. Only pieces are named, so unrelated work in progress is never staged.
+    pieces = _uncommitted(p, sorted(set(WORK_PIECES) | set(changes)))
     if not changes and hooks_set:
         out("nothing to do: every piece apply writes is already in place")
-    else:
+    if pieces:
         out("nothing was staged or committed: review the changes on %s first" % branch)
     for note in notes:
         out("needs you: " + note)
     gaps = [r for r in checks.run(p) if r[2] == checks.GAP]
     for number, rule_id, _, detail in gaps:
         out("gap remains: %s - %s" % (rule_id, detail))
-    if changes:
+    if pieces:
         # Git for Windows clones with core.fileMode=false, which stages a hook as 100644 and so skips it elsewhere.
-        # Only what apply wrote and the profile are named, so unrelated work in progress is never staged.
-        staged = sorted(set(changes) | ({".baseline/profile.json"} if p.exists(".baseline/profile.json") else set()))
         out("next: after your review, run: git add -- %s && git add --chmod=+x %s && git commit -m \"%s\""
-            % (" ".join(staged), " ".join(HOOK_FILES), WORK_MESSAGE % key))
+            % (" ".join(pieces), " ".join(HOOK_FILES), WORK_MESSAGE % key))
     elif gaps or notes:
         out("next: fix what is listed, then run: baseline check .")
     else:
