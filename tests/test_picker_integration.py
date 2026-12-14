@@ -5,6 +5,7 @@ working copy the gate then removes.
 """
 import signal
 import subprocess
+import sys
 
 from tests.fixtures import BASELINE
 from tests.test_picker import PYTHON, PYTHON_PICKER, Picker
@@ -20,7 +21,7 @@ class Stopped(Picker):
         self.change(work, {"app/calc.py": "def add(a, b):\n    return b + a\n"})
         for number in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
             with self.subTest(signal=number.name):
-                picker = subprocess.Popen(["python3", "-I", "-B", str(BASELINE), "tests"], cwd=work, text=True,
+                picker = subprocess.Popen([sys.executable, "-I", "-B", str(BASELINE), "tests"], cwd=work, text=True,
                                           stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
                 line = ""
                 while not line.startswith("runner "):

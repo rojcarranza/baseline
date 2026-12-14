@@ -6,7 +6,7 @@ import stat
 import subprocess
 
 from . import block, checks, lint, size
-from .project import HOME, UsageError, git
+from .project import HOME, UsageError, git, write_lf
 
 BRANCH = "chore/baseline-setup"
 
@@ -57,6 +57,23 @@ def _gitignore(p):
     if text and not text.endswith("\n"):
         text += "\n"
     return {".gitignore": text + ".env\n"}
+
+
+# A shim checked out with CRLF fails with "/bin/sh^M: bad interpreter", which a Windows clone made with
+# core.autocrlf=true does without this line.
+HOOK_EOL = ".githooks/* text eol=lf"
+EOL_PATTERNS = ("*", ".githooks/*", "/.githooks/*", ".githooks/pre-push", "/.githooks/pre-push")
+
+
+def _gitattributes(p):
+    text = p.read(".gitattributes") or ""
+    for line in text.splitlines():
+        words = line.split()
+        if words and words[0] in EOL_PATTERNS and "eol=lf" in words[1:]:
+            return {}
+    if text and not text.endswith("\n"):
+        text += "\n"
+    return {".gitattributes": text + HOOK_EOL + "\n"}
 
 
 def _agent_settings(p, notes):
@@ -128,7 +145,7 @@ def _gate_hook(p, notes):
 
 def _install_gate_hook(path):
     tmp = path.with_name("pre-push.baseline-tmp")
-    tmp.write_text((HOME / "templates" / "pre-push.shim").read_text())
+    write_lf(tmp, (HOME / "templates" / "pre-push.shim").read_text())
     tmp.chmod(0o755)
     tmp.replace(path)
 
@@ -137,7 +154,7 @@ def plan(p):
     """Return (changes, notes): files to write and what needs you."""
     notes = []
     changes = {}
-    for part in (_rule_files(p, notes), _gitignore(p), _agent_settings(p, notes), _hook(p, notes)):
+    for part in (_rule_files(p, notes), _gitignore(p), _gitattributes(p), _agent_settings(p, notes), _hook(p, notes)):
         changes.update(part)
     # The long-file list depends on code files only, so it is planned from the current tree.
     changes.update(_long_files(p))
@@ -213,7 +230,7 @@ def run(p, out):
         for rel, text in sorted(changes.items()):
             path = p.root / rel
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(text)
+            write_lf(path, text)
             if rel == ".githooks/pre-push":
                 path.chmod(path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
             out("wrote %s" % rel)

@@ -8,7 +8,7 @@ import subprocess
 from pathlib import Path
 
 from . import scan, size
-from .project import UsageError
+from .project import UsageError, write_lf
 
 LIST_FILE = ".baseline-lint-known"
 HEADER = ("# Lint findings when each check was first listed: check, tab, path, tab, findings.\n"
@@ -513,7 +513,7 @@ def fix_sentences(project, out):
     # spares the owner. Which finding in a failing file is new is unknown, so a failing file is split whole.
     for rel in sorted({f[1] for f in failing}):
         path = project.root / rel
-        path.write_text(split_sentences(path.read_text()))
+        write_lf(path, split_sentences(path.read_text()))
         out("fixed: %s" % rel)
 
 

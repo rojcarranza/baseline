@@ -2,6 +2,7 @@
 import json
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -60,7 +61,7 @@ def run(cwd, *args, env=None, stdin=subprocess.DEVNULL):
 
 
 def baseline(cwd, *args, env=None):
-    return run(cwd, "python3", "-I", "-B", str(BASELINE), *args, env=env)
+    return run(cwd, sys.executable, "-I", "-B", str(BASELINE), *args, env=env)
 
 
 def baseline_on_terminal(cwd, *args, columns, env=None):
@@ -103,7 +104,7 @@ def make(parent, name):
     for rel, text in SAMPLES[name].items():
         path = work / rel
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text)
+        path.write_bytes(text.encode())
         if rel.endswith("pre-push"):
             path.chmod(0o755)
     run(work, "git", "remote", "add", "origin", str(remote))

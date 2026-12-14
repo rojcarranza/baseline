@@ -1,9 +1,7 @@
 name: checks
 
-# The proof for baseline's own pull requests: the gate's test entry and lint, on Linux and macOS, where
-# past failures showed that only another system finds them. No step calls a model.
-# Windows is left out: the suite assumes a POSIX system and about 30 of its 194 tests fail there (hooks and
-# scripts started as programs, line endings in files the tests write, Windows paths passed to sh -c, signal.SIGHUP).
+# The proof for baseline's own pull requests: the gate's test entry and lint, on Linux, macOS and Windows
+# (Git Bash), where past failures showed that only another system finds them. No step calls a model.
 on:
   pull_request:
     branches: [main]
@@ -27,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
     defaults:
       run:
         shell: bash
@@ -44,7 +42,14 @@ jobs:
       - name: Install shellcheck
         if: runner.os == 'macOS'
         run: brew install shellcheck
+      - name: Install shellcheck
+        if: runner.os == 'Windows'
+        run: command -v shellcheck || choco install shellcheck -y --no-progress
+      # Git Bash on the Windows runner has python and no python3; the suite's profiles name python3 as a user's would.
+      - name: Name python as python3
+        if: runner.os == 'Windows'
+        run: cp "$(command -v python)" "$(dirname "$(command -v python)")/python3.exe"
       - name: Test entry
         run: scripts/gate
       - name: Lint
-        run: python3 bin/baseline lint .
+        run: bin/baseline lint .

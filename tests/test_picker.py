@@ -6,6 +6,7 @@ and by target and class for iPhone projects - and part 18's runs of edited test 
 """
 import json
 import os
+import sys
 import time
 from unittest import mock
 
@@ -214,7 +215,7 @@ class WindowsPython(Picker):
     def test_a_python_without_sighup_runs_the_picked_tests(self):
         work = self.project(PYTHON, PYTHON_PICKER)
         self.change(work, {"app/calc.py": "def add(a, b):\n    return b + a\n"})
-        result = run(work, "python3", "-I", "-B", "-c", WITHOUT_SIGHUP, "tests")
+        result = run(work, sys.executable, "-I", "-B", "-c", WITHOUT_SIGHUP, "tests")
         lines = result.stdout.splitlines()
         self.assertEqual(lines[:-1], [
             "tests: settings from main",

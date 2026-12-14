@@ -1,4 +1,16 @@
-#!/usr/bin/env python3
+#!/bin/sh
+''''set -e
+# One file for two readers. sh reads the lines up to the closing quotes below and starts the first Python 3.9 or
+# newer it finds; Python reads the same lines as one string and runs the code after it. A shebang names one
+# interpreter, and Git Bash may have only `python`, or a `python3` that is the Microsoft Store stub.
+for py in python3 python py; do
+  command -v "$py" >/dev/null 2>&1 || continue
+  "$py" -c 'import sys; sys.exit(sys.version_info < (3, 9))' </dev/null >/dev/null 2>&1 || continue
+  exec "$py" "$0" "$@"
+done
+echo "baseline: no Python 3.9 or newer found (tried python3, python and py). Install Python, then run baseline again." >&2
+exit 1
+# '''
 import os
 import sys
 

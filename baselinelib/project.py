@@ -24,6 +24,12 @@ def load_rules():
     return json.loads((HOME / "rules" / "rules.json").read_text())
 
 
+def write_lf(path, text):
+    """Write text with LF line endings on every system; Path.write_text turns \\n into CRLF on Windows, which breaks a shim."""
+    with open(path, "w", newline="\n") as handle:
+        handle.write(text)
+
+
 def git(root, *args, check=True):
     result = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True)
     if check and result.returncode != 0:

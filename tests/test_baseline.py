@@ -493,7 +493,7 @@ class Gated(Sandbox):
         (copy / "rules" / "rules.json").write_text(json.dumps(rules))
         for args in (("gated",), ("gated", "cali")):
             with self.subTest(args=args):
-                result = run(self.tmp, "python3", "-I", "-B", str(copy / "bin" / "baseline"), *args)
+                result = run(self.tmp, sys.executable, "-I", "-B", str(copy / "bin" / "baseline"), *args)
                 self.assertEqual((result.returncode, result.stdout), (2, (
                     "error: rules/rules.json: gated project 'bam' needs checks: a list of commands, each a list of words\n"
                     "next: fix gated_projects in rules/rules.json; no push guard can read it until then\n")))
@@ -503,7 +503,7 @@ class NoCommand(Sandbox):
     def test_state_summary_and_link_without_reading_stdin(self):
         work = make(self.tmp, "purity-armor")
         # An open pipe nobody writes to: a program that reads stdin blocks until the timeout.
-        proc = subprocess.Popen(["python3", "-I", "-B", str(BASELINE)], cwd=work, stdin=subprocess.PIPE,
+        proc = subprocess.Popen([sys.executable, "-I", "-B", str(BASELINE)], cwd=work, stdin=subprocess.PIPE,
                                 stdout=subprocess.PIPE, text=True)
         self.addCleanup(proc.stdout.close)
         self.addCleanup(proc.stdin.close)
