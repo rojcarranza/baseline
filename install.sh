@@ -103,8 +103,8 @@ update() {
     row refused copy "$home has changed files, which an update would discard; save them elsewhere and discard them, then run install.sh again"
     return 1
   fi
-  # Read before the fetch: origin/main is then the commit the copy was last moved to, so anything past it was
-  # committed in the copy, and the reset below would drop it.
+  # Anything on the copy's main that origin/main does not hold was committed in the copy, and the reset below
+  # would drop it.
   if ! ahead=$(git -C "$home" rev-list refs/remotes/origin/main..HEAD 2>/dev/null); then
     row refused copy "$home has no origin/main to compare with, so an update could discard commits made in it; move it away, then run install.sh again"
     return 1
@@ -113,7 +113,10 @@ update() {
     row refused copy "$home has commits that are not on origin's main, which an update would discard; save them elsewhere and drop them, then run install.sh again"
     return 1
   fi
-  if ! git -C "$home" fetch --quiet --depth 1 origin main; then
+  # No --depth here, though the first clone has one: a depth-1 fetch cuts the new main off from HEAD, so an update
+  # stopped before its reset would read as commits of the copy's own on every later run, and a full clone would
+  # be cut down to one commit. A plain fetch brings only the new commits, joined to what the copy has.
+  if ! git -C "$home" fetch --quiet origin main; then
     row failed copy "could not fetch main from origin; the copy stays at $before"
     return 1
   fi

@@ -61,7 +61,8 @@ class Install(Sandbox):
         run(self.work, "git", "add", "install.sh")
         run(self.work, "git", "commit", "-q", "-m", "test: the install.sh under test")
         self.origin = self.tmp / "origin.git"
-        run(self.tmp, "git", "init", "-q", "--bare", str(self.origin))
+        # main is the origin's default branch, as on GitHub, so a plain clone checks it out.
+        run(self.tmp, "git", "init", "-q", "--bare", "-b", "main", str(self.origin))
         run(self.work, "git", "push", "-q", str(self.origin), "HEAD:refs/heads/main")
 
     @staticmethod
@@ -72,7 +73,7 @@ class Install(Sandbox):
 
     def stub(self, name, answer="exit 0"):
         path = self.stubs / name
-        path.write_bytes((RECORDER % (name, self.calls, answer)).encode())
+        path.write_bytes((RECORDER % (name, self.calls.as_posix(), answer)).encode())
         path.chmod(0o755)
 
     def install(self, *args, path_extra=(), settings=None):
@@ -111,13 +112,16 @@ class Install(Sandbox):
                          (self.work / "skills" / "baseline" / "SKILL.md").read_text())
         self.assertTrue(os.access(self.copy / "hooks" / "pre-push", os.X_OK))
 
-    def test_a_later_run_brings_a_merge_on_main_into_the_copy(self):
-        self.install()
-        was, _ = self.at()
+    def merge_on_main(self):
         (self.work / "CHANGELOG-test.txt").write_text("merged after the first install\n")
         run(self.work, "git", "add", "CHANGELOG-test.txt")
         run(self.work, "git", "commit", "-q", "-m", "feat: a merge on main")
         run(self.work, "git", "push", "-q", str(self.origin), "HEAD:refs/heads/main")
+
+    def test_a_later_run_brings_a_merge_on_main_into_the_copy(self):
+        self.install()
+        was, _ = self.at()
+        self.merge_on_main()
 
         result = self.install(path_extra=[str(self.bin)])
         short, day = self.at()
@@ -128,6 +132,31 @@ class Install(Sandbox):
                          + "next: run baseline in a project's folder, or /baseline in Claude Code\n")
         self.assertEqual(result.returncode, 0)
         self.assertEqual((self.copy / "CHANGELOG-test.txt").read_text(), "merged after the first install\n")
+
+    def test_an_update_stopped_after_its_fetch_is_finished_by_the_next_run(self):
+        # A bug the review found: the update's fetch cut the new main off from the copy's commit, so after a failed
+        # reset every later run, the daily refresh included, refused with commits of the copy's own it did not have.
+        self.install()
+        was, _ = self.at()
+        self.merge_on_main()
+        self.stub("git", 'case " $* " in *" reset "*) exit 1 ;; esac\nexec "%s" "$@"' % Path(shutil.which("git")).as_posix())
+        stopped = self.install()
+        self.assertEqual(stopped.stdout, "failed     copy     could not move the copy to the fetched main\n")
+        (self.stubs / "git").unlink()
+        result = self.install()
+        short, day = self.at()
+        self.assertEqual(result.stdout.splitlines()[0], "updated    copy     %s at %s (%s), was %s" % (posix(self.copy), short, day, was))
+        self.assertEqual(result.returncode, 0)
+
+    def test_a_full_clone_made_by_hand_is_updated_and_keeps_its_history(self):
+        # The README's first instruction clones the project in full, then runs the script, which takes that clone as the copy.
+        run(self.tmp, "git", "clone", "-q", self.origin.as_uri(), str(self.copy))
+        was, _ = self.at()
+        self.merge_on_main()
+        result = self.install()
+        short, day = self.at()
+        self.assertEqual(result.stdout.splitlines()[0], "updated    copy     %s at %s (%s), was %s" % (posix(self.copy), short, day, was))
+        self.assertEqual(run(self.copy, "git", "rev-parse", "--is-shallow-repository").stdout, "false\n")
 
     def test_a_failed_fetch_leaves_the_copy_where_it_was(self):
         self.install()
