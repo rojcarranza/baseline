@@ -116,7 +116,9 @@ class AgentCommitsAtWork(unittest.TestCase):
     def test_a_plain_commit_or_push_is_refused_in_a_work_project_even_from_a_subfolder(self):
         work = self.folder(True)
         for command in ("git commit -m 'PROJ-1 - Add totals'", "git commit -am 'PROJ-1 x'", "git push origin feature/PROJ-1-a",
-                        "git add -A && git commit -m 'PROJ-1 x'", "bash -c \"git push\""):
+                        "git add -A && git commit -m 'PROJ-1 x'", "bash -c \"git push\"",
+                        "git merge develop", "git pull --rebase", "git rebase main", "git revert HEAD",
+                        "git cherry-pick abc1234", "git am fix.patch"):
             for folder in (work, work + "/src"):
                 with self.subTest(command=command, folder=folder[-4:]):
                     result = self.call_in(folder, command)
@@ -139,7 +141,7 @@ class AgentCommitsAtWork(unittest.TestCase):
 
     def test_the_same_commands_are_allowed_where_the_profile_does_not_say_work(self):
         for folder in (self.folder(False), tempfile.gettempdir()):
-            for command in ("git commit -m 'x'", "git push origin x"):
+            for command in ("git commit -m 'x'", "git push origin x", "git merge develop", "git pull", "git rebase main"):
                 with self.subTest(command=command):
                     self.assertEqual(self.call_in(folder, command).returncode, 0)
 

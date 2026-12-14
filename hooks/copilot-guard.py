@@ -2,9 +2,10 @@
 """Copilot agent preToolUse hook: refuse a push that skips the pre-push hook.
 
 Copilot Chat's agent mode runs this before each tool call and sends the call as JSON on stdin.
-In a work project, whose profile says "work": true, the agent may not commit or push at all: the owner does both by hand.
+In a work project, whose profile says "work": true, the agent may not commit or push at all, nor run merge, pull, rebase, revert,
+cherry-pick or am, which record commits too: the owner does each by hand.
 A terminal command that pushes with --no-verify, forces a push, changes core.hooksPath, commits with --no-verify or defines
-a git alias that could hide such a push is refused with exit code 2 and a deny decision on stdout; anything else is allowed.
+a git alias that could hide such a push is refused with exit code 2 and a deny decision on stdout; any other command is allowed.
 Python 3.9 or newer, standard library only.
 """
 import json
@@ -24,6 +25,8 @@ GLOBAL_WITH_VALUE = {"-c", "-C", "--git-dir", "--work-tree", "--namespace", "--e
 
 
 WORK = False
+# Subcommands other than commit and push that record commits: pull merges or rebases what it fetches.
+COMMITTING = ("merge", "pull", "rebase", "revert", "cherry-pick", "am")
 
 
 def is_work(folder):
@@ -84,6 +87,8 @@ def check_span(span):
         return "changing core.hooksPath would turn off the pre-push hook"
     if index < len(args) and args[index] == "config":
         return _config_reason(args[index + 1:])
+    if index < len(args) and args[index] in COMMITTING:
+        return _work_reason(args[index])
     if index < len(args) and args[index] == "commit":
         # A commit made with --no-verify, or its short form -n, skips the commit-msg hook that asks for the Jira key.
         for arg in args[index + 1:]:

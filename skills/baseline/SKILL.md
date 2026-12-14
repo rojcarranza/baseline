@@ -301,7 +301,7 @@ Nothing about an employer goes into the profile, the rule file or the pull reque
    Tell the owner too to open the Agent Customizations editor's Hooks list, check that the guard shows there, and pick Copilot as the Session Target, because only that harness reads the settings and an organization can turn hooks off.
    Do not edit the Copilot settings yourself.
 8. **Stop for the review.**
-   Never commit, push, open a pull request or skip a git hook; the Copilot guard refuses an agent commit or push in a work project.
+   Never commit, push, open a pull request or skip a git hook; the Copilot guard refuses an agent commit, push, merge, pull, rebase, revert, cherry-pick or am in a work project.
    Run the check again, show the owner `git status` and the message the program printed, and stop.
    The owner reads every change, commits, runs the gate, pushes and opens the pull request by hand.
 
