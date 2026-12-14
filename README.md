@@ -163,7 +163,7 @@ git config core.hooksPath .githooks
 
 That covers a teammate's clone, your second computer and a fresh clone of your own.
 Until you run it, `baseline doctor` in the clone lists the hook path as missing and names this command.
-The gate's first run also sets it, but commits made before that run are never checked.
+The gate's first run also sets it, so until then a commit without a key is caught only when you push, and a push made before that run is not checked at all.
 
 ### Let Copilot Chat set up a project
 
