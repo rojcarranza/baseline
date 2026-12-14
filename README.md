@@ -292,6 +292,17 @@ Test rule T5 says what to do with an untested line: test the intent it serves, d
 
 Coverage is measured only where the full suite runs, never on the picker's subset:
 - A project whose ci owns the proof runs `baseline coverage` as a workflow step after the test entry, and the proof-owner reader confirms that step as it confirms the test entry.
+  A runner has no baseline, so an earlier step downloads one fixed version of the public repository and puts its `bin` folder on the path:
+  ```
+  - name: Put baseline on the path
+    run: |
+      git clone -q https://github.com/rojcarranza/baseline "$RUNNER_TEMP/baseline"
+      git -C "$RUNNER_TEMP/baseline" checkout -q <full commit id of a baseline version>
+      echo "$RUNNER_TEMP/baseline/bin" >> "$GITHUB_PATH"
+  - name: Changed-line coverage
+    run: baseline coverage
+  ```
+  The pinned commit keeps the project's checks the same from run to run; raise it when you want baseline's fixes.
   Rule 21 is a gap when the claimed workflow has no such step.
   Fetch the full history in that workflow (`fetch-depth: 0`) so the default branch is there to compare with.
 - A local project's gate reads the file its full `test_command` wrote, after the profile's `coverage_command` when it names one.
@@ -338,7 +349,7 @@ To gate a project, add it under `gated_projects` with the commands its CI runs, 
 | `baseline check [project]` | One line per rule, grouped by status and wrapped to the window in a terminal. Exit 1 when a gap exists. Changes nothing |
 | `baseline apply [project]` | Writes and commits missing pieces on the current branch, or on a new `chore/baseline-setup` from the default branch or a detached head. Never pushes |
 | `baseline gate [project]` | The one run before a push. Refuses uncommitted changes, runs lint then the test entry on the committed tree, lists every failure, and on a pass writes a record for the tree that the push hook reads. A second run at the same tree passes at once. Exit 1 on a refusal or a failure |
-| `baseline coverage [--base=<ref>] [project]` | Lists the lines the change adds or edits that no test runs, read from the profile's coverage file (see "Changed-line coverage"). Prints totals, never gates on them; exit 2 when the file cannot be read |
+| `baseline coverage [--base=<ref>] [project]` | Lists the lines the change adds or edits that no test runs, read from the profile's coverage file (see "Changed-line coverage"). Prints totals, never gates on them; when it cannot measure it prints a note and exits 0, as the gate does |
 | `baseline lint [project]` | Runs every lint step in the profile, then the baseline's searches, the size check and the scanner, and lists every failure. Exit 1 when a finding is new or a listed count grew. With `--fix` it first splits doc lines that hold more than one sentence, in each doc that fails |
 | `baseline doctor` | Tools and per-computer pieces, present or missing |
 | `baseline fleet` | Checks every project on the fleet list in `rules/rules.json`, one line each, for the weekly audit. Each project is searched for in the folders named by `BASELINE_PROJECTS` (separated like `PATH`), by default `~/Dev/github.com/rojcarranza` and the Infinitary fleet folder. A project whose check fails to run shows as ERROR. Exit 1 when one is out of step, in error or not found |

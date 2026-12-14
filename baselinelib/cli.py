@@ -32,7 +32,7 @@ commands:
   gate [project]              the one run before a push: refuses uncommitted changes, then runs lint and the test entry on the committed tree, lists every failure, and on a pass writes a record for the tree that the push hook reads; a second run at the same tree passes at once
   lint [--fix] [project]      run every lint step in the profile and the baseline's searches, size and scan included; list every failure; exit 1 when a finding is new or a list grew; --fix splits doc lines with more than one sentence in each doc that fails
   coverage [--base=<ref>] [project]
-                              list the lines the change adds or edits that no test runs, from the coverage file the profile names; a ci workflow runs it after the test entry; prints totals and never gates on them; exit 2 when the file cannot be read
+                              list the lines the change adds or edits that no test runs, from the coverage file the profile names; a ci workflow runs it after the test entry; prints totals and never gates on them; a note and exit 0 when it cannot measure
   fleet                       check every project on the fleet list; one line each; exit 1 when one is out of step or not found
   doctor                      list the eleven tools and the per-computer pieces as present or missing; installs nothing
   gated [repo]                the gated projects, one per line; with a repo name, its push-guard checks, one JSON list of words per line; exit 1 when it is not gated

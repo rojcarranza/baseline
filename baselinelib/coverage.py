@@ -224,7 +224,19 @@ def coverage_path(p):
 
 
 def run(p, base, out):
-    """baseline coverage: exit 0 for a report, 1 when the rule's form refuses the change, 2 when it cannot measure."""
+    """baseline coverage: exit 0 for a report, 1 when the rule's form refuses the change. When it cannot measure, the
+    report form prints a note and exits 0, as the gate does, so a broken setup never turns a project's checks red;
+    the refuse form exits 2."""
+    try:
+        return _measure(p, base, out)
+    except UsageError as error:
+        if p.rules["coverage"]["form"] != "report":
+            raise
+        out("note: coverage not measured: %s" % error)
+        return 0
+
+
+def _measure(p, base, out):
     path = coverage_path(p)
     if path is None:
         raise UsageError("the profile names no coverage_file to read: add coverage_file to .baseline/profile.json")

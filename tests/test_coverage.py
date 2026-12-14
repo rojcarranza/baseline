@@ -139,48 +139,57 @@ class Reports(Change):
         self.assertIn("no reason: calc.py:21 baseline:no-cover needs a reason, so it leaves nothing out\n", result.stdout)
         self.assertNotIn("marked:", result.stdout)
 
-    def test_a_missing_or_unreadable_coverage_file_is_an_error_not_a_report(self):
-        work = self.change("python")
-        (work / "coverage.lcov").unlink()
-        missing = baseline(work, "coverage")
-        self.assertEqual((missing.returncode, missing.stdout), (2, joined([
-            "error: the coverage file coverage.lcov is not there: run the tests with coverage first",
-            "next: run baseline --help", ""])))
-        (work / "coverage.lcov").write_text("hello\n")
-        junk = baseline(work, "coverage")
-        self.assertEqual((junk.returncode, junk.stdout), (2, joined([
-            "error: the coverage file is not LCOV, a Go cover profile or JaCoCo XML",
-            "next: run baseline --help", ""])))
-
 
 class Unmeasurable(Change):
-    """A report that cannot be made is an error with the way to fix it, never a silent pass."""
+    """A report that cannot be made is a note with the way to fix it, and the report form passes, as the gate does:
+    the captain chose that a measuring problem never turns a project's checks red."""
 
     def error(self, work, *args):
         result = baseline(work, "coverage", *args)
-        self.assertEqual(result.returncode, 2)
+        self.assertEqual(result.returncode, 0)
         return result.stdout.splitlines()[0]
 
     def test_a_profile_with_no_coverage_file_says_to_add_one(self):
         work = self.change("python", {"coverage_file": "none: the tests start no program"})
         self.assertEqual(self.error(work),
-                         "error: the profile names no coverage_file to read: add coverage_file to .baseline/profile.json")
+                         "note: coverage not measured: the profile names no coverage_file to read: add coverage_file to .baseline/profile.json")
 
     def test_no_default_branch_to_compare_with_is_named(self):
         work = self.change("python")
         run(work, "git", "remote", "remove", "origin")
         run(work, "git", "branch", "-m", "main", "trunk")
         self.assertEqual(self.error(work),
-                         "error: no base branch resolves (tried origin/HEAD, origin/main, origin/master, main, master)")
+                         "note: coverage not measured: no base branch resolves (tried origin/HEAD, origin/main, origin/master, main, master)")
 
     def test_a_branch_sharing_no_history_with_the_default_branch_is_named(self):
         work = self.change("python")
         run(work, "git", "checkout", "-q", "--orphan", "lone")
         run(work, "git", "commit", "-qm", "chore: unrelated")
-        self.assertEqual(self.error(work), "error: this branch shares no history with origin/main")
+        self.assertEqual(self.error(work), "note: coverage not measured: this branch shares no history with origin/main")
 
-    def test_an_empty_base_option_is_refused(self):
-        self.assertEqual(self.error(self.change("python"), "--base="), "error: coverage takes one --base=<ref>")
+    def test_an_empty_base_option_is_a_usage_error(self):
+        result = baseline(self.change("python"), "coverage", "--base=")
+        self.assertEqual((result.returncode, result.stdout.splitlines()[0]), (2, "error: coverage takes one --base=<ref>"))
+
+    def test_a_missing_coverage_file_is_named(self):
+        work = self.change("python")
+        (work / "coverage.lcov").unlink()
+        self.assertEqual(self.error(work),
+                         "note: coverage not measured: the coverage file coverage.lcov is not there: run the tests with coverage first")
+
+    def test_an_unreadable_file_is_named(self):
+        work = self.change("python")
+        (work / "coverage.lcov").write_text("hello\n")
+        self.assertEqual(self.error(work),
+                         "note: coverage not measured: the coverage file is not LCOV, a Go cover profile or JaCoCo XML")
+
+    def test_the_refuse_form_still_raises_when_it_cannot_measure(self):
+        work = self.change("python")
+        (work / "coverage.lcov").unlink()
+        project = Project(work)
+        project.rules["coverage"] = {"form": "refuse", "min_changed_percent": 100}
+        with self.assertRaises(UsageError):
+            coverage.run(project, None, print)
 
     def test_a_cover_profile_line_that_is_not_one_is_refused(self):
         with self.assertRaises(UsageError):
