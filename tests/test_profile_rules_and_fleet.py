@@ -106,7 +106,17 @@ class QuickCheckNightlyAndFleet(base.Sandbox):
         self.assertEqual(base.Apply.check_line(work, "nightly-suite"),
                          "GAP      13 nightly-suite    the test picker skips tests on each push, so the nightly suite must run the full suite: name it")
 
-    def fleet(self, names):
+    def baseline_fleet(self, *args, listed=()):
+        """Runs baseline fleet with XDG_CONFIG_HOME in the sandbox; listed folders are written to the watch list first."""
+        config = self.tmp / "config"
+        if listed:
+            (config / "baseline").mkdir(parents=True, exist_ok=True)
+            (config / "baseline" / "projects").write_text("".join("%s\n" % f for f in listed))
+        return subprocess.run([sys.executable, "-I", "-B", str(ROOT / "bin" / "baseline"), "fleet", *args], capture_output=True, text=True,
+                              stdin=subprocess.DEVNULL, env={"HOME": str(self.tmp), "USERPROFILE": str(self.tmp), "PATH": os.environ["PATH"], **SYSTEM_ENV,
+                                                             "XDG_CONFIG_HOME": str(config)})
+
+    def projects(self):
         work = make(self.tmp, "docs")
         baseline(work, "apply")
         first, second = self.tmp / "fleet-a", self.tmp / "fleet-b"
@@ -118,29 +128,51 @@ class QuickCheckNightlyAndFleet(base.Sandbox):
         (broken / ".baseline").mkdir()
         (broken / ".baseline" / "profile.json").write_text("{not json")
         shutil.copytree(broken, first / "delta")
-        rules = self.tmp / "rules"
-        shutil.copytree(ROOT, rules, ignore=shutil.ignore_patterns(".git", "__pycache__"))
-        data = json.loads((rules / "rules" / "rules.json").read_text())
-        data["fleet_projects"] = names
-        (rules / "rules" / "rules.json").write_text(json.dumps(data))
-        self.folders = (first, second)
-        return subprocess.run([sys.executable, "-I", "-B", str(rules / "bin" / "baseline"), "fleet"], capture_output=True, text=True,
-                              stdin=subprocess.DEVNULL, env={"HOME": str(self.tmp), "USERPROFILE": str(self.tmp), "PATH": os.environ["PATH"], **SYSTEM_ENV,
-                                                             "BASELINE_PROJECTS": os.pathsep.join(map(str, self.folders))})
+        return first / "alpha", second / "beta", first / "delta", first / "gamma"
 
-    def test_fleet_searches_each_folder_and_one_broken_project_does_not_hide_the_rest(self):
-        result = self.fleet(["alpha", "beta", "delta", "gamma"])
+    def test_fleet_checks_only_the_listed_projects_and_one_broken_project_does_not_hide_the_rest(self):
+        alpha, beta, delta, gamma = self.projects()
+        result = self.baseline_fleet(listed=[alpha, beta, delta, gamma])
         self.assertEqual(result.stdout, (
-            "WARNING  %-22s one-rule-file\n"
-            "GAP      %-22s one-rule-file, push-hook, agent-no-push, no-secrets, issue-first, tests-lint, quick-check, lint-steps\n"
-            "ERROR    %-22s UsageError: .baseline/profile.json is not valid JSON\n"
-            "MISSING  %-22s no git working copy in %s, %s\n"
+            "WARNING  alpha                  one-rule-file\n"
+            "GAP      beta                   one-rule-file, push-hook, agent-no-push, no-secrets, issue-first, tests-lint, quick-check, lint-steps\n"
+            "ERROR    delta                  UsageError: .baseline/profile.json is not valid JSON\n"
+            "MISSING  gamma                  no git working copy at %s\n"
             "fleet: 3 of 4 projects out of step or not found\n"
-            "next: start one baseline task for each project listed as GAP or ERROR; clone each MISSING one or add its folder to BASELINE_PROJECTS\n")
-            % ("alpha", "beta", "delta", "gamma", *self.folders))
+            "next: start one baseline task for each project listed as GAP or ERROR; clone each MISSING one or take it off with baseline fleet remove <name>\n")
+            % gamma)
         self.assertEqual(result.returncode, 1)
 
     def test_fleet_exits_0_when_every_project_is_in_step(self):
-        result = self.fleet(["alpha"])
+        alpha = self.projects()[0]
+        result = self.baseline_fleet(listed=[alpha])
         self.assertEqual(result.stdout.splitlines()[-2:], ["fleet: 0 of 1 projects out of step or not found", "next: nothing to fix"])
         self.assertEqual(result.returncode, 0)
+
+    def test_fleet_with_no_list_says_how_to_start_and_checks_nothing(self):
+        result = self.baseline_fleet()
+        self.assertEqual(result.stdout.splitlines()[0], "error: no projects are watched on this computer: run baseline fleet add <folder> (watch list: %s)"
+                         % (self.tmp / "config" / "baseline" / "projects"))
+        self.assertEqual(result.returncode, 2)
+
+    def test_add_list_and_remove_keep_the_watch_list_for_this_computer(self):
+        """Intent: the captain chooses what baseline watches and adds or removes projects as they like (BASE-93)."""
+        alpha, beta = self.projects()[:2]
+        self.assertEqual(self.baseline_fleet("add", str(alpha), str(beta)).stdout, "added alpha\nadded beta\n")
+        self.assertEqual(self.baseline_fleet("add", str(alpha)).stdout, "already watched: alpha\n")
+        self.assertEqual(self.baseline_fleet("list").stdout, "alpha                  %s\nbeta                   %s\n" % (alpha, beta))
+        self.assertEqual(self.baseline_fleet("remove", "alpha").stdout, "removed alpha\n")
+        self.assertEqual(self.baseline_fleet("list").stdout, "beta                   %s\n" % beta)
+        self.assertEqual((self.tmp / "config" / "baseline" / "projects").read_text(), "%s\n" % beta)
+        self.assertEqual(self.baseline_fleet("remove", str(beta)).returncode, 0)
+        self.assertIn("no projects are watched", self.baseline_fleet("list").stdout)
+
+    def test_add_refuses_a_folder_that_is_not_a_git_working_copy_and_remove_refuses_an_unlisted_name(self):
+        alpha = self.projects()[0]
+        plain = self.tmp / "plain"
+        plain.mkdir()
+        result = self.baseline_fleet("add", str(alpha), str(plain))
+        self.assertEqual((result.returncode, result.stdout.splitlines()[0]), (2, "error: %s is not a git working copy" % plain))
+        self.assertEqual(self.baseline_fleet("list").stdout.count("alpha"), 0)
+        result = self.baseline_fleet("remove", "nope")
+        self.assertEqual((result.returncode, result.stdout.splitlines()[0]), (2, "error: nope is not on the watch list"))

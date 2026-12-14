@@ -405,7 +405,7 @@ To gate a project, add it under `gated_projects` with the commands its CI runs, 
 | `baseline coverage [--base=<ref>] [project]` | Lists the lines the change adds or edits that no test runs, read from the profile's coverage file (see "Changed-line coverage"). Prints totals, never gates on them; when it cannot measure it prints a note and exits 0, as the gate does |
 | `baseline lint [project]` | Runs every lint step in the profile, then the baseline's searches, the size check and the scanner, and lists every failure. Exit 1 when a finding is new or a listed count grew. With `--fix` it first splits doc lines that hold more than one sentence, in each doc that fails |
 | `baseline doctor` | Tools and per-computer pieces, present or missing |
-| `baseline fleet` | Checks every project on the fleet list in `rules/rules.json`, one line each, for the weekly audit. Each project is searched for in the folders named by `BASELINE_PROJECTS` (separated like `PATH`), by default `~/Dev/github.com/rojcarranza` and the Infinitary fleet folder. A project whose check fails to run shows as ERROR. Exit 1 when one is out of step, in error or not found |
+| `baseline fleet [list \| add <folder>... \| remove <name>...]` | Checks every project on this computer's watch list, one line each, for the weekly audit. The list is the file `$XDG_CONFIG_HOME/baseline/projects` (default `~/.config/baseline/projects`), one project folder per line; `add` takes git working copies, `remove` takes a name or folder and only stops watching it, and `list` shows the list. The public rules name no project. A project whose check fails to run shows as ERROR. Exit 1 when one is out of step, in error or not found |
 | `baseline gated [repo]` | The gated projects, or one project's push-guard checks as JSON lines. Exit 1 when it is not gated |
 | `baseline scan [project]` | The secret scanner. Never prints a value. A line that is not a secret takes the marker `baseline:allow-secret`; only you decide that |
 | `baseline size [project]` | The size check: a warning from 900 lines, a failure for a file over 1,000 lines that is new, or any listed file that grew |
@@ -490,7 +490,7 @@ skills/baseline/SKILL.md   the agent's contract
 bin/baseline               the program's entry point
 install.sh                 installs and updates the copy, the command, the skill and the daily refresh
 baselinelib/               checks, apply, lint, coverage, doctor, fleet, gated, scanner, size check, test picker
-rules/rules.json           the rule list, the seven working rules, the tool list, the gated projects, the fleet list
+rules/rules.json           the rule list, the seven working rules, the tool list, the gated projects
 rules/test-rules.md        the test rules every project's rule file points to
 hooks/pre-push             the shared hook the project shims point to
 templates/                 the starter AGENTS.md and the hook shim
