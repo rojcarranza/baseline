@@ -104,15 +104,19 @@ def warnings(kind, folder, linters):
 
 
 def work_project():
-    """The project whose working copy holds the current folder when its profile marks it a work project, else None."""
-    top = git(os.getcwd(), "rev-parse", "--show-toplevel", check=False)
-    if top.returncode != 0 or not top.stdout.strip():
-        return None
-    try:
-        project = Project(top.stdout.strip())
-        return project if project.is_work() else None
-    except UsageError:
-        return None
+    """The project whose profile, in the current folder or the nearest one above it, marks a work project, else None.
+
+    The profile is found by walking up the folders, so a personal project or a computer with no usable git
+    never starts a git process here."""
+    here = Path(os.getcwd()).resolve()
+    for folder in [here, *here.parents]:
+        if (folder / ".baseline" / "profile.json").is_file():
+            try:
+                project = Project(folder)
+                return project if project.is_work() else None
+            except (UsageError, OSError):
+                return None
+    return None
 
 
 def work_pieces(project):
