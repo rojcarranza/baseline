@@ -3,6 +3,7 @@
 A finding is (check, path, line, what). Today's findings sit in a list that may shrink but not grow,
 so a new check starts strict without a mass fix first.
 """
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -414,12 +415,18 @@ def run_steps(project):
         if result.returncode == 0:
             continue
         output = (result.stdout + result.stderr).splitlines()
-        prefix = str(project.root) + "/"
         # A finding shows the line from its project-relative path on: Maven's level and absolute path
         # in front would push the file and line past the 120-character cut.
-        located = [(STEP + name, m.group(1), int(m.group(2)), text[:120])
-                   for line in output for text in [LEVEL.sub("", line.strip()).removeprefix(prefix)]
-                   for m in [LOCATION.match(text)] if m and m.group(1) in files]
+        located = []
+        for line in output:
+            text = LEVEL.sub("", line.strip())
+            for prefix in (project.root.as_posix() + "/", str(project.root) + os.sep):
+                text = text.removeprefix(prefix)
+            m = LOCATION.match(text)
+            # A Windows tool writes backslashes; the project's files are listed with slashes.
+            path = m.group(1).replace("\\", "/") if m else None
+            if path in files:
+                located.append((STEP + name, path, int(m.group(2)), (path + text[m.end(1):])[:120]))
         if located:
             found += located
         else:

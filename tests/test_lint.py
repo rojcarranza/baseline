@@ -418,6 +418,14 @@ class JavaAndMaven(base.Sandbox):
         out = baseline(work, "lint").stdout.splitlines()[0]
         self.assertEqual(out, "fail: step:compile src/main/java/com/acme/App.java:[2,13] cannot find symbol")
 
+    def test_a_step_that_writes_windows_paths_is_placed_in_its_file(self):
+        # Intent: baseline lint runs in Git Bash, where ruff prints tests\\test_x.py:3:1 with backslashes.
+        work = set_up(self, {"src/main/java/com/acme/App.java": "package com.acme;\nclass App {}\n"})
+        step = "printf '%s\\n' 'src\\main\\java\\com\\acme\\App.java:2:7: F401 unused'; exit 1"
+        commit(work, {".baseline/profile.json": json.dumps({"test_command": "mvn -B test", "lint_steps": {"compile": step}})})
+        out = baseline(work, "lint").stdout.splitlines()[0]
+        self.assertEqual(out, "fail: step:compile src/main/java/com/acme/App.java:2:7: F401 unused")
+
     def test_java_code_needs_a_java_linter_step(self):
         work = set_up(self, {"src/main/java/com/acme/App.java": "package com.acme;\nclass App {}\n"})
         self.assertEqual(base.Apply.check_line(work, "lint-steps"),

@@ -11,9 +11,14 @@ import sys
 from tests.fixtures import BASELINE
 from tests.test_picker import PYTHON, PYTHON_PICKER, Picker
 
+# Windows has no SIGHUP, and SIGINT reaches only the picker's own console. The two stops a Windows run gets are SIGTERM,
+# which Python sends as TerminateProcess (how a cancelled run kills the picker), and Ctrl+Break to the picker's own
+# process group; either way the picker's job object must end the test runner.
+STOPS = ([signal.SIGTERM, signal.CTRL_BREAK_EVENT] if os.name == "nt"
+         else [signal.SIGTERM, signal.SIGHUP, signal.SIGINT])
+GROUP = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
 
-# Windows sends another process no SIGHUP or SIGINT; there SIGTERM is TerminateProcess, which is how a cancelled
-# run kills the picker, and the picker's job object must then end the test runner.
+
 class Stopped(Picker):
     def test_stopping_the_picker_stops_the_test_runner(self):
         # The slow test prints its process id on the picker's output, then waits as a long suite does.
@@ -22,10 +27,11 @@ class Stopped(Picker):
                 "        time.sleep(60)\n")  # baseline:allow-test-sleep: the long suite the signal stops
         work = self.project({**PYTHON, "tests/test_slow.py": slow}, PYTHON_PICKER)
         self.change(work, {"app/calc.py": "def add(a, b):\n    return b + a\n"})
-        for number in (signal.SIGTERM,) if os.name == "nt" else (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+        for number in STOPS:
             with self.subTest(signal=number.name):
                 picker = subprocess.Popen([sys.executable, "-I", "-B", str(BASELINE), "tests"], cwd=work, text=True,
-                                          stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+                                          stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                          creationflags=GROUP)
                 line = ""
                 while not line.startswith("runner "):
                     line = picker.stdout.readline()

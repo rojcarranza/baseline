@@ -8,7 +8,6 @@ Piped output, which agents and the tests read, stays one line per rule; the exac
 """
 import os
 import re
-import unittest
 
 from tests import test_baseline as base
 from tests.fixtures import baseline, baseline_on_terminal, make, run
@@ -17,15 +16,14 @@ EXPECTED = base.EXPECTED / "terminal.check.txt"
 ESCAPE = re.compile("\x1b\\[[0-9;]*m")
 
 
-@unittest.skipIf(os.name == "nt", "a pseudo-terminal needs pty and termios, which Windows Python does not have")
 class TerminalView(base.Sandbox):
     def sample(self):
         work = make(self.tmp, "docs")
         baseline(work, "apply")
-        with open(work / "AGENTS.md", "a") as rules:
+        with open(work / "AGENTS.md", "a", newline="\n") as rules:
             rules.write("Push with `git push no-mistakes <branch>`, then open the pull request.\n")
         (work / ".baseline").mkdir(exist_ok=True)
-        (work / ".baseline" / "profile.json").write_text('{"gate_command": "no-mistakes"}\n')
+        (work / ".baseline" / "profile.json").write_bytes(b'{"gate_command": "no-mistakes"}\n')
         run(work, "git", "add", "-A")
         run(work, "git", "commit", "-qm", "docs: push line")
         run(work, "git", "config", "--local", "--unset", "core.hooksPath")
@@ -42,6 +40,9 @@ class TerminalView(base.Sandbox):
     def test_a_color_terminal_colors_each_group_and_sets_the_summary_and_next_step_apart(self):
         shown, status = baseline_on_terminal(self.sample(), "check", columns=80, env={"TERM": "xterm-256color"})
         self.assertEqual(ESCAPE.sub("", shown), EXPECTED.read_text())
+        if os.name == "nt":  # a Windows console prints color codes as text, so baseline sends none there
+            self.assertEqual(shown, ESCAPE.sub("", shown))
+            return
         self.assertEqual([line for line in shown.splitlines() if "\x1b" in line], [
             "\x1b[1;32mPASS (5)\x1b[0m",
             "\x1b[1;36mNOT YET (11)\x1b[0m",
