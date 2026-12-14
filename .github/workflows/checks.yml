@@ -45,10 +45,15 @@ jobs:
       - name: Install shellcheck
         if: runner.os == 'Windows'
         run: command -v shellcheck || choco install shellcheck -y --no-progress
-      # The command must start where Git Bash has only python, or only py: before python3 exists, run it with just that on PATH.
+      # The command must start where Git Bash has only python, or only py. setup-python also puts python3.exe beside
+      # python.exe, so the first step names a python that is the only one on PATH through a wrapper script.
       - name: Start baseline with only python
         if: runner.os == 'Windows'
-        run: PATH="$(dirname "$(command -v python)"):/usr/bin:/bin" bin/baseline help | head -1
+        run: |
+          only="$(mktemp -d)"
+          printf '#!/bin/sh\nexec "%s" "$@"\n' "$(command -v python)" > "$only/python"
+          chmod +x "$only/python"
+          PATH="$only:/usr/bin:/bin" bin/baseline help | head -1
       - name: Start baseline with only py
         if: runner.os == 'Windows'
         run: |
@@ -57,10 +62,6 @@ jobs:
           else
             echo "py.exe has no Python 3 registered on this runner; skipped"
           fi
-      # Git Bash on the Windows runner has python and no python3; the suite's profiles name python3 as a user's would.
-      - name: Name python as python3
-        if: runner.os == 'Windows'
-        run: cp "$(command -v python)" "$(dirname "$(command -v python)")/python3.exe"
       - name: Test entry
         run: scripts/gate
       - name: Lint
