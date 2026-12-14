@@ -124,7 +124,8 @@ class Utf8(Sandbox):
         run(work, "git", "add", "-A")
         run(work, "git", "commit", "-qm", "chore: rules")
         env = {"LC_ALL": "C", "PYTHONCOERCECLOCALE": "0", "PYTHONUTF8": "0"}
-        result = baseline(work, "apply", env=env)
+        # Not baseline(): that starts Python with -I, which ignores these variables.
+        result = run(work, sys.executable, "-B", str(BASELINE), "apply", env=env)
         self.assertIn("committed on chore/baseline-setup; nothing was pushed", result.stdout)
         self.assertIn("Say \u201chello\u201d to \u00e9l.\n", (work / "AGENTS.md").read_bytes().decode())
 
