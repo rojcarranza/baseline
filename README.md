@@ -478,7 +478,7 @@ To gate a project, add it under `gated_projects` with the commands its CI runs, 
 | `baseline guard [--write]` | A work computer's Copilot `preToolUse` guard: says whether it is in place, and with `--write` adds it to the Copilot folder's `settings.json`, keeping every other setting |
 | `baseline commit-msg <file>` | The `commit-msg` hook's check: refuses a message whose first line does not start with a Jira key |
 | `baseline push-check --commit=<sha> --ref=<ref> --remote-sha=<sha> [project]` | The pre-push hook's question: `work` or `personal` on the first line, then, for a work project, each refused branch name or commit subject the push adds |
-| `baseline fleet [list \| add [folder]... \| remove <name or folder>...]` | Checks every project on this computer's watch list, one line each, for the weekly audit; an empty or absent list says how to add one and exits 0. `add` and `remove` change the list and `list` shows it (see "Choosing the projects baseline watches"). A project whose check fails to run shows as ERROR. Exit 1 when one is out of step, in error or not found |
+| `baseline fleet [list \| add [folder]... \| remove <name or folder>...]` | Checks every project on this computer's watch list at its default branch as origin has it, one line each with the short commit it checked, for the weekly audit; an empty or absent list says how to add one and exits 0. `add` and `remove` change the list and `list` shows it (see "Choosing the projects baseline watches"). A project whose check fails to run shows as ERROR. Exit 1 when one is out of step, in error or not found |
 | `baseline gated [repo]` | The gated projects, or one project's push-guard checks as JSON lines. Exit 1 when it is not gated |
 | `baseline scan [project]` | The secret scanner. Never prints a value. A line that is not a secret takes the marker `baseline:allow-secret`; only you decide that |
 | `baseline size [project]` | The size check: a warning from 900 lines, a failure for a file over 1,000 lines that is new, or any listed file that grew |
@@ -532,6 +532,13 @@ The rules hold no watch list.
   A name that matches two entries is refused and both folders are listed; give the folder instead.
   A project's name is its folder's name.
 - `baseline fleet list` prints each entry's name and folder, MISSING where the folder is gone, then the count.
+- `baseline fleet` fetches each listed project's default branch and checks that commit, never the folder as it is, so a clone that lags origin, or sits on a task branch, answers for main.
+  The branch is the one `origin/HEAD` names, else the one the remote names, else `main` or `master`.
+  Each line carries the short commit it checked, such as `GAP      beta     1a2b3c4: push-hook, size-limit`.
+  The fetch moves only the branch's remote-tracking ref: no working copy file, local branch, tag, `FETCH_HEAD` or `origin/HEAD` changes, and it never asks for a password.
+  When the fetch fails, the line checks the last fetched branch and says why it was not fetched, for example `1a2b3c4 (not fetched: ... does not appear to be a git repository; last fetched origin/main)`.
+  A folder with no origin, or none that names a branch, is checked as it is and the line says so.
+  The rules that read the clone's own setup, such as the push hook turned on in the clone, still read the clone.
 - The file is written whole beside itself and renamed, so a crash never leaves half a list.
   Another computer keeps its own list; copy the file where the folder layout matches.
 ## The test picker

@@ -56,6 +56,11 @@ class Project:
         path = self.root / rel
         return path.read_text(encoding="utf-8", errors="replace") if path.is_file() else None
 
+    def read_bytes(self, rel):
+        """The file's bytes, or None when it is not a file here; every reader of file content goes through this, so a check can read a commit."""
+        path = self.root / rel
+        return path.read_bytes() if path.is_file() else None
+
     def exists(self, rel):
         return (self.root / rel).exists()
 
@@ -145,6 +150,10 @@ class CommitProject(Project):
 
     def read(self, rel):
         out = git(self.root, "cat-file", "blob", "%s:%s" % (self.commit, rel), check=False)
+        return out.stdout if out.returncode == 0 else None
+
+    def read_bytes(self, rel):
+        out = subprocess.run(["git", "-C", str(self.root), "cat-file", "blob", "%s:%s" % (self.commit, rel)], capture_output=True)
         return out.stdout if out.returncode == 0 else None
 
     def exists(self, rel):

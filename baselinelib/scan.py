@@ -41,11 +41,8 @@ def scan(project):
         if is_env_file(rel):
             findings.append((rel, 1, "tracked env file"))
             continue
-        path = project.root / rel
-        if path.stat().st_size > MAX_BYTES:
-            continue
-        data = path.read_bytes()
-        if b"\0" in data[:4096]:
+        data = project.read_bytes(rel)
+        if data is None or len(data) > MAX_BYTES or b"\0" in data[:4096]:
             continue
         for number, name in scan_text(data.decode("utf-8", errors="replace")):
             findings.append((rel, number, name))

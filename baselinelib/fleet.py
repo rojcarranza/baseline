@@ -1,9 +1,12 @@
-"""fleet: check each project on this computer's watch list, one line each, for the weekly audit; add, remove and list what is watched."""
+"""fleet: check each project on this computer's watch list at its default branch as origin has it, one line each, for the weekly audit; add, remove and list what is watched."""
 import os
+import subprocess
 from pathlib import Path
 
 from . import checks
-from .project import Project, UsageError, git, write_lf
+from .project import CommitProject, Project, UsageError, git, write_lf
+
+FETCH_SECONDS = 60
 
 
 class Refused(Exception):
@@ -163,6 +166,83 @@ def run(args, out):
         return 1
 
 
+def _remote_default(folder):
+    """The default branch name: origin/HEAD when this clone has it, else what the remote itself names, else None."""
+    named = git(folder, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD", check=False).stdout.strip()
+    if named.startswith("origin/"):
+        return named[len("origin/"):], None
+    try:
+        # Only read: ls-remote writes nothing, and origin/HEAD stays unset because setting it would be a change of ours.
+        asked = subprocess.run(["git", "-C", str(folder), "ls-remote", "--symref", "origin", "HEAD", "refs/heads/main", "refs/heads/master"], capture_output=True, text=True,
+                               encoding="utf-8", errors="replace", timeout=FETCH_SECONDS, env=_no_prompt(), stdin=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired:
+        return None, "timed out after %d seconds" % FETCH_SECONDS
+    if asked.returncode != 0:
+        return None, _why(asked.stderr)
+    lines = asked.stdout.splitlines()
+    for line in lines:
+        if line.startswith("ref: refs/heads/"):
+            return line.split("\t")[0][len("ref: refs/heads/"):], None
+    # A remote whose HEAD is unborn names nothing, so main then master, the names apply and the picker also fall back to.
+    held = [line.split("\t")[1] for line in lines if "\t" in line]
+    return next((b for b in ("main", "master") if "refs/heads/" + b in held), None), None
+
+
+def _no_prompt():
+    # A credential prompt would hang the weekly audit, which has no one to answer it.
+    return {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never"}
+
+
+def _why(stderr):
+    lines = [line.strip() for line in stderr.splitlines() if line.strip()]
+    chosen = next((line for line in lines if line.startswith(("fatal:", "error:"))), lines[0] if lines else "git gave no reason")
+    return chosen.split(":", 1)[1].strip() if chosen.startswith(("fatal:", "error:")) else chosen
+
+
+def _fetch(folder, branch):
+    """Fetch one branch into its remote-tracking ref; returns None, or why it failed.
+
+    Nothing else may change: no tags, no FETCH_HEAD, no maintenance, no submodules, and the working copy and local branches stay.
+    """
+    try:
+        done = subprocess.run(
+            ["git", "-C", str(folder), "-c", "gc.auto=0", "-c", "maintenance.auto=false", "fetch", "--quiet", "--no-tags",
+             "--no-recurse-submodules", "--no-write-fetch-head", "origin", "+refs/heads/%s:refs/remotes/origin/%s" % (branch, branch)],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=FETCH_SECONDS, env=_no_prompt(), stdin=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired:
+        return "timed out after %d seconds" % FETCH_SECONDS
+    return None if done.returncode == 0 else _why(done.stderr)
+
+
+def _commit(folder, branch):
+    out = git(folder, "rev-parse", "--verify", "--quiet", "--short=7", "refs/remotes/origin/%s^{commit}" % branch, check=False)
+    return out.stdout.strip() if out.returncode == 0 else None
+
+
+def _target(folder):
+    """What to check and how to name it: (project, tag), where the tag is the short commit, plus why a fetch did not happen.
+
+    The default branch's own commit is read, never the working copy, so a folder that lags or sits on a task branch does not
+    change the answer. Rules that read the clone's setup, such as the push hook turned on here, still read the clone, because
+    CommitProject keeps the clone as its root.
+    """
+    branch, why = _remote_default(folder)
+    if branch is None:
+        for guess in ("main", "master"):
+            if _commit(folder, guess):
+                branch = guess
+                break
+    if branch is None:
+        remote = git(folder, "remote", "get-url", "origin", check=False).returncode == 0
+        return Project(folder), "folder as it is (%s)" % ("origin: " + (why or "names no main or master branch") if remote else "no origin remote")
+    why = why or _fetch(folder, branch)
+    commit = _commit(folder, branch)
+    if commit is None:
+        return Project(folder), "folder as it is (origin/%s not fetched%s)" % (branch, ": " + why if why else "")
+    project = CommitProject(folder, "refs/remotes/origin/%s" % branch)
+    return project, "%s%s" % (commit, " (not fetched: %s; last fetched origin/%s)" % (why, branch) if why else "")
+
+
 def check(out):
     folders = read_list()
     if not folders:
@@ -176,6 +256,7 @@ def check(out):
             stray += 1
             continue
         try:
+            project, tag = _target(folder)
             results = checks.run(project)
         except Exception as error:  # one project's unreadable profile must not hide the rest
             out("ERROR    %-22s %s: %s" % (name, type(error).__name__, error))
@@ -185,11 +266,11 @@ def check(out):
         warnings = [r[1] for r in results if r[2] == checks.WARNING]
         if gaps:
             stray += 1
-            out("GAP      %-22s %s" % (name, ", ".join(gaps)))
+            out("GAP      %-22s %s: %s" % (name, tag, ", ".join(gaps)))
         elif warnings:
-            out("WARNING  %-22s %s" % (name, ", ".join(warnings)))
+            out("WARNING  %-22s %s: %s" % (name, tag, ", ".join(warnings)))
         else:
-            out("OK       %s" % name)
+            out("OK       %-22s %s" % (name, tag))
     out("fleet: %d of %d projects out of step or not found" % (stray, len(folders)))
     out("next: %s" % ("start one baseline task for each project listed as GAP or ERROR; clone each MISSING one or take it off with baseline fleet remove <name>" if stray else "nothing to fix"))
     return 1 if stray else 0

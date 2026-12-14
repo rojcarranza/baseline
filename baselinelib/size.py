@@ -4,11 +4,6 @@ LIST_FILE = ".baseline-long-files"
 HEADER = "# Code files over the size warning line when this list was written: path, tab, lines.\n# A listed file may shrink but not grow. Remove a line when its file is under the warning line.\n"
 
 
-def line_count(path):
-    with open(path, "rb") as handle:
-        return sum(1 for _ in handle)
-
-
 def read_list(project):
     listed = {}
     for line in (project.read(LIST_FILE) or "").splitlines():
@@ -29,7 +24,8 @@ def measure(project):
     listed = read_list(project)
     long = {}
     for rel in project.code_files():
-        count = line_count(project.root / rel)
+        data = project.read_bytes(rel)
+        count = 0 if data is None else data.count(b"\n") + (1 if data and not data.endswith(b"\n") else 0)
         if count > warn:
             long[rel] = count
     problems, notes = [], []
