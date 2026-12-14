@@ -45,7 +45,7 @@ class Launcher(Sandbox):
 
     def start(self, folder):
         return subprocess.run([shutil.which("sh"), str(BASELINE), "help"], capture_output=True, text=True, check=False,
-                              stdin=subprocess.DEVNULL, env={"PATH": str(folder), **SYSTEM_ENV})
+                              stdin=subprocess.DEVNULL, env={"PATH": str(folder), "HOME": str(self.tmp), "USERPROFILE": str(self.tmp), **SYSTEM_ENV})
 
     def test_starts_on_python_when_python3_is_the_store_stub(self):
         stubs = self.tmp / "bin"
