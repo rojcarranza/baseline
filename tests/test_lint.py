@@ -430,3 +430,71 @@ class JavaAndMaven(base.Sandbox):
         work = set_up(self, {"src/main/java/com/acme/App.java": "package com.acme;\nclass App {}\n"})
         self.assertEqual(base.Apply.check_line(work, "lint-steps"),
                          "GAP      16 lint-steps       no lint step runs a linter for go (golangci-lint), java (checkstyle or spotbugs or pmd or spotless or errorprone)")
+
+
+# What ruff 0.17.7 printed for `ruff check .` on RUFF_SAMPLE, in its default format.
+RUFF_SAMPLE = "import json\nimport os\nimport sys\n\n\ndef test_add():\n    assert 1 + 1 == 2\n"
+RUFF_DEFAULT_OUTPUT = (
+    "F401 [*] `json` imported but unused\n --> tests/test_calc.py:1:8\n  |\n1 | import json\n  |        ^^^^\n"
+    "2 | import os\n3 | import sys\n  |\nhelp: Remove unused import: `json`\n  |\n  - import json\n1 | import os\n  |\n\n"
+    "F401 [*] `os` imported but unused\n --> tests/test_calc.py:2:8\n  |\n1 | import json\n2 | import os\n  |        ^^\n"
+    "3 | import sys\n  |\nhelp: Remove unused import: `os`\n  |\n1 | import json\n  - import os\n2 | import sys\n  |\n\n"
+    "F401 [*] `sys` imported but unused\n --> tests/test_calc.py:3:8\n  |\n1 | import json\n2 | import os\n3 | import sys\n"
+    "  |        ^^^\nhelp: Remove unused import: `sys`\n  |\n2 | import os\n  - import sys\n3 |\n  |\n\n"
+    "Found 3 errors.\n[*] 3 fixable with `--fix`.\n")
+
+
+class RuffDefaultOutput(base.Sandbox):
+    """Intent: issue #103, a lint step `ruff check .` with findings stopped as a step that names no file and line;
+    it lists each finding by file and line, as `ruff check --output-format concise .` does."""
+
+    def test_each_finding_is_listed_by_file_line_and_message(self):
+        work = set_up(self, {"tests/test_calc.py": RUFF_SAMPLE, "ruff.txt": RUFF_DEFAULT_OUTPUT})
+        commit(work, {".baseline/profile.json": json.dumps({"lint_steps": {"ruff": "cat ruff.txt; exit 1"}})})
+        self.assertEqual(baseline(work, "lint").stdout, (
+            "fail: step:ruff tests/test_calc.py:1:8: F401 [*] `json` imported but unused\n"
+            "fail: step:ruff tests/test_calc.py:2:8: F401 [*] `os` imported but unused\n"
+            "fail: step:ruff tests/test_calc.py:3:8: F401 [*] `sys` imported but unused\n"
+            "fail: step:ruff is not on the list yet and has 3 findings; fix them, or run baseline apply . to list today's\n"
+            "lint: 1 steps and 6 searches run, size and scan included, 1 failures\n"
+            "next: fix each failure; baseline lint --fix splits doc lines with more than one sentence; "
+            "a line that must stay takes the marker baseline:allow-<check>\n"))
+
+
+# What `cargo clippy -q -- -D warnings` (clippy 0.1.100) printed for CLIPPY_SAMPLE, in its default format.
+CLIPPY_SAMPLE = ("#![deny(unused_variables)]\n\nmod util;\n\npub fn add(a: i32, b: i32) -> i32 {\n    let unused = 1;\n"
+                 "    util::twice(a) + b\n}\n\npub fn len_zero(v: &Vec<i32>) -> bool {\n    v.len() == 0\n}\n")
+CLIPPY_DEFAULT_OUTPUT = (
+    "error: unused variable: `unused`\n --> src/lib.rs:6:9\n  |\n6 |     let unused = 1;\n"
+    "  |         ^^^^^^ help: if this is intentional, prefix it with an underscore: `_unused`\n  |\n"
+    "note: the lint level is defined here\n --> src/lib.rs:1:9\n  |\n1 | #![deny(unused_variables)]\n"
+    "  |         ^^^^^^^^^^^^^^^^\n\n"
+    "error: writing `&Vec` instead of `&[_]` involves a new object where a slice will do\n  --> src/lib.rs:10:20\n   |\n"
+    "10 | pub fn len_zero(v: &Vec<i32>) -> bool {\n   |                    ^^^^^^^^^\n   |\n"
+    "   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#ptr_arg\n"
+    "   = note: `-D clippy::ptr-arg` implied by `-D warnings`\n"
+    "   = help: to override `-D warnings` add `#[allow(clippy::ptr_arg)]`\nhelp: change this to\n   |\n"
+    "10 - pub fn len_zero(v: &Vec<i32>) -> bool {\n10 + pub fn len_zero(v: &[i32]) -> bool {\n   |\n\n"
+    "error: length comparison to zero\n  --> src/lib.rs:11:5\n   |\n11 |     v.len() == 0\n"
+    "   |     ^^^^^^^^^^^^ help: using `is_empty` is clearer and more explicit: `v.is_empty()`\n   |\n"
+    "   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#len_zero\n"
+    "   = note: `-D clippy::len-zero` implied by `-D warnings`\n"
+    "   = help: to override `-D warnings` add `#[allow(clippy::len_zero)]`\n\n"
+    "error: could not compile `calc` (lib) due to 3 previous errors\n")
+
+
+class RustNotes(base.Sandbox):
+    """Intent: issue #103's fix reads the place under a message, and rustc and clippy put a note there too, such as
+    where the lint level is set. The note belongs to the finding above it and counts as none, as the short format shows."""
+
+    def test_a_note_under_a_finding_is_not_a_finding(self):
+        work = set_up(self, {"src/lib.rs": CLIPPY_SAMPLE, "clippy.txt": CLIPPY_DEFAULT_OUTPUT})
+        commit(work, {".baseline/profile.json": json.dumps({"lint_steps": {"clippy": "cat clippy.txt; exit 101"}})})
+        self.assertEqual(baseline(work, "lint").stdout, (
+            "fail: step:clippy src/lib.rs:6:9: error: unused variable: `unused`\n"
+            "fail: step:clippy src/lib.rs:10:20: error: writing `&Vec` instead of `&[_]` involves a new object where a slice will do\n"
+            "fail: step:clippy src/lib.rs:11:5: error: length comparison to zero\n"
+            "fail: step:clippy is not on the list yet and has 3 findings; fix them, or run baseline apply . to list today's\n"
+            "lint: 1 steps and 6 searches run, size and scan included, 1 failures\n"
+            "next: fix each failure; baseline lint --fix splits doc lines with more than one sentence; "
+            "a line that must stay takes the marker baseline:allow-<check>\n"))

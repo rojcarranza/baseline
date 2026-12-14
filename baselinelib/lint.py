@@ -26,6 +26,14 @@ REFUSED = ("test-retry",)
 # so removing the resolved root leaves the path relative to the project.
 LOCATION = re.compile(r"^(?:\./)?([^\s:][^:]*?):\[?(\d+)[:,\s\]]")
 LEVEL = re.compile(r"^\[(?:ERROR|WARN|WARNING|INFO)\]\s+")
+# Ruff's default output, like rustc's and clippy's, writes the message on one line and the place under it as
+# " --> path:line:col". The finding is shown as path:line:col: message, as ruff's concise format writes it,
+# so a project's list counts the same whichever format its step prints.
+ARROW = re.compile(r"^-->\s+")
+# rustc and clippy give a finding a second place as a note with an arrow of its own, such as where its lint level
+# is set or the called function is defined, often in another file. The note is part of the finding above it,
+# as the short format shows by leaving it out, so it is never counted.
+NOTES = ("note:", "help:", "info:")
 LINTERS = {
     "swift": ((".swift",), ("swift-format", "swiftlint")),
     "python": ((".py",), ("ruff",)),
@@ -417,16 +425,21 @@ def run_steps(project):
         output = (result.stdout + result.stderr).splitlines()
         # A finding shows the line from its project-relative path on: Maven's level and absolute path
         # in front would push the file and line past the 120-character cut.
-        located = []
+        located, above = [], ""
         for line in output:
             text = LEVEL.sub("", line.strip())
+            arrow = ARROW.match(text)
+            if arrow:
+                text = text[arrow.end():]
             for prefix in (project.root.as_posix() + "/", str(project.root) + "/", str(project.root) + os.sep):
                 text = text.removeprefix(prefix)
             m = LOCATION.match(text)
             # A Windows tool writes backslashes; the project's files are listed with slashes.
             path = m.group(1).replace("\\", "/") if m else None
-            if path in files:
-                located.append((STEP + name, path, int(m.group(2)), (path + text[m.end(1):])[:120]))
+            if path in files and not (arrow and above.startswith(NOTES)):
+                what = path + text[m.end(1):] + (": " + above if arrow and above else "")
+                located.append((STEP + name, path, int(m.group(2)), what[:120]))
+            above = line.strip()
         if located:
             found += located
         else:
