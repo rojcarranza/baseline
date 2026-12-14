@@ -228,6 +228,7 @@ class QuickCheckNightlyAndFleet(base.Sandbox):
     def test_list_marks_a_folder_that_is_gone(self):
         alpha, beta = self.projects()[:2]
         self.baseline_fleet(listed="%s\n%s\n" % (alpha, beta))
-        shutil.rmtree(beta)
+        # Renamed, not deleted: git's read-only object files make rmtree fail on Windows.
+        beta.rename(self.tmp / "beta-moved")
         self.assertEqual(self.baseline_fleet("list").stdout,
                          "alpha                  %s\nbeta                   %s  MISSING\nfleet list: 2 projects on this computer\n" % (alpha, beta))
