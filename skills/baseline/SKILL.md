@@ -132,7 +132,7 @@ Read before you change anything.
 ### 5. Check
 
 1. Run the compliance command on the project.
-   It prints the check's lines, then one fix for each cause, then how compliant the project is as N of M rules and a percent, then the first step.
+   It prints one line per rule, then one fix for each cause, then how compliant the project is as N of M rules and a percent, then the first step.
 2. Read every line. A line is pass, gap, warning or not yet, and each gap or warning has at least one fix.
 3. A fix says who acts.
    **apply**: the apply command writes it.

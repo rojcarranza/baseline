@@ -31,7 +31,7 @@ commands:
   check [--github] [project]  one line per rule: pass, gap, warning or not yet; in a terminal, grouped by status with
                               long messages wrapped; exit 1 when a gap exists; changes nothing
   compliance [--github] [project]
-                              how far the project is from every rule that applies: the check's lines, then each fix
+                              how far the project is from every rule that applies: one line per rule, then each fix
                               (apply writes it, the profile needs a fact, or you decide), the figure as N of M and a
                               percent, and the first step; runs no lint or test and changes nothing; exit 1 when a gap exists
   apply [project]             write and commit the missing pieces on the current branch, or on a new chore/baseline-setup from the default branch or a detached head; never pushes; a second run changes nothing
