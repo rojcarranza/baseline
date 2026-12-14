@@ -6,6 +6,7 @@ Expected reports live in tests/expected and were reviewed by hand against the ru
 import base64
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -18,7 +19,7 @@ from pathlib import Path
 from baselinelib import block, scan
 from baselinelib.project import load_rules
 from tests import fixtures
-from tests.fixtures import BASELINE, ROOT, SAMPLES, baseline, make, run
+from tests.fixtures import BASELINE, ROOT, SAMPLES, SYSTEM_ENV, baseline, make, run
 
 EXPECTED = Path(__file__).resolve().parent / "expected"
 REPORT_END = "summary: "
@@ -104,9 +105,9 @@ class CheckReports(Sandbox):
 
     def gh_stub(self, body):
         stub = self.tmp / "gh"
-        stub.write_text("#!/bin/sh\n" + body)
-        stub.chmod(0o755)
-        return {"BASELINE_GITHUB_COMMAND": str(stub)}
+        stub.write_bytes(("#!/bin/sh\n" + body).encode())
+        # The reader is started as a program, which Windows cannot do with a script: sh runs it, by a path sh can read.
+        return {"BASELINE_GITHUB_COMMAND": "sh " + stub.as_posix()}
 
     @staticmethod
     def settings_answer(words):
@@ -408,15 +409,18 @@ class Doctor(Sandbox):
         bin_dir = self.tmp / "bin"
         bin_dir.mkdir()
         for tool in tools:
-            (bin_dir / tool).write_text("#!/bin/sh\n")
-            (bin_dir / tool).chmod(0o755)
+            # Windows finds a program by its extension, and a .cmd file counts as one.
+            stub = bin_dir / (tool + (".cmd" if os.name == "nt" else ""))
+            stub.write_bytes(b"#!/bin/sh\n")
+            stub.chmod(0o755)
         return bin_dir
 
     def doctor(self, home, stubs):
         return subprocess.run(
             [sys.executable, "-I", "-B", str(BASELINE), "doctor"], capture_output=True, text=True,
             stdin=subprocess.DEVNULL,
-            env={"HOME": str(home), "PATH": str(stubs), "BASELINE_HOME": str(home / ".baseline")})
+            env={"HOME": str(home), "USERPROFILE": str(home), "PATH": str(stubs), "BASELINE_HOME": str(home / ".baseline"),
+                 **SYSTEM_ENV})
 
     def test_lists_ten_tools_and_pieces_and_installs_nothing(self):
         home = self.tmp / "home"
@@ -447,7 +451,7 @@ class Doctor(Sandbox):
         (home / ".claude" / "skills" / "vision").mkdir()
         stubs = self.stub_path(["vision", "git"])
         lines = self.doctor(home, stubs).stdout.splitlines()
-        self.assertEqual(lines[2], "present  kun                  %s/.claude/skills/kun" % home)
+        self.assertEqual(lines[2], "present  kun                  %s" % (home / ".claude" / "skills" / "kun"))
         self.assertEqual(lines[7], "missing  vision               a skill in ~/.claude/skills, installed by your dotfiles project, not by baseline")
         self.assertEqual(lines[-1], "next: add the 14 missing items through your dotfiles project")
 
@@ -548,7 +552,8 @@ class Hook(Sandbox):
     def hook(self, remote, *refs, sha="f6752d19c854c943d04f45b8a34e9741f6766561"):
         lines = "".join("%s %s %s %s\n" % (r[0], sha, r[1], "0" * 40) for r in refs)
         # The temporary folder keeps the hook out of the gate's run worktree when the gate runs these tests.
-        return subprocess.run([str(ROOT / "hooks" / "pre-push"), remote, "url"], input=lines, capture_output=True, text=True,
+        # git runs a hook through sh, so sh starts it here too: Windows cannot start a script as a program.
+        return subprocess.run(["sh", str(ROOT / "hooks" / "pre-push"), remote, "url"], input=lines, capture_output=True, text=True,
                               cwd=self.tmp, env=fixtures.clean_environ())
 
     def test_the_gate_remote_is_allowed(self):

@@ -13,7 +13,7 @@ from pathlib import Path
 from unittest import mock
 
 from baselinelib import doctor
-from tests.fixtures import BASELINE, ROOT, baseline, make, run
+from tests.fixtures import BASELINE, ROOT, SYSTEM_ENV, baseline, make, run
 from tests.test_baseline import Sandbox
 
 FIRST_LINE = "baseline - one standard setup for personal projects"
@@ -45,7 +45,7 @@ class Launcher(Sandbox):
 
     def start(self, folder):
         return subprocess.run([shutil.which("sh"), str(BASELINE), "help"], capture_output=True, text=True, check=False,
-                              stdin=subprocess.DEVNULL, env={"PATH": str(folder)})
+                              stdin=subprocess.DEVNULL, env={"PATH": str(folder), **SYSTEM_ENV})
 
     def test_starts_on_python_when_python3_is_the_store_stub(self):
         stubs = self.tmp / "bin"

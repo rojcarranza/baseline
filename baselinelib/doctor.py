@@ -19,8 +19,11 @@ def baseline_home():
 
 
 def _git_identity():
-    name, email = (subprocess.run(["git", "config", "--global", key], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout.strip()
-                   for key in ("user.name", "user.email"))
+    try:
+        name, email = (subprocess.run(["git", "config", "--global", key], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout.strip()
+                       for key in ("user.name", "user.email"))
+    except OSError:
+        return None
     return "set" if name and email else None
 
 

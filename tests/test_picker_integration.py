@@ -3,14 +3,19 @@
 Intent: the accepted plan's part 10 - a cancelled gate run must not leave a test runner behind in the
 working copy the gate then removes.
 """
+import os
 import signal
 import subprocess
 import sys
+import unittest
 
 from tests.fixtures import BASELINE
 from tests.test_picker import PYTHON, PYTHON_PICKER, Picker
 
 
+# Windows delivers no SIGTERM, SIGHUP or SIGINT to another process, so what this test sends cannot be sent there;
+# a cancelled run on Windows ends its processes through the budget instead.
+@unittest.skipIf(os.name == "nt", "Windows has no signals to send to a running picker")
 class Stopped(Picker):
     def test_stopping_the_picker_stops_the_test_runner(self):
         # The slow test prints its process id on the picker's output, then waits as a long suite does.

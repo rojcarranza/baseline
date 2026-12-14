@@ -6,7 +6,9 @@ The sample has that screenshot's shape: the hook folder is not set, and an old g
 gate_command give crew-push a long message that wraps, as in the screenshot.
 Piped output, which agents and the tests read, stays one line per rule; the exact reports in test_baseline.py own it.
 """
+import os
 import re
+import unittest
 
 from tests import test_baseline as base
 from tests.fixtures import baseline, baseline_on_terminal, make, run
@@ -15,6 +17,7 @@ EXPECTED = base.EXPECTED / "terminal.check.txt"
 ESCAPE = re.compile("\x1b\\[[0-9;]*m")
 
 
+@unittest.skipIf(os.name == "nt", "a pseudo-terminal needs pty and termios, which Windows Python does not have")
 class TerminalView(base.Sandbox):
     def sample(self):
         work = make(self.tmp, "docs")

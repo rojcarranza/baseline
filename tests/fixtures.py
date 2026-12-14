@@ -11,6 +11,8 @@ IDENTITY = {
     "GIT_AUTHOR_NAME": "Baseline Tests", "GIT_AUTHOR_EMAIL": "tests@example.invalid",
     "GIT_COMMITTER_NAME": "Baseline Tests", "GIT_COMMITTER_EMAIL": "tests@example.invalid",
 }
+# Windows Python cannot start without SYSTEMROOT, so a test that builds an environment from nothing keeps it.
+SYSTEM_ENV = {k: os.environ[k] for k in ("SYSTEMROOT",) if k in os.environ}
 PURITY_RULES = "\n".join("Rule line %d: a fact about the app." % i for i in range(1, 36)) + "\n"
 
 SAMPLES = {
@@ -123,7 +125,7 @@ def counted(parent):
     counter = Path(parent) / "suite-runs"
     (work / ".baseline").mkdir()
     (work / ".baseline" / "profile.json").write_text(json.dumps({
-        "test_command": "echo run >> %s" % counter}))
+        "test_command": "echo run >> %s" % Path(counter).as_posix()}))
     run(work, "git", "add", "-A")
     run(work, "git", "commit", "-qm", "chore: profile")
     baseline(work, "apply")
