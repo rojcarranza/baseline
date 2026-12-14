@@ -57,12 +57,13 @@ flowchart TB
 | Checks | `baselinelib/checks.py`, `block.py`, `project.py` | One result per rule: pass, gap, warning or not yet. Holds the one proof-owner reader, over the working copy or one commit. Changes nothing. |
 | Report | `baselinelib/report.py` | Lays out the check's results: one line per rule through a pipe, grouped by status and wrapped to the window in a terminal. |
 | Apply | `baselinelib/apply.py` | Writes and commits the missing pieces on the current branch; from the default branch or a detached head, on a new `chore/baseline-setup`. Puts the hook's shim in the gate's own hooks folder, for the owner's pushes there. A second run changes nothing. |
-| Gate | `baselinelib/gate.py` | The one run before a push: refuses a dirty tree, runs lint then the test entry on the committed tree, lists every failure, writes a record named for the tree in the clone's shared git folder and one log line per run, and turns the hook on in a clone. |
+| Gate | `baselinelib/gate.py` | The one run before a push: refuses a dirty tree, runs lint then the test entry on the committed tree, then the change's coverage, lists every failure, writes a record named for the tree in the clone's shared git folder and one log line per run, and turns the hook on in a clone. |
 | Lint, size, scan | `baselinelib/lint.py`, `size.py`, `scan.py` | The gate's lint: project steps, six searches, the size check and the secret scanner. |
 | Test picker | `baselinelib/picker.py` | Runs only the tests a change reaches. |
+| Coverage | `baselinelib/coverage.py` | Reads LCOV, a Go cover profile or JaCoCo XML, counts the lines a change adds or edits against the default branch, and lists the untested ones. The gate runs it after the full test run; a ci workflow runs it after the test entry. |
 | Per-computer | `baselinelib/doctor.py`, `fleet.py`, `gated.py` | Tools present or missing, the weekly audit, the push guard's check list. |
 | README rules | `baselinelib/readme.py` | Keeps the README's seven working rules equal to the rules file. |
-| Rules | `rules/rules.json`, `rules/test-rules.md` | The 20 rules, the seven working rules, the tool list, the gated and fleet projects, and the test rules. |
+| Rules | `rules/rules.json`, `rules/test-rules.md` | The 21 rules, the seven working rules, the tool list, the gated and fleet projects, and the test rules. |
 | Hook | `hooks/pre-push`, `templates/` | The shared pre-push hook, its one-line project shim and the starter `AGENTS.md`. |
 | Tests | `tests/` | Sample projects and the exact report each must print. |
 
@@ -148,6 +149,8 @@ This section will hold one diagram per state machine when one exists.
 - A second `apply` changes nothing.
 - A test states the exact report it expects, and never computes it with the code under test.
 - `rules/rules.json` owns every rule, and the README's seven working rules are produced from it.
+- Coverage judges the lines a change adds or edits, never a project-wide percentage, and it is printed, never gated.
+  It is measured only where the full suite runs, because the picker's subset would call every unpicked line untested.
 - `baseline gate` is the only writer of gate records, and the hook only reads them; nothing in the push path calls another tool.
 - One reader, `proof_owner` in `baselinelib/checks.py`, decides who owns a project's proof; the hook, check and apply ask it and nothing keeps a second flag.
 - No code file passes 1,000 lines.

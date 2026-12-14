@@ -18,7 +18,7 @@ metadata:
 You are running the **baseline** skill.
 Bring one project up to the owner's standard setup, and leave it as one pull request the owner can approve.
 
-The **baseline program** does everything that is fixed: it checks 20 rules, writes the missing pieces and lists what is missing on the computer.
+The **baseline program** does everything that is fixed: it checks 21 rules, writes the missing pieces and lists what is missing on the computer.
 You do what needs judgment: read the project, write its profile, fill in what depends on the project, and stop when you cannot tell.
 
 This file is the complete agent contract.
@@ -93,18 +93,37 @@ Read before you change anything.
    Offer it for a private project only when the owner asks.
    Write the claim as `proof_owner` in the profile: `ci:` and the workflow's path.
    A claim the files do not back is a gap, and the push hook still asks for a gate record.
-5. **Unit and nightly tests.**
+5. **Coverage.**
+   Rule 21 asks that the lines a change adds or edits are run by a test, deleted, or marked `baseline:no-cover <reason>`; the program lists the untested lines and never gates on them.
+   Find how the project's full test run can write a coverage file, and name it as `coverage_file` in the profile.
+   The file is LCOV, a Go cover profile or JaCoCo XML.
+   Use the language's own source:
+   - Python: coverage.py, writing LCOV; add `patch = subprocess` to its config for a command line tool the tests start through a subprocess.
+   - JavaScript and TypeScript: Vitest or Jest coverage (V8 or Istanbul) with the `lcov` reporter, or c8.
+   - Go: `go test` writing a cover profile, which is built in.
+   - Rust: cargo-llvm-cov, writing LCOV; baseline doctor lists it, and it is the owner's to install.
+   - Swift: `swift test` with code coverage enabled, then `llvm-cov export` to LCOV.
+   - Java with Maven: JaCoCo, whose `jacoco.xml` the program reads.
+   Add the coverage file and the coverage tool's data files, such as `.coverage`, to `.gitignore`: the gate refuses a working copy with untracked files, and rule 21 is a gap until git ignores the coverage file.
+   Measure only where the full suite runs, never on the picker's subset.
+   A project whose proof is `ci` runs `baseline coverage` as a workflow step after the test entry, with the full git history fetched; write that step, and the proof-owner reader confirms it as it confirms the test entry.
+   A runner has no baseline: an earlier step in the same workflow clones the public baseline repository, checks out one pinned full commit id of a baseline version, and adds its `bin` folder to the runner's path; the README shows the step.
+   Pin a commit, never the default branch, so the project's checks stay the same from run to run.
+   A local project whose gate runs its full `test_command` has that run write the coverage file.
+   A local project whose gate runs only the picker names `coverage_command`, a full-suite run that writes the file, or writes `none: <reason>` for `coverage_file` or `coverage_command`.
+   Code that cannot run where the tests run, such as Windows-only code on a Mac, takes `baseline:no-cover <reason>` in a comment; write no test only to cover a line.
+6. **Unit and nightly tests.**
    Read the test setup for three facts: the command that runs only unit tests, the time limit it sets for a test, and the label that marks tests needing a network, a simulator or a real service so they run nightly.
    A unit test stays in memory; a test that starts programs is an integration test.
    Where the project has no such split or label, write `none: <reason>`, never an invented command.
    Splitting the tests is a separate task the owner asks for.
-6. **Lint errors.** If the project's lint already fails, list those errors for the owner. Never turn lint off, and never fix them in this pull request: the apply command lists today's findings, and only new ones fail.
-7. **Rule files.** Read AGENTS.md and CLAUDE.md if they exist. Note what each holds. Do not change them yet.
-8. **Hooks and agent settings.** Read .githooks, .claude/settings.json and any existing secret check script.
-9. **Secrets.** Note whether the project uses secrets: an .env.example, a secrets manager config or code that reads secret environment variables.
-10. **Files over the limit.** The program lists files over 900 lines. Do not split any. Splitting is a separate task the owner asks for.
-11. Write the profile (see "The profile").
-12. Say in two or three sentences what you found, so the owner can correct a wrong reading before you go on.
+7. **Lint errors.** If the project's lint already fails, list those errors for the owner. Never turn lint off, and never fix them in this pull request: the apply command lists today's findings, and only new ones fail.
+8. **Rule files.** Read AGENTS.md and CLAUDE.md if they exist. Note what each holds. Do not change them yet.
+9. **Hooks and agent settings.** Read .githooks, .claude/settings.json and any existing secret check script.
+10. **Secrets.** Note whether the project uses secrets: an .env.example, a secrets manager config or code that reads secret environment variables.
+11. **Files over the limit.** The program lists files over 900 lines. Do not split any. Splitting is a separate task the owner asks for.
+12. Write the profile (see "The profile").
+13. Say in two or three sentences what you found, so the owner can correct a wrong reading before you go on.
 
 ### 5. Check
 
@@ -203,6 +222,8 @@ Write `.baseline/profile.json`. The program reads it. Leave out any key you cann
     "run_all": "xcodebuild test -scheme App -destination 'platform=iOS Simulator,name=iPhone 16'",
     "budget_seconds": 900
   },
+  "coverage_file": "coverage.lcov",
+  "coverage_command": "make coverage",
   "nightly_suite": "make nightly",
   "unit_tests": "make unit",
   "unit_time_limit": 60,
@@ -220,6 +241,8 @@ Write `.baseline/profile.json`. The program reads it. Leave out any key you cann
 - `lint_steps`: each lint command by a short name, written exactly.
   The baseline lint command runs every one and lists every failure.
 - `test_picker` and `nightly_suite`: the command that runs only the tests a change reaches, and the nightly full suite. `none: <reason>` is allowed for both.
+- `coverage_file`: the file the full test run writes, LCOV, a Go cover profile or JaCoCo XML; `none: <reason>` is allowed.
+  `coverage_command` is the full-suite run that writes it, for a local project whose gate runs only the picker; `none: <reason>` is allowed.
 - `unit_tests`, `unit_time_limit` and `nightly_label`: the command that runs only unit tests, the seconds it allows one test (at most 60; 5 where the runner can limit a single test), and the label that sends a test to the nightly suite. `none: <reason>` is allowed for `unit_tests` and `nightly_label`.
 - `picker`: what `baseline tests` needs.
   `test_files` are the test file patterns, where `*` also crosses folders.

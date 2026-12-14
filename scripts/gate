@@ -1,11 +1,17 @@
 #!/bin/sh
 # What the gate runs: the unit tests, which include this project's own check on a fresh clone.
+# BASELINE_COVERAGE=1 runs the same tests under coverage.py, which the checks workflow reads afterwards.
 set -eu
 cd "$(dirname "$0")/.."
 # Git Bash may have only `python`, or a `python3` that is the Microsoft Store stub, so take the first that runs.
 for py in python3 python py; do
   exe=$("$py" -c 'import sys; ok = sys.version_info >= (3, 9); ok and sys.stdout.write(sys.executable); sys.exit(not ok)' </dev/null 2>/dev/null) || continue
-  [ -n "$exe" ] && exec "$exe" -B -m unittest discover -s tests -t . "$@"
+  [ -n "$exe" ] || continue
+  if [ -n "${BASELINE_COVERAGE:-}" ]; then
+    exec "$exe" -B -m coverage run -m unittest discover -s tests -t . "$@"
+  fi
+  # shellcheck disable=SC2093
+  exec "$exe" -B -m unittest discover -s tests -t . "$@"
 done
 echo "gate: no Python 3.9 or newer found (tried python3, python and py)" >&2
 exit 1

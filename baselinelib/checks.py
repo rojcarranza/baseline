@@ -3,7 +3,7 @@ import json
 import os
 import re
 import subprocess
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from . import block, lint, picker, scan, size
 from .project import HOME, SKIPPED_PARTS, UsageError, git
@@ -253,10 +253,12 @@ WORKFLOW_RE = re.compile(r"^\.github/workflows/[^/]+\.ya?ml$")
 
 class Proof:
     """Who owns a project's proof: owner is local or ci; claimed says the profile names ci; main says the
-    claimed workflow also runs on a push to the default branch."""
+    claimed workflow also runs on a push to the default branch; coverage_step says it runs baseline coverage after
+    the test entry, which the changed-line coverage rule reads."""
 
-    def __init__(self, owner, reason, claimed=False, workflow=None, main=False):
+    def __init__(self, owner, reason, claimed=False, workflow=None, main=False, coverage_step=False):
         self.owner, self.reason, self.claimed, self.workflow, self.main = owner, reason, claimed, workflow, main
+        self.coverage_step = coverage_step
 
 
 def test_entries(p):
@@ -278,6 +280,16 @@ def runs_entry(line, entry):
         if re.match(re.escape(entry) + r"(\s|['\"]|$)", rest):
             return True
     return False
+
+
+COVERAGE_ENTRY = "baseline coverage"
+
+
+def _coverage_after(lines, entries):
+    """True when the workflow runs baseline coverage after a test entry: on a later line, or later on the same one."""
+    tests = [(n, line.find(e)) for n, line in enumerate(lines) for e in entries if runs_entry(line, e)]
+    cover = [(n, line.find(COVERAGE_ENTRY)) for n, line in enumerate(lines) if runs_entry(line, COVERAGE_ENTRY)]
+    return bool(tests) and any(c > min(tests) for c in cover)
 
 
 def proof_owner(p):
@@ -307,7 +319,7 @@ def proof_owner(p):
     if not any(runs_entry(line, entry) for entry in entries for line in lines):
         return Proof("local", "the claimed workflow %s does not run the test entry: %s" % (path, " or ".join(entries)), claimed=True)
     return Proof("ci", "%s runs the test entry on pull requests" % path, claimed=True, workflow=path,
-                 main=runs_on_default_branch(text) is True)
+                 main=runs_on_default_branch(text) is True, coverage_step=_coverage_after(lines, entries))
 
 
 def shim_problem(p):
@@ -540,6 +552,38 @@ def _tests_lint(p):
     return PASS, "the gate runs lint, and the project's ci runs the tests on pull requests" if ci else "the gate runs test and lint"
 
 
+def _changed_line_coverage(p):
+    proof = proof_owner(p)
+    if not p.code_files():
+        return NOT_YET, "no code yet"
+    if proof.owner != "ci" and not has_tests(p):
+        return NOT_YET, "no tests yet"
+    file = p.profile().get("coverage_file")
+    if not file:
+        return GAP, "the profile names no coverage file: add coverage_file to .baseline/profile.json, or none: <reason>"
+    if not isinstance(file, str):
+        return GAP, "coverage_file in .baseline/profile.json must be text"
+    if file.startswith("none"):
+        return PASS, "changed-line coverage: %s" % file
+    if PurePosixPath(file).is_absolute() or ".." in PurePosixPath(file).parts:
+        return GAP, "coverage_file in .baseline/profile.json must be a file path inside the project"
+    if git(p.root, "check-ignore", "-q", file, check=False).returncode != 0:
+        return GAP, "git does not ignore %s: add it, and the coverage tool's data files, to .gitignore, or the gate refuses the next run" % file
+    if proof.owner == "ci":
+        if not proof.coverage_step:
+            return GAP, "the claimed workflow %s does not run %s after the test entry" % (proof.workflow, COVERAGE_ENTRY)
+        return PASS, "%s runs %s after the test entry and reads %s" % (proof.workflow, COVERAGE_ENTRY, file)
+    picker = p.profile().get("test_picker")
+    if isinstance(picker, str) and picker.startswith("baseline tests"):
+        command = p.profile().get("coverage_command")
+        if not isinstance(command, str) or not command.strip():
+            return GAP, "the gate runs only the test picker, so coverage needs a full-suite run: add coverage_command to .baseline/profile.json, or none: <reason>"
+        if command.startswith("none"):
+            return PASS, "changed-line coverage: coverage_command is %s" % command
+        return PASS, "the gate runs coverage_command, a full-suite run, and reads %s" % file
+    return PASS, "the gate's test run writes %s and the gate reads it" % file
+
+
 def _lint_steps(p):
     if not p.code_files():
         return NOT_YET, "no code yet"
@@ -684,7 +728,7 @@ CHECKS = {
     "tests-lint": _tests_lint, "quick-check": _quick_check, "test-picker": _test_picker,
     "nightly-suite": _nightly_suite, "vision": _vision, "backpass": _backpass,
     "lint-steps": _lint_steps, "install-scripts": _install_scripts, "test-split": _test_split,
-    "crew-push": _crew_push, "proof-owner": _proof_owner,
+    "crew-push": _crew_push, "proof-owner": _proof_owner, "line-coverage": _changed_line_coverage,
 }
 
 

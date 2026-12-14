@@ -15,5 +15,6 @@
   "unit_tests": "none: every test builds a git working copy and runs the program, so all are integration tests",
   "nightly_label": "none: no test needs a network, a simulator or a real service",
   "proof_owner": "ci:.github/workflows/checks.yml",
-  "public": true
+  "public": true,
+  "coverage_file": "coverage.lcov"
 }

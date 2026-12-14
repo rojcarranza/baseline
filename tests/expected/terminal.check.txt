@@ -6,7 +6,7 @@ PASS (5)
   20  proof-owner      proof owner: local, the push hook asks for a gate record
                        for the pushed tree
 
-NOT YET (11)
+NOT YET (12)
    8  github-settings  read only when asked: check --github
    9  infisical        no secrets yet
   10  tests-lint       no code yet
@@ -18,6 +18,7 @@ NOT YET (11)
   16  lint-steps       no code yet
   17  install-scripts  no npm packages
   18  test-split       no tests yet
+  21  line-coverage    no code yet
 
 WARNING (1)
    1  one-rule-file    starter placeholders remain in AGENTS.md
@@ -33,5 +34,5 @@ GAP (3)
                        change; .baseline/profile.json gate_command is no longer
                        read: remove it
 
-summary: 5 pass, 3 gap, 1 warning, 11 not yet
+summary: 5 pass, 3 gap, 1 warning, 12 not yet
 next: run baseline apply . to write the missing pieces

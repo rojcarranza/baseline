@@ -1,4 +1,4 @@
-"""Command line: check, apply, gate, lint, doctor, fleet, gated, scan, size, tests, readme. It never asks a question and never reads stdin."""
+"""Command line: check, apply, gate, lint, coverage, doctor, fleet, gated, scan, size, tests, readme. It never asks a question and never reads stdin."""
 import os
 import sys
 from pathlib import Path
@@ -6,6 +6,7 @@ from pathlib import Path
 from . import (
     apply,
     checks,
+    coverage,
     doctor,
     fleet,
     gate,
@@ -30,8 +31,10 @@ commands:
   apply [project]             write and commit the missing pieces on the current branch, or on a new chore/baseline-setup from the default branch or a detached head; never pushes; a second run changes nothing
   gate [project]              the one run before a push: refuses uncommitted changes, then runs lint and the test entry on the committed tree, lists every failure, and on a pass writes a record for the tree that the push hook reads; a second run at the same tree passes at once
   lint [--fix] [project]      run every lint step in the profile and the baseline's searches, size and scan included; list every failure; exit 1 when a finding is new or a list grew; --fix splits doc lines with more than one sentence in each doc that fails
+  coverage [--base=<ref>] [project]
+                              list the lines the change adds or edits that no test runs, from the coverage file the profile names; a ci workflow runs it after the test entry; prints totals and never gates on them; a note and exit 0 when it cannot measure
   fleet                       check every project on the fleet list; one line each; exit 1 when one is out of step or not found
-  doctor                      list the ten tools and the per-computer pieces as present or missing; installs nothing
+  doctor                      list the eleven tools and the per-computer pieces as present or missing; installs nothing
   gated [repo]                the gated projects, one per line; with a repo name, its push-guard checks, one JSON list of words per line; exit 1 when it is not gated
   scan [project]              the secret scanner; exit 1 when it finds a suspected secret; never prints the value
   size [project]              the size check: warns from 900 lines; exit 1 for a file over the limit that is new, or any listed file that grew
@@ -81,8 +84,8 @@ def main(argv, out=print):
         return 0
     command, rest = (argv[0], argv[1:]) if argv else ("", [])
     flags, positional = _split(rest)
-    base = [f.split("=", 1)[1] for f in flags if command == "tests" and f.startswith("--base=")]
-    flags = [f for f in flags if not (command == "tests" and f.startswith("--base="))]
+    base = [f.split("=", 1)[1] for f in flags if command in ("tests", "coverage") and f.startswith("--base=")]
+    flags = [f for f in flags if not (command in ("tests", "coverage") and f.startswith("--base="))]
     commit = [f.split("=", 1)[1] for f in flags if command == "proof-owner" and f.startswith("--commit=")]
     flags = [f for f in flags if not (command == "proof-owner" and f.startswith("--commit="))]
     unknown = [f for f in flags if f not in ALLOWED_FLAGS.get(command, set())]
@@ -115,7 +118,7 @@ def main(argv, out=print):
             proof = checks.proof_owner(project)
             out("%s %s" % (proof.owner, proof.reason))
             return 0
-        if command in ("", "check", "apply", "gate", "lint", "scan", "size", "tests"):
+        if command in ("", "check", "apply", "gate", "lint", "coverage", "scan", "size", "tests"):
             path = positional[0] if positional else "."
             project = Project(path)
             if command == "":
@@ -134,6 +137,10 @@ def main(argv, out=print):
                 return gate.run(project, out)
             if command == "lint":
                 return lint.run(project, out, "--fix" in flags)
+            if command == "coverage":
+                if len(base) > 1 or (base and not base[0]):
+                    raise UsageError("coverage takes one --base=<ref>")
+                return coverage.run(project, base[0] if base else None, out)
             if command == "tests":
                 if len(base) > 1 or (base and not base[0]):
                     raise UsageError("tests takes one --base=<ref>")

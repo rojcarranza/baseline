@@ -7,7 +7,7 @@ Set up by hand, each project drifts from the last one, and nothing says which pi
 
 **baseline** is a skill and a check program.
 The skill reads a project, new or existing, and tailors the parts that depend on it.
-The program checks 20 rules, writes the fixed pieces on a branch, and tells you what is missing on the computer.
+The program checks 21 rules, writes the fixed pieces on a branch, and tells you what is missing on the computer.
 You approve one pull request.
 
 - **Checked, not remembered** - each rule names one owner and one program that enforces it.
@@ -41,11 +41,11 @@ With no command the program prints the project's state, a two-line summary of th
 - A system that runs `sh`: macOS, Linux, Git Bash on a Windows PC, or Ubuntu on WSL.
   Plain PowerShell and `cmd` are not supported.
 - The `baseline` command on your PATH and a copy of this project in `~/.baseline`, or the folder named by `BASELINE_HOME`. Your dotfiles project installs both.
-- `baseline doctor` lists the ten tools and the per-computer pieces as present or missing, names the Python and the shell it found, and warns about a WSL working copy on a Windows drive and about a lint tool that is a Windows program. It installs nothing.
-  kun and vision are skills with no command, so doctor counts each one as present when `~/.claude/skills/<name>/SKILL.md` exists; the other eight are commands on your PATH.
+- `baseline doctor` lists the eleven tools and the per-computer pieces as present or missing, names the Python and the shell it found, and warns about a WSL working copy on a Windows drive and about a lint tool that is a Windows program. It installs nothing.
+  kun and vision are skills with no command, so doctor counts each one as present when `~/.claude/skills/<name>/SKILL.md` exists; the other nine are commands on your PATH.
 
-The ten tools are no-mistakes, backpass, kun, lavish-axi, quota-axi, chrome-devtools-axi, gh-axi, vision, treehouse and tasks-axi.
-Eight of them only need to be on the computer.
+The eleven tools are no-mistakes, backpass, kun, lavish-axi, quota-axi, chrome-devtools-axi, gh-axi, vision, treehouse, tasks-axi and cargo-llvm-cov.
+Nine of them only need to be on the computer.
 backpass and vision also leave a file in a project, once the project can use it.
 
 ### Windows and WSL
@@ -140,6 +140,7 @@ One command, `baseline gate`, owns a crew push's checks, so no second tool sits 
 It refuses a working copy with uncommitted changes, so it checks what the push carries.
 On the committed tree it runs the profile's lint steps through `baseline lint`, then the project's test entry, and lists every failure in one report.
 The test entry is `baseline tests` where the profile names the picker, else the profile's `test_command`, then each command in the profile's `extra_tests` list.
+Where the profile names a `coverage_file` and the gate runs the full suite, a coverage step follows the tests and lists the change's untested lines (see "Changed-line coverage"); it never fails the gate under the shipped `report` form.
 Extra tests are for checks the picker and the test command do not reach, such as guard scripts; they always run, ci project included.
 A project whose ci owns the proof runs the picker and the extra tests, never `test_command`.
 It does not rebase and needs no intent file.
@@ -187,7 +188,7 @@ The nightly suite (rule 13) may be `none: <reason>` when the claimed workflow al
 
 ### Baseline's own checks
 
-Baseline's workflow, `.github/workflows/checks.yml`, runs `scripts/gate` and `baseline lint .` on every pull request to main and on every push to main, on Linux, macOS and Windows, where the suite and lint run in Git Bash.
+Baseline's workflow, `.github/workflows/checks.yml`, runs `scripts/gate` under coverage.py, then `baseline coverage` on the LCOV file it writes, then `baseline lint .` on every pull request to main and on every push to main, on Linux, macOS and Windows, where the suite and lint run in Git Bash.
 Baseline is a public repository, so GitHub's standard runners cost nothing.
 No step calls a model.
 Baseline's profile names `proof_owner` as `ci:.github/workflows/checks.yml`, so its push hook asks for no gate record and its gate runs lint only.
@@ -270,10 +271,50 @@ The file's `[checks]` table gives each command a name: `test` is the test entry 
 The profile then holds no `test_command` or `lint_steps` of its own, and a second copy is an error.
 The proof owner reads the same test entry, so a workflow that runs `cargo nextest run` on pull requests, on any number of systems, makes `ci:<workflow>` hold.
 
+## Changed-line coverage
+
+Rule 21 asks that every line a change adds or edits is run by a test, deleted, or marked.
+A whole-project percentage is not the rule: 100% or 90% of everything punishes old code the change never touched.
+The form lives in `rules/rules.json` under `coverage`: `"form": "report"` lists each untested line and never refuses; `"refuse"` also fails a change whose share of run lines is under `min_changed_percent`.
+It ships as `report`.
+
+`baseline coverage` reads the coverage file the profile names as `coverage_file`: LCOV, a Go cover profile or JaCoCo XML.
+It compares the committed branch with the default branch, as the picker does (`--base=<ref>` names it), and keeps the changed lines the coverage tool counts as coverable.
+Rule 21 is also a gap while git does not ignore the coverage file, because the gate refuses a working copy with untracked files; ignore it and the coverage tool's data files, such as `.coverage`.
+It prints the share run, `untested: file:line` for each other line, the marked lines, a changed code file the coverage file does not hold, and the coverage file's own total, which is never gated.
+
+A line the tests cannot run where they run, such as Windows-only code on a Mac, takes the marker `baseline:no-cover <reason>` in a comment.
+After code it marks that line; alone on a comment line it marks the next code line.
+A marked line that ends in a colon or an opening brace marks its body too, the lines indented deeper.
+For a brace, the closing line counts as part of the block, as LLVM and V8 count it.
+The report lists each marked line with its reason; a marker with no reason leaves nothing out.
+Test rule T5 says what to do with an untested line: test the intent it serves, delete it when no intent needs it, or mark it, and never write a test only to cover a line.
+
+Coverage is measured only where the full suite runs, never on the picker's subset:
+- A project whose ci owns the proof runs `baseline coverage` as a workflow step after the test entry, and the proof-owner reader confirms that step as it confirms the test entry.
+  A runner has no baseline, so an earlier step downloads one fixed version of the public repository and puts its `bin` folder on the path:
+  ```
+  - name: Put baseline on the path
+    run: |
+      git clone -q https://github.com/rojcarranza/baseline "$RUNNER_TEMP/baseline"
+      git -C "$RUNNER_TEMP/baseline" checkout -q <full commit id of a baseline version>
+      echo "$RUNNER_TEMP/baseline/bin" >> "$GITHUB_PATH"
+  - name: Changed-line coverage
+    run: baseline coverage
+  ```
+  The pinned commit keeps the project's checks the same from run to run; raise it when you want baseline's fixes.
+  Rule 21 is a gap when the claimed workflow has no such step.
+  Fetch the full history in that workflow (`fetch-depth: 0`) so the default branch is there to compare with.
+- A local project's gate reads the file its full `test_command` wrote, after the profile's `coverage_command` when it names one.
+  The file must be newer than the gate's start, so a stale file is a note, not a reading.
+  Under the shipped `report` form the gate never fails on coverage, and a failure to measure is a note.
+- A local project whose gate runs only the picker names `coverage_command`, a full-suite run that writes the coverage file, or writes `none: <reason>`.
+
 ## Test rules
 
 `rules/test-rules.md` holds the rules for whoever writes or fixes a test, and the seventh working rule points every project to it.
 It asks three things of each test: it answers to six words (intent, fixture, failure, layer, owner and gate), it can fail, and its author saw it fail once.
+T5 covers an untested changed line: test the intent it serves, delete it when no intent needs it, or mark it with a reason, and never write a test only to cover a line.
 It also names how often the picker runs a test (T4): three times for each edited test file with no retries, and alone once, where the project's profile names `baseline tests`.
 
 The program checks the split between unit and integration tests.
@@ -308,6 +349,7 @@ To gate a project, add it under `gated_projects` with the commands its CI runs, 
 | `baseline check [project]` | One line per rule, grouped by status and wrapped to the window in a terminal. Exit 1 when a gap exists. Changes nothing |
 | `baseline apply [project]` | Writes and commits missing pieces on the current branch, or on a new `chore/baseline-setup` from the default branch or a detached head. Never pushes |
 | `baseline gate [project]` | The one run before a push. Refuses uncommitted changes, runs lint then the test entry on the committed tree, lists every failure, and on a pass writes a record for the tree that the push hook reads. A second run at the same tree passes at once. Exit 1 on a refusal or a failure |
+| `baseline coverage [--base=<ref>] [project]` | Lists the lines the change adds or edits that no test runs, read from the profile's coverage file (see "Changed-line coverage"). Prints totals, never gates on them; when it cannot measure it prints a note and exits 0, as the gate does |
 | `baseline lint [project]` | Runs every lint step in the profile, then the baseline's searches, the size check and the scanner, and lists every failure. Exit 1 when a finding is new or a listed count grew. With `--fix` it first splits doc lines that hold more than one sentence, in each doc that fails |
 | `baseline doctor` | Tools and per-computer pieces, present or missing |
 | `baseline fleet` | Checks every project on the fleet list in `rules/rules.json`, one line each, for the weekly audit. Each project is searched for in the folders named by `BASELINE_PROJECTS` (separated like `PATH`), by default `~/Dev/github.com/rojcarranza` and the Infinitary fleet folder. A project whose check fails to run shows as ERROR. Exit 1 when one is out of step, in error or not found |
@@ -320,7 +362,7 @@ To gate a project, add it under `gated_projects` with the commands its CI runs, 
 
 Exit codes: 0 ok, 1 a gap or finding, 2 a usage error.
 
-The 20 rules, in `rules/rules.json`, each with an owner, an enforcer and when it applies:
+The 21 rules, in `rules/rules.json`, each with an owner, an enforcer and when it applies:
 
 | # | Rule | Owner | Enforced by | When |
 | --- | --- | --- | --- | --- |
@@ -344,6 +386,7 @@ The 20 rules, in `rules/rules.json`, each with an owner, an enforcer and when it
 | 18 | Unit tests apart from integration tests: a unit command with a time limit, and a nightly label | project | check program | first tests |
 | 19 | Crew pushes run `baseline gate`, then `git push origin <branch>`: the rule file carries that line and no line starts a no-mistakes run | project | check program | day 0 |
 | 20 | One proof owner per project: `local`, or `ci:<workflow>` that the files back | project | check program, git hook | day 0 |
+| 21 | Every line a change adds or edits is run by a test, deleted, or marked `baseline:no-cover <reason>`: listed, never gated | project | check program, gate, the workflow's `baseline coverage` step | first tests |
 
 ## The test picker
 
@@ -392,7 +435,7 @@ A file in a folder of `tests/` is that folder's target only when the folder hold
 ```
 skills/baseline/SKILL.md   the agent's contract
 bin/baseline               the program's entry point
-baselinelib/               checks, apply, lint, doctor, fleet, gated, scanner, size check, test picker
+baselinelib/               checks, apply, lint, coverage, doctor, fleet, gated, scanner, size check, test picker
 rules/rules.json           the rule list, the seven working rules, the tool list, the gated projects, the fleet list
 rules/test-rules.md        the test rules every project's rule file points to
 hooks/pre-push             the shared hook the project shims point to

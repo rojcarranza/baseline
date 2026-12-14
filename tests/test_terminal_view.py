@@ -47,10 +47,10 @@ class TerminalView(base.Sandbox):
             return
         self.assertEqual([line for line in shown.splitlines() if "\x1b" in line], [
             "\x1b[1;32mPASS (5)\x1b[0m",
-            "\x1b[1;36mNOT YET (11)\x1b[0m",
+            "\x1b[1;36mNOT YET (12)\x1b[0m",
             "\x1b[1;33mWARNING (1)\x1b[0m",
             "\x1b[1;31mGAP (3)\x1b[0m",
-            "\x1b[1msummary:\x1b[0m \x1b[32m5 pass\x1b[0m, \x1b[31m3 gap\x1b[0m, \x1b[33m1 warning\x1b[0m, \x1b[36m11 not yet\x1b[0m",
+            "\x1b[1msummary:\x1b[0m \x1b[32m5 pass\x1b[0m, \x1b[31m3 gap\x1b[0m, \x1b[33m1 warning\x1b[0m, \x1b[36m12 not yet\x1b[0m",
             "\x1b[1mnext: run baseline apply . to write the missing pieces\x1b[0m",
         ])
         self.assertEqual(status, 1)

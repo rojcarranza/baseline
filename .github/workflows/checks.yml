@@ -62,7 +62,17 @@ jobs:
           else
             echo "py.exe has no Python 3 registered on this runner; skipped"
           fi
+      - name: Install coverage.py
+        run: python3 -m pip install --quiet coverage==7.18.0
       - name: Test entry
         run: scripts/gate
+        env:
+          BASELINE_COVERAGE: "1"
+      - name: Coverage file
+        run: python3 -m coverage combine --quiet && python3 -m coverage lcov -q -o coverage.lcov
+      - name: Changed-line coverage
+        run: |
+          export PATH="$PWD/bin:$PATH"
+          baseline coverage
       - name: Lint
         run: bin/baseline lint .

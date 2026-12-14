@@ -18,5 +18,6 @@ NOT YET  17 install-scripts  no npm packages
 NOT YET  18 test-split       no tests yet
 PASS     19 crew-push        no line starts a no-mistakes run; rule 1 asks for the baseline block that carries the baseline gate line
 PASS     20 proof-owner      proof owner: local, the push hook asks for a gate record for the pushed tree
-summary: 3 pass, 8 gap, 0 warning, 9 not yet
+NOT YET  21 line-coverage    no tests yet
+summary: 3 pass, 8 gap, 0 warning, 10 not yet
 next: run baseline apply . to write the missing pieces
