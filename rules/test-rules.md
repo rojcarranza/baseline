@@ -52,6 +52,19 @@ A project with no picker keeps its agent app's own count.
 - Nobody repeats those runs by hand, before or after the picker.
   A test that passes the picker's three runs has passed the repeat rule.
 
+## T5. An untested changed line
+
+The program lists each line a change adds or edits that no test runs, where the project's full test run writes a coverage file.
+It never refuses a change for it, and it prints totals only to inform.
+For each listed line, do one of three things:
+
+- Test the intent the line serves, if the owner's ask, a standing rule or a bug you fix needs it.
+- Delete the line, if no intent needs it.
+- Mark it `baseline:no-cover <reason>` in a comment, if it cannot run where the tests run, such as Windows-only code on a Mac.
+  The reason says why.
+
+Never write a test only to cover a line: that is a test with no intent, which T1 forbids.
+
 ## What the program checks
 
 - **No retries, no new sleeps.** `baseline lint` refuses every test retry setting, and a sleep in a test beyond the ones listed at setup.

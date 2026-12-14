@@ -1,0 +1,8 @@
+mode: set
+example.invalid/app/calc.go:6.2,7.1 1 1
+example.invalid/app/calc.go:10.2,10.12 1 1
+example.invalid/app/calc.go:11.3,12.1 1 0
+example.invalid/app/calc.go:13.2,13.19 1 1
+example.invalid/app/calc.go:17.2,17.11 1 1
+example.invalid/app/calc.go:18.3,19.1 1 0
+example.invalid/app/calc.go:20.2,20.19 1 1

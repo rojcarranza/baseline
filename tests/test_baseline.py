@@ -58,8 +58,8 @@ class CheckReports(Sandbox):
     def test_one_line_per_rule_plus_summary(self):
         work = make(self.tmp, "empty")
         lines = baseline(work, "check").stdout.splitlines()
-        self.assertEqual(len([l for l in lines if re.match(r"(PASS|GAP|WARNING|NOT YET)\s+\d+ ", l)]), 20)
-        self.assertEqual(lines[20], "summary: 2 pass, 5 gap, 0 warning, 13 not yet")
+        self.assertEqual(len([l for l in lines if re.match(r"(PASS|GAP|WARNING|NOT YET)\s+\d+ ", l)]), 21)
+        self.assertEqual(lines[21], "summary: 2 pass, 5 gap, 0 warning, 14 not yet")
 
     def test_check_ends_with_success_when_no_gap(self):
         work = make(self.tmp, "docs")
@@ -422,23 +422,23 @@ class Doctor(Sandbox):
             env={"HOME": str(home), "USERPROFILE": str(home), "PATH": str(stubs), "BASELINE_HOME": str(home / ".baseline"),
                  **SYSTEM_ENV})
 
-    def test_lists_ten_tools_and_pieces_and_installs_nothing(self):
+    def test_lists_eleven_tools_and_pieces_and_installs_nothing(self):
         home = self.tmp / "home"
         home.mkdir()
         stubs = self.stub_path(["no-mistakes", "gh-axi", "git", "python3"])
         before = sorted(p.name for p in self.tmp.rglob("*"))
         result = self.doctor(home, stubs)
         lines = result.stdout.splitlines()
-        tools = [l.split()[:2] for l in lines[:10]]
+        tools = [l.split()[:2] for l in lines[:11]]
         self.assertEqual(tools, [
             ["present", "no-mistakes"], ["missing", "backpass"], ["missing", "kun"], ["missing", "lavish-axi"],
             ["missing", "quota-axi"], ["missing", "chrome-devtools-axi"], ["present", "gh-axi"],
-            ["missing", "vision"], ["missing", "treehouse"], ["missing", "tasks-axi"]])
-        self.assertEqual([l.split()[0] for l in lines[10:16]],
+            ["missing", "vision"], ["missing", "treehouse"], ["missing", "tasks-axi"], ["missing", "cargo-llvm-cov"]])
+        self.assertEqual([l.split()[0] for l in lines[11:17]],
                          ["missing", "missing", "missing", "missing", "missing", "present"])
-        self.assertEqual([l.split()[1] for l in lines[10:16]],
+        self.assertEqual([l.split()[1] for l in lines[11:17]],
                          ["baseline", "baseline", "personal", "git", "infisical", "python"])
-        self.assertEqual(lines[-1], "next: add the 13 missing items through your dotfiles project")
+        self.assertEqual(lines[-1], "next: add the 14 missing items through your dotfiles project")
         self.assertEqual(result.returncode, 1)
         self.assertEqual(sorted(p.name for p in self.tmp.rglob("*")), before)
 
@@ -453,7 +453,7 @@ class Doctor(Sandbox):
         lines = self.doctor(home, stubs).stdout.splitlines()
         self.assertEqual(lines[2], "present  kun                  %s" % (home / ".claude" / "skills" / "kun"))
         self.assertEqual(lines[7], "missing  vision               a skill in ~/.claude/skills, installed by your dotfiles project, not by baseline")
-        self.assertEqual(lines[-1], "next: add the 14 missing items through your dotfiles project")
+        self.assertEqual(lines[-1], "next: add the 15 missing items through your dotfiles project")
 
 
 class Gated(Sandbox):

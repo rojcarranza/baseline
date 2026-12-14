@@ -1,0 +1,7 @@
+# Used by the checks workflow: coverage.py runs scripts/gate when BASELINE_COVERAGE is set. patch = subprocess
+# also measures the program the tests start, which is how nearly every test reaches it.
+[run]
+source = baselinelib, tests
+relative_files = true
+parallel = true
+patch = subprocess

@@ -55,9 +55,15 @@
     {"id": "crew-push", "owner": "project", "enforcer": "check program", "when": "day 0",
      "text": "Crew pushes run `baseline gate`, then `git push origin <branch>`: the rule file carries that line and no line starts a no-mistakes run"},
     {"id": "proof-owner", "owner": "project", "enforcer": "check program and push hook", "when": "day 0",
-     "text": "One proof owner per project, named in the profile: local, where the push hook asks for a gate record for the pushed tree, or ci:<workflow>, where that workflow in the pushed commit runs the test entry on pull requests and the hook asks for none; a claim the files do not back counts as local"}
+     "text": "One proof owner per project, named in the profile: local, where the push hook asks for a gate record for the pushed tree, or ci:<workflow>, where that workflow in the pushed commit runs the test entry on pull requests and the hook asks for none; a claim the files do not back counts as local"},
+    {"id": "line-coverage", "owner": "project", "enforcer": "check program, gate and the ci workflow's baseline coverage step", "when": "first tests",
+     "text": "Every line a change adds or edits is run by a test, deleted, or marked baseline:no-cover with a reason; the gate, or in a ci-proof project the workflow's baseline coverage step after the test entry, lists each untested line and prints totals, never gated"}
   ],
-  "tools": ["no-mistakes", "backpass", "kun", "lavish-axi", "quota-axi", "chrome-devtools-axi", "gh-axi", "vision", "treehouse", "tasks-axi"],
+  "coverage": {
+    "form": "report",
+    "min_changed_percent": 100
+  },
+  "tools": ["no-mistakes", "backpass", "kun", "lavish-axi", "quota-axi", "chrome-devtools-axi", "gh-axi", "vision", "treehouse", "tasks-axi", "cargo-llvm-cov"],
   "skill_tools": ["kun", "vision"],
   "gated_projects": {
     "agent-skills-work": {"checks": [

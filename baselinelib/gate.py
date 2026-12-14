@@ -9,8 +9,8 @@ import subprocess
 import time
 from pathlib import Path
 
-from . import checks, lint
-from .project import HOME, git
+from . import checks, coverage, lint
+from .project import HOME, UsageError, git
 
 RECORDS = "baseline/gate-records"
 LOG = "baseline/gate.log"
@@ -61,12 +61,51 @@ def _lint(p):
     return code, [l for l in lines if not l.startswith("next:")]
 
 
+def _env():
+    # The profile's `baseline tests` picker must reach this program, wherever the shell's PATH has it.
+    return {**os.environ, "PATH": "%s%s%s" % (HOME / "bin", os.pathsep, os.environ.get("PATH", ""))}
+
+
+def _cover(p, started):
+    """Measure the change's coverage where the gate runs the full suite: read the coverage file the test entry wrote,
+    after the profile's coverage_command when it names one. None when the gate does not measure: a ci-proof project
+    measures in its workflow, and a picker-only gate needs coverage_command. A report-form rule never fails the gate;
+    a failure to measure is then a note, and under the refuse form it fails."""
+    path = coverage.coverage_path(p)
+    command = p.profile().get("coverage_command")
+    has_command = isinstance(command, str) and bool(command.strip()) and not command.startswith("none")
+    picker = p.profile().get("test_picker")
+    if path is None or checks.proof_owner(p).owner == "ci":
+        return None
+    if isinstance(picker, str) and picker.startswith("baseline tests") and not has_command:
+        return None
+    refuses = p.rules["coverage"]["form"] == "refuse"
+    lines, problem = [], None
+    if has_command:
+        result = subprocess.run(["sh", "-c", command], cwd=p.root, capture_output=True, text=True,
+                                stdin=subprocess.DEVNULL, env=_env(), check=False)
+        if result.returncode != 0:
+            problem = "`%s` exited %d" % (command, result.returncode)
+            lines += (result.stdout + result.stderr).splitlines()[-TAIL:]
+    if problem is None and (not path.is_file() or path.stat().st_mtime < started):
+        problem = "the test run did not write %s" % path.relative_to(p.root).as_posix()
+    code = 0
+    if problem is None:
+        try:
+            code = coverage.run(p, None, lines.append)
+        except UsageError as error:
+            problem = str(error)
+    if problem is not None:
+        lines.insert(0, "note: coverage not measured: %s" % problem)
+        code = 1 if refuses else 0
+    return code, lines
+
+
 def _tests(p):
     commands = test_commands(p)
     if not commands:
         return None, ["no test entry: the profile names none, or the project's ci runs the whole suite"]
-    # The profile's `baseline tests` picker must reach this program, wherever the shell's PATH has it.
-    env = {**os.environ, "PATH": "%s%s%s" % (HOME / "bin", os.pathsep, os.environ.get("PATH", ""))}
+    env = _env()
     code, shown = 0, []
     for command in commands:
         result = subprocess.run(["sh", "-c", command], cwd=p.root, capture_output=True, text=True, encoding="utf-8", errors="replace",
@@ -93,9 +132,16 @@ def run(p, out):
         out("gate: passed at once: tree %s has a record from an earlier run" % tree)
         return 0
     seconds, failed = [], []
-    for name, step in (("lint", _lint), ("tests", _tests)):
+    wall = time.time()
+    steps = [("lint", _lint), ("tests", _tests), ("cover", lambda project: _cover(project, wall))]
+    for name, step in steps:
+        if name == "cover" and failed:
+            continue
         started = time.monotonic()
-        code, lines = step(p)
+        result = step(p)
+        if result is None:
+            continue
+        code, lines = result
         seconds.append((name, time.monotonic() - started))
         status = "none" if code is None else "pass" if code == 0 else "FAIL"
         out("%-6s %s (%.1f s)" % (name, status, seconds[-1][1]))
@@ -103,6 +149,8 @@ def run(p, out):
             lines = ["  " + l for l in lines]
         elif code != 0:
             failed.append(name)
+            lines = ["  " + l for l in lines]
+        elif name == "cover":
             lines = ["  " + l for l in lines]
         else:
             lines = []
