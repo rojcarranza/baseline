@@ -154,7 +154,11 @@ def run_in_console(argv, cwd, env, columns):
     kernel32.DeleteProcThreadAttributeList(attributes)
     if waited != 0:
         raise TimeoutError("the program did not finish in %d seconds" % (WAIT_TIMEOUT_MS // 1000))
-    return screen_text(b"".join(chunks).decode("utf-8", errors="replace"), columns), status.value
+    raw = b"".join(chunks).decode("utf-8", errors="replace")
+    shown = screen_text(raw, columns)
+    if not shown:
+        raise AssertionError("the console showed nothing (exit %d); it wrote %d bytes: %r" % (status.value, len(raw), raw[:800]))
+    return shown, status.value
 
 
 def _drain(kernel32, out_read, in_write, chunks):
