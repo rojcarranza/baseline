@@ -5,8 +5,8 @@ import shutil
 import subprocess
 import sys
 
-from tests import test_baseline as base
 from baselinelib.project import CommitProject, Project
+from tests import test_baseline as base
 from tests.fixtures import ROOT, SYSTEM_ENV, baseline, make, run
 
 
