@@ -2,6 +2,7 @@
 import json
 import os
 import subprocess
+import tempfile
 from pathlib import Path, PurePosixPath
 
 HOME = Path(__file__).resolve().parent.parent
@@ -56,10 +57,20 @@ class Project:
         path = self.root / rel
         return path.read_text(encoding="utf-8", errors="replace") if path.is_file() else None
 
-    def read_bytes(self, rel):
-        """The file's bytes, or None when it is not a file here; every reader of file content goes through this, so a check can read a commit."""
+    def read_bytes(self, rel, limit=None):
+        """The file's bytes, or None when it is not a file here or is longer than limit.
+
+        Every reader of file content goes through this, so a check can read a commit; the size is checked before the
+        content is read, so a large tracked binary is never held in memory.
+        """
         path = self.root / rel
-        return path.read_bytes() if path.is_file() else None
+        if not path.is_file() or (limit is not None and path.stat().st_size > limit):
+            return None
+        return path.read_bytes()
+
+    def ignores(self, rel):
+        """True when git ignores the path: the clone's own .gitignore files, its info/exclude and the user's global ignore file."""
+        return git(self.root, "check-ignore", "-q", rel, check=False).returncode == 0
 
     def exists(self, rel):
         return (self.root / rel).exists()
@@ -152,9 +163,31 @@ class CommitProject(Project):
         out = git(self.root, "cat-file", "blob", "%s:%s" % (self.commit, rel), check=False)
         return out.stdout if out.returncode == 0 else None
 
-    def read_bytes(self, rel):
-        out = subprocess.run(["git", "-C", str(self.root), "cat-file", "blob", "%s:%s" % (self.commit, rel)], capture_output=True, check=False)
-        return out.stdout if out.returncode == 0 else None
+    def read_bytes(self, rel, limit=None):
+        with subprocess.Popen(["git", "-C", str(self.root), "cat-file", "blob", "%s:%s" % (self.commit, rel)],
+                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as proc:
+            data = proc.stdout.read() if limit is None else proc.stdout.read(limit + 1)
+            if limit is not None and len(data) > limit:
+                proc.kill()
+                return None
+        return data if proc.returncode == 0 else None
+
+    def ignores(self, rel):
+        """Whether the commit's own .gitignore files ignore the path, a tracked file counting as not ignored.
+
+        They are copied into a scratch repository, so the answer holds the commit's content and never the folder's.
+        The clone's info/exclude and the user's global ignore file are left out, as they say nothing about the commit.
+        """
+        if self.exists(rel):
+            return False
+        with tempfile.TemporaryDirectory() as scratch:
+            git(scratch, "init", "-q")
+            for name in self.files():
+                if PurePosixPath(name).name == ".gitignore":
+                    target = Path(scratch) / name
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(self.read_bytes(name) or b"")
+            return git(scratch, "-c", "core.excludesFile=", "check-ignore", "--no-index", "-q", rel, check=False).returncode == 0
 
     def exists(self, rel):
         return git(self.root, "cat-file", "-e", "%s:%s" % (self.commit, rel), check=False).returncode == 0

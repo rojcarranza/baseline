@@ -6,6 +6,7 @@ import subprocess
 import sys
 
 from tests import test_baseline as base
+from baselinelib.project import CommitProject, Project
 from tests.fixtures import ROOT, SYSTEM_ENV, baseline, make, run
 
 
@@ -327,4 +328,36 @@ class FleetReadsTheDefaultBranch(base.Sandbox):
         (work / "README.md").write_text("# Notes\n")
         run(work, "git", "add", "-A")
         run(work, "git", "commit", "-qm", "chore: initial")
-        self.assertIn("folder as it is (no origin remote): ", self.fleet(work).stdout.splitlines()[0])
+        (work / "big.py").write_text("x = 1\n" * 1001)
+        result = self.fleet(work)
+        self.assertEqual(result.stdout, (
+            "GAP      local                  folder as it is (no origin remote): one-rule-file, push-hook, agent-no-push, no-secrets, size-limit, "
+            "issue-first, tests-lint, quick-check, lint-steps\n"
+            "fleet: 1 of 1 projects out of step or not found\n"
+            "next: start one baseline task for each project listed as GAP or ERROR; "
+            "clone each MISSING one or take it off with baseline fleet remove <name>\n"))
+
+    def test_ignore_rules_come_from_the_commit_not_the_folder(self):
+        """Intent: the read-main scenario's adverse case, a gap main already fixed or one a task branch hides."""
+        lag = self.clone("lag")
+        other = self.tmp / "pusher"
+        run(self.tmp, "git", "clone", "-q", "-b", "main", str(self.remote), str(other))
+        (other / ".gitignore").write_text(".env\ncoverage.lcov\n")
+        run(other, "git", "commit", "-qam", "chore: ignore the coverage file")
+        run(other, "git", "push", "-q", "--no-verify", "origin", "HEAD:main")
+        run(lag, "git", "fetch", "-q", "origin")
+        (lag / ".gitignore").write_text(".env\n")
+        main, folder = CommitProject(lag, "origin/main"), Project(lag)
+        self.assertEqual((folder.ignores("coverage.lcov"), main.ignores("coverage.lcov")), (False, True))
+        (lag / ".gitignore").write_text(".env\ncoverage.lcov\n")
+        self.assertEqual((folder.ignores("coverage.lcov"), main.ignores("coverage.lcov")), (True, True))
+        self.assertEqual((main.ignores("README.md"), main.ignores("docs/new.lcov")), (False, False))
+
+    def test_a_large_file_is_not_read_past_the_limit(self):
+        lag = self.clone("lag")
+        (lag / "big.bin").write_bytes(b"\0" * 5000)
+        run(lag, "git", "add", "-A")
+        run(lag, "git", "commit", "-qm", "chore: a big file")
+        for project in (Project(lag), CommitProject(lag, "HEAD")):
+            self.assertEqual((project.read_bytes("big.bin", 4999), len(project.read_bytes("big.bin", 5000)), project.read_bytes("nope", 10)),
+                             (None, 5000, None))

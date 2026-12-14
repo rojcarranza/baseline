@@ -377,8 +377,8 @@ def search(project, planned=None):
             continue
         text = planned.get(rel)
         if text is None:
-            data = project.read_bytes(rel)
-            if data is None or len(data) > scan.MAX_BYTES:
+            data = project.read_bytes(rel, scan.MAX_BYTES)
+            if data is None:
                 continue
             text = data.decode("utf-8", errors="replace")
         lines = text.splitlines()
