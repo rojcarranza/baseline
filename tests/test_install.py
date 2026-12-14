@@ -27,11 +27,14 @@ OTHER_SYSTEM = "stands in for the scheduler of macOS or Linux; the install workf
 
 
 def posix(path):
-    """A path as Git Bash prints it, such as /c/Users/me for C:\\Users\\me; any other system's path as it is."""
+    """A path as Git Bash prints it; any other system's path as it is.
+
+    Git Bash's own cygpath names it: its mount table puts the user's temp folder, where these runs live, at /tmp,
+    so C:\\Users\\me\\AppData\\Local\\Temp\\x reads as /tmp/x, not /c/Users/me/AppData/Local/Temp/x.
+    """
     if not WINDOWS:
         return str(path)
-    drive, rest = os.path.splitdrive(str(path))
-    return "/" + drive[0].lower() + rest.replace("\\", "/")
+    return run(ROOT, os.path.join(os.path.dirname(SH), "cygpath"), "-u", str(path)).stdout.strip()
 
 
 class Install(Sandbox):
