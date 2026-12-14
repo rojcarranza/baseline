@@ -7,15 +7,13 @@ import os
 import signal
 import subprocess
 import sys
-import unittest
 
 from tests.fixtures import BASELINE
 from tests.test_picker import PYTHON, PYTHON_PICKER, Picker
 
 
-# Windows delivers no SIGTERM, SIGHUP or SIGINT to another process, so what this test sends cannot be sent there;
-# a cancelled run on Windows ends its processes through the budget instead.
-@unittest.skipIf(os.name == "nt", "Windows has no signals to send to a running picker")
+# Windows sends another process no SIGHUP or SIGINT; there SIGTERM is TerminateProcess, which is how a cancelled
+# run kills the picker, and the picker's job object must then end the test runner.
 class Stopped(Picker):
     def test_stopping_the_picker_stops_the_test_runner(self):
         # The slow test prints its process id on the picker's output, then waits as a long suite does.
@@ -24,7 +22,7 @@ class Stopped(Picker):
                 "        time.sleep(60)\n")  # baseline:allow-test-sleep: the long suite the signal stops
         work = self.project({**PYTHON, "tests/test_slow.py": slow}, PYTHON_PICKER)
         self.change(work, {"app/calc.py": "def add(a, b):\n    return b + a\n"})
-        for number in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+        for number in (signal.SIGTERM,) if os.name == "nt" else (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
             with self.subTest(signal=number.name):
                 picker = subprocess.Popen([sys.executable, "-I", "-B", str(BASELINE), "tests"], cwd=work, text=True,
                                           stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
