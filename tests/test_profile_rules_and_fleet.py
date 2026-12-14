@@ -351,9 +351,11 @@ class FleetReadsTheDefaultBranch(base.Sandbox):
         self.assertEqual((folder.ignores("coverage.lcov"), main.ignores("coverage.lcov")), (False, True))
         (lag / ".gitignore").write_text(".env\ncoverage.lcov\n")
         self.assertEqual((folder.ignores("coverage.lcov"), main.ignores("coverage.lcov")), (True, True))
-        self.assertEqual((main.ignores("README.md"), main.ignores("docs/new.lcov")), (False, False))
+        (lag / ".gitignore").write_text(".env\ncoverage.lcov\ndocs/new.lcov\n")
+        self.assertEqual((folder.ignores("docs/new.lcov"), main.ignores("docs/new.lcov"), main.ignores("README.md")), (True, False, False))
 
-    def test_a_large_file_is_not_read_past_the_limit(self):
+    def test_read_bytes_gives_nothing_for_a_file_over_the_limit_or_missing_and_the_whole_file_at_it(self):
+        """Intent: review of BASE-115, the gate's scan and lint skip a file over MAX_BYTES, as the default branch did, in a folder and in a commit."""
         lag = self.clone("lag")
         (lag / "big.bin").write_bytes(b"\0" * 5000)
         run(lag, "git", "add", "-A")
