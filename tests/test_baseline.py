@@ -125,15 +125,48 @@ class CheckReports(Sandbox):
         env = self.gh_stub(self.settings_answer("false true"))
         self.assertEqual(self.github_line(env), "GAP       8 github-settings  delete merged branches is off; turn it on only after your click")
 
+    def no_classic_protection(self, rules_answer):
+        # Classic protection answers 404 as GitHub does for a branch without it; the rules read gets the given lines and exit status.
+        return self.gh_stub('case "$1" in *protection) echo "Branch not protected (HTTP 404)"; exit 1;;\n'
+                            '*/rules/branches/main) %s;; esac\n' % rules_answer + self.settings_answer("true false"))
+
     def test_github_public_project_without_main_protection_is_a_gap(self):
-        env = self.gh_stub('case "$1" in *protection) echo "Branch not protected (HTTP 404)"; exit 1;; esac\n'
-                           + self.settings_answer("true false"))
+        # An empty rule list, as GitHub answers for a public project with no ruleset on main.
+        env = self.no_classic_protection('echo "rules:"; exit 0')
         self.assertEqual(self.github_line(env), "GAP       8 github-settings  public project: the main branch is not protected")
 
-    def test_github_public_project_with_main_protection_passes(self):
-        env = self.gh_stub('case "$1" in *protection) echo "https://api.github.com/x/protection"; exit 0;; esac\n'
+    def test_github_public_project_with_main_protection_passes_without_reading_rulesets(self):
+        env = self.gh_stub('echo "$1" >> "$0.calls"\n'
+                           'case "$1" in *protection) echo "https://api.github.com/x/protection"; exit 0;; esac\n'
                            + self.settings_answer("true false"))
         self.assertEqual(self.github_line(env), "PASS      8 github-settings  delete merged branches is on; the main branch is protected")
+        self.assertEqual((self.tmp / "gh.calls").read_text(), "repos/example/app\nrepos/example/app/branches/main/protection\n")
+
+    def test_github_public_project_with_a_main_ruleset_passes(self):
+        # Intent: a bug fix; a main branch guarded only by a ruleset read as unprotected. The rules are those a real project's ruleset held.
+        env = self.no_classic_protection('echo "rules: deletion non_fast_forward pull_request"; exit 0')
+        self.assertEqual(self.github_line(env), "PASS      8 github-settings  delete merged branches is on; a ruleset protects the main branch")
+
+    def test_github_main_ruleset_with_neither_guard_is_a_gap_naming_both(self):
+        # A Copilot code review ruleset alone applies a rule to main but guards nothing.
+        env = self.no_classic_protection('echo "rules: copilot_code_review"; exit 0')
+        self.assertEqual(self.github_line(env), "GAP       8 github-settings  public project: the rules on the main branch"
+                                                " do not restrict deletions or block force pushes")
+
+    def test_github_main_ruleset_that_allows_force_pushes_is_a_gap_naming_it(self):
+        env = self.no_classic_protection('echo "rules: deletion pull_request"; exit 0')
+        self.assertEqual(self.github_line(env), "GAP       8 github-settings  public project: the rules on the main branch do not block force pushes")
+
+    def test_github_rules_read_failure_names_the_reader_message(self):
+        env = self.no_classic_protection('echo "No server is currently available to service your request. (HTTP 503)"; exit 1')
+        self.assertEqual(self.github_line(env), "NOT YET   8 github-settings  GitHub could not be read: "
+                                                "No server is currently available to service your request. (HTTP 503)")
+
+    def test_github_rules_answer_in_another_form_is_said_apart(self):
+        # gh-axi's own form for the rule list when it is asked for no bare string.
+        env = self.no_classic_protection('echo "[1]{type,ruleset_source_type,ruleset_source,ruleset_id}:"; '
+                                         'echo "  deletion,Repository,example/app,23649784"; exit 0')
+        self.assertEqual(self.github_line(env), "NOT YET   8 github-settings  GitHub answered in a form baseline cannot read")
 
     def test_github_private_project_with_the_setting_on_passes_with_one_read(self):
         env = self.gh_stub('echo "$*" >> "$0.calls"\n' + self.settings_answer("true true"))

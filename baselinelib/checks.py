@@ -590,11 +590,34 @@ def _github(p, enabled):
     if not private:
         text, problem = _gh("repos/%s/branches/main/protection" % slug, "--jq", ".url")
         if problem and "404" in problem:
-            return GAP, "public project: the main branch is not protected"
+            return _main_ruleset(slug)
         if problem:
             return NOT_YET, "GitHub could not be read: %s" % problem
         return PASS, "delete merged branches is on; the main branch is protected"
     return PASS, "delete merged branches is on"
+
+
+# The two rules GitHub selects by default on a new branch ruleset, and what classic protection blocks once it is on.
+# A ruleset holding only other rules, such as Copilot code review, leaves the branch open to both.
+MAIN_GUARDS = (("deletion", "restrict deletions"), ("non_fast_forward", "block force pushes"))
+
+
+def _main_ruleset(slug):
+    """Judge a public project's main branch by the active ruleset rules on it, which classic protection's read never shows."""
+    # One bare line per page under --paginate; the prefix keeps an empty rule list apart from an empty answer.
+    text, problem = _gh("repos/%s/rules/branches/main" % slug, "--paginate", "--jq", '"rules: \\([.[].type] | join(" "))"')
+    if problem:
+        return NOT_YET, "GitHub could not be read: %s" % problem
+    lines = text.splitlines()
+    if not lines or not all(line.startswith("rules:") for line in lines):
+        return NOT_YET, "GitHub answered in a form baseline cannot read"
+    types = {word for line in lines for word in line[len("rules:"):].split()}
+    if not types:
+        return GAP, "public project: the main branch is not protected"
+    missing = [setting for rule, setting in MAIN_GUARDS if rule not in types]
+    if missing:
+        return GAP, "public project: the rules on the main branch do not %s" % " or ".join(missing)
+    return PASS, "delete merged branches is on; a ruleset protects the main branch"
 
 
 def _work_secrets(p):
