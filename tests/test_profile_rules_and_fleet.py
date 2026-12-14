@@ -281,10 +281,7 @@ class FleetReadsTheDefaultBranch(base.Sandbox):
     def fleet(self, *folders):
         (self.config / "baseline").mkdir(parents=True, exist_ok=True)
         (self.config / "baseline" / "projects").write_text("".join("%s\n" % f.resolve() for f in folders))
-        return subprocess.run([sys.executable, "-I", "-B", str(ROOT / "bin" / "baseline"), "fleet"], capture_output=True, text=True,
-                              stdin=subprocess.DEVNULL, cwd=self.tmp,
-                              env={"HOME": str(self.tmp), "USERPROFILE": str(self.tmp), "PATH": os.environ["PATH"], **SYSTEM_ENV,
-                                   "XDG_CONFIG_HOME": str(self.config)})
+        return baseline(self.tmp, "fleet", env={"HOME": str(self.tmp), "USERPROFILE": str(self.tmp), "XDG_CONFIG_HOME": str(self.config)})
 
     def state(self, work):
         """Everything but the remote-tracking refs, which a fetch may move: local refs, HEAD, the status and the tracked files."""

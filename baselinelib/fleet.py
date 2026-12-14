@@ -174,7 +174,7 @@ def _remote_default(folder):
     try:
         # Only read: ls-remote writes nothing, and origin/HEAD stays unset because setting it would be a change of ours.
         asked = subprocess.run(["git", "-C", str(folder), "ls-remote", "--symref", "origin", "HEAD", "refs/heads/main", "refs/heads/master"], capture_output=True, text=True,
-                               encoding="utf-8", errors="replace", timeout=FETCH_SECONDS, env=_no_prompt(), stdin=subprocess.DEVNULL)
+                               encoding="utf-8", errors="replace", timeout=FETCH_SECONDS, env=_no_prompt(), stdin=subprocess.DEVNULL, check=False)
     except subprocess.TimeoutExpired:
         return None, "timed out after %d seconds" % FETCH_SECONDS
     if asked.returncode != 0:
@@ -208,7 +208,7 @@ def _fetch(folder, branch):
         done = subprocess.run(
             ["git", "-C", str(folder), "-c", "gc.auto=0", "-c", "maintenance.auto=false", "fetch", "--quiet", "--no-tags",
              "--no-recurse-submodules", "--no-write-fetch-head", "origin", "+refs/heads/%s:refs/remotes/origin/%s" % (branch, branch)],
-            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=FETCH_SECONDS, env=_no_prompt(), stdin=subprocess.DEVNULL)
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=FETCH_SECONDS, env=_no_prompt(), stdin=subprocess.DEVNULL, check=False)
     except subprocess.TimeoutExpired:
         return "timed out after %d seconds" % FETCH_SECONDS
     return None if done.returncode == 0 else _why(done.stderr)

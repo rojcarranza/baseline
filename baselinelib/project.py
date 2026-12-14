@@ -153,7 +153,7 @@ class CommitProject(Project):
         return out.stdout if out.returncode == 0 else None
 
     def read_bytes(self, rel):
-        out = subprocess.run(["git", "-C", str(self.root), "cat-file", "blob", "%s:%s" % (self.commit, rel)], capture_output=True)
+        out = subprocess.run(["git", "-C", str(self.root), "cat-file", "blob", "%s:%s" % (self.commit, rel)], capture_output=True, check=False)
         return out.stdout if out.returncode == 0 else None
 
     def exists(self, rel):
