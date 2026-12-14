@@ -194,9 +194,9 @@ class QuickCheckNightlyAndFleet(base.Sandbox):
         alpha = self.projects()[0]
         (alpha / "sub").mkdir()
         run(alpha, "git", "worktree", "add", "-q", str(self.tmp / "task-worktree"))
-        for folder in (alpha / "sub", self.tmp / "task-worktree"):
-            result = self.baseline_fleet("add", str(folder))
-            self.assertEqual(result.stdout.splitlines()[0], "%s alpha %s" % ("added" if folder.name == "sub" else "already listed:", alpha))
+        count = "fleet list: 1 project on this computer\n"
+        self.assertEqual(self.baseline_fleet("add", str(alpha / "sub")).stdout, "added alpha %s\n%s" % (alpha, count))
+        self.assertEqual(self.baseline_fleet("add", str(self.tmp / "task-worktree")).stdout, "already listed: alpha %s\n%s" % (alpha, count))
         self.assertEqual(self.watch_list(), "~/fleet-a/alpha\n")
 
     def test_a_folder_outside_git_and_a_name_not_listed_are_refused_and_change_nothing(self):
@@ -220,7 +220,9 @@ class QuickCheckNightlyAndFleet(base.Sandbox):
         result = self.baseline_fleet("remove", "alpha")
         self.assertEqual((result.stdout, result.returncode),
                          ("error: alpha matches 2 entries, so none is removed: %s, %s\n" % (alpha, twin.resolve()), 1))
-        self.assertEqual(self.baseline_fleet("remove", str(twin)).returncode, 0)
+        removed = self.baseline_fleet("remove", str(twin))
+        self.assertEqual((removed.stdout, removed.returncode),
+                         ("removed alpha %s; the project itself is unchanged\nfleet list: 1 project on this computer\n" % twin.resolve(), 0))
         self.assertEqual(self.watch_list(), "~/fleet-a/alpha\n")
 
     def test_list_marks_a_folder_that_is_gone(self):

@@ -444,7 +444,7 @@ The 21 rules, in `rules/rules.json`, each with an owner, an enforcer and when it
 ## Choosing the projects baseline watches
 
 `baseline fleet` checks only the projects you put on this computer's watch list, so you choose what the weekly audit looks at and change it whenever you like.
-The rules name no project.
+The rules hold no watch list.
 
 - The list is the file `$XDG_CONFIG_HOME/baseline/projects`, or `~/.config/baseline/projects` when that variable is unset.
   It lives outside the baseline copy, so an update never touches it.

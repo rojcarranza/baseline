@@ -18,7 +18,7 @@ def list_file():
 
 
 def _homes():
-    # macOS keeps the home folder behind a symlink, so a resolved folder is also tried against the resolved home.
+    # HOME can sit behind a link (a temp home under /var on macOS) or have a short name on Windows, so a resolved folder is also tried against the resolved home.
     home = Path.home()
     return [home, home.resolve()]
 
@@ -27,7 +27,8 @@ def _entry(line):
     text = line.strip()
     if not text or text.startswith("#"):
         return None
-    return Path.home() / text[2:] if text.startswith("~/") else Path(text)
+    # Resolved so every folder prints in one form even when HOME sits behind a link; resolve needs no existing folder.
+    return (Path.home() / text[2:] if text.startswith("~/") else Path(text)).resolve()
 
 
 def _lines():
