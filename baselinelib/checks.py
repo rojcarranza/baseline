@@ -317,7 +317,7 @@ def shim_problem(p):
         return ".githooks/pre-push missing"
     if not os.access(hook, os.X_OK):
         return ".githooks/pre-push is not executable"
-    if "baseline" not in hook.read_text():
+    if "baseline" not in hook.read_text(encoding="utf-8"):
         return ".githooks/pre-push is not the baseline shim"
     path = git(p.root, "config", "--local", "core.hooksPath", check=False).stdout.strip()
     if path != ".githooks":
@@ -346,7 +346,7 @@ def gate_problem(p):
     hook = hooks / "pre-push"
     if not hook.is_file():
         return "the gate's hooks folder has no pre-push, so its run worktrees push unguarded; run baseline apply"
-    if hook.read_text() != (HOME / "templates" / "pre-push.shim").read_text():
+    if hook.read_text(encoding="utf-8") != (HOME / "templates" / "pre-push.shim").read_text(encoding="utf-8"):
         return "the gate's hooks folder holds a pre-push that is not the baseline shim"
     if not os.access(hook, os.X_OK):
         return "the gate's pre-push is not executable"
@@ -474,7 +474,7 @@ def _gh(path, *extra):
     """Run the GitHub reader; return (output, problem). Exit failures keep the reader's own words."""
     command = os.environ.get(GITHUB_COMMAND, "gh-axi api").split()
     try:
-        out = subprocess.run(command + [path, *extra], capture_output=True, text=True, timeout=30)
+        out = subprocess.run(command + [path, *extra], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
     except (OSError, subprocess.TimeoutExpired) as error:
         return None, "the reader could not run (%s)" % type(error).__name__
     text = (out.stdout or out.stderr).strip()

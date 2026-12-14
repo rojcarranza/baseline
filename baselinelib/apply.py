@@ -23,7 +23,7 @@ def crew_flow(text):
 
 
 def _starter(p):
-    text = (HOME / "templates" / "AGENTS.starter.md").read_text()
+    text = (HOME / "templates" / "AGENTS.starter.md").read_text(encoding="utf-8")
     text = text.replace("<Project name>", p.root.name)
     return text.replace("{block}\n", block.render(p.rules, p.profile()))
 
@@ -115,11 +115,11 @@ def _lint_list(p, changes, notes):
 
 
 def _hook(p, notes):
-    shim = (HOME / "templates" / "pre-push.shim").read_text()
+    shim = (HOME / "templates" / "pre-push.shim").read_text(encoding="utf-8")
     path = p.root / ".githooks" / "pre-push"
-    if path.is_file() and path.read_text() != shim:
+    if path.is_file() and path.read_text(encoding="utf-8") != shim:
         # A hook the project wrote is never replaced without you reading it first.
-        if "baseline" not in path.read_text():
+        if "baseline" not in path.read_text(encoding="utf-8"):
             notes.append(".githooks/pre-push is the project's own hook; read it, then replace it with the shim in templates/pre-push.shim")
         return {}
     if path.is_file() and os.access(path, os.X_OK):
@@ -136,7 +136,7 @@ def _gate_hook(p, notes):
     if not hooks.is_dir():
         notes.append("the no-mistakes remote names no gate repository with a hooks folder; run no-mistakes init, then apply again")
         return None
-    if path.is_file() and "baseline" not in path.read_text():
+    if path.is_file() and "baseline" not in path.read_text(encoding="utf-8"):
         # A gate hook someone else wrote, such as a project's own guard, is never replaced unread.
         notes.append("the gate's hooks folder holds its own pre-push (%s); read it, then replace it with templates/pre-push.shim" % path)
         return None
@@ -145,7 +145,7 @@ def _gate_hook(p, notes):
 
 def _install_gate_hook(path):
     tmp = path.with_name("pre-push.baseline-tmp")
-    write_lf(tmp, (HOME / "templates" / "pre-push.shim").read_text())
+    write_lf(tmp, (HOME / "templates" / "pre-push.shim").read_text(encoding="utf-8"))
     tmp.chmod(0o755)
     tmp.replace(path)
 
@@ -168,7 +168,7 @@ def _tree_is_clean(p):
 
 
 def commit(p, message):
-    result = subprocess.run(["git", "-C", str(p.root), "commit", "-q", "-m", message], capture_output=True, text=True)
+    result = subprocess.run(["git", "-C", str(p.root), "commit", "-q", "-m", message], capture_output=True, text=True, encoding="utf-8", errors="replace")
     if result.returncode != 0:
         raise UsageError("git commit failed: %s" % result.stderr.strip())
 
@@ -238,6 +238,9 @@ def run(p, out):
         if changes:
             tracked = sorted(changes) + ([".baseline/profile.json"] if p.exists(".baseline/profile.json") else [])
             git(p.root, "add", "--", *tracked)
+            # Git for Windows clones with core.fileMode=false, which stages the shim as 100644 and so skips the hook elsewhere.
+            if ".githooks/pre-push" in changes:
+                git(p.root, "add", "--chmod=+x", "--", ".githooks/pre-push")
             commit(p, "chore: set up baseline")
             out("committed on %s; nothing was pushed" % branch)
     for note in notes:

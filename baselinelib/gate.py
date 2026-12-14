@@ -25,7 +25,7 @@ def _write_log(folder, tree, result, seconds):
     steps = "".join(" %s=%.1fs" % (name, took) for name, took in seconds)
     try:
         (folder / LOG).parent.mkdir(parents=True, exist_ok=True)
-        with open(folder / LOG, "a") as handle:
+        with open(folder / LOG, "a", encoding="utf-8") as handle:
             handle.write("%s tree=%s result=%s%s\n" % (_stamp(), tree, result, steps))
     except OSError:
         pass
@@ -36,7 +36,7 @@ def _turn_hook_on(p, out):
     shim = p.root / ".githooks" / "pre-push"
     if git(p.root, "config", "--get", "core.hooksPath", check=False).stdout.strip():
         return
-    if shim.is_file() and os.access(shim, os.X_OK) and "baseline" in shim.read_text():
+    if shim.is_file() and os.access(shim, os.X_OK) and "baseline" in shim.read_text(encoding="utf-8"):
         git(p.root, "config", "--local", "core.hooksPath", ".githooks")
         out("hook: set core.hooksPath to .githooks in this clone")
 
@@ -69,7 +69,7 @@ def _tests(p):
     env = {**os.environ, "PATH": "%s%s%s" % (HOME / "bin", os.pathsep, os.environ.get("PATH", ""))}
     code, shown = 0, []
     for command in commands:
-        result = subprocess.run(["sh", "-c", command], cwd=p.root, capture_output=True, text=True,
+        result = subprocess.run(["sh", "-c", command], cwd=p.root, capture_output=True, text=True, encoding="utf-8", errors="replace",
                                 stdin=subprocess.DEVNULL, env=env, check=False)
         if result.returncode != 0:
             code = 1

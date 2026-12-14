@@ -45,6 +45,18 @@ jobs:
       - name: Install shellcheck
         if: runner.os == 'Windows'
         run: command -v shellcheck || choco install shellcheck -y --no-progress
+      # The command must start where Git Bash has only python, or only py: before python3 exists, run it with just that on PATH.
+      - name: Start baseline with only python
+        if: runner.os == 'Windows'
+        run: PATH="$(dirname "$(command -v python)"):/usr/bin:/bin" bin/baseline help | head -1
+      - name: Start baseline with only py
+        if: runner.os == 'Windows'
+        run: |
+          if command -v py >/dev/null && py -3 -c "import sys" 2>/dev/null; then
+            PATH="$(dirname "$(command -v py)"):/usr/bin:/bin" bin/baseline help | head -1
+          else
+            echo "py.exe has no Python 3 registered on this runner; skipped"
+          fi
       # Git Bash on the Windows runner has python and no python3; the suite's profiles name python3 as a user's would.
       - name: Name python as python3
         if: runner.os == 'Windows'

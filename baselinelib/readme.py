@@ -13,7 +13,7 @@ def expected(rules):
 
 
 def run(path, write, out):
-    text = path.read_text()
+    text = path.read_text(encoding="utf-8")
     pattern = re.compile(re.escape(START) + r"\n(.*?)" + re.escape(END), re.S)
     match = pattern.search(text)
     if not match:

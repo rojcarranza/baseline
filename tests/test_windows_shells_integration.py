@@ -1,6 +1,6 @@
 """Baseline on a Windows PC in Git Bash and in Ubuntu on WSL.
 
-Intent source: the approved plan's part windows-shells (BASE-66): a clone made with core.autocrlf=true runs,
+Intent source: the owner's ask to run baseline from Git Bash and Ubuntu on WSL. A clone made with core.autocrlf=true runs,
 the command starts where only `python` exists or `python3` is the Microsoft Store stub, apply keeps the hook
 shims in LF, and doctor names the Python and the shell and warns about a WSL working copy on a Windows drive
 and a lint tool that is a Windows program.
@@ -28,9 +28,10 @@ class CrlfClone(Sandbox):
         self.assertEqual(made.returncode, 0, made.stderr)
         crlf = [rel for rel in SHELL_FILES if b"\r" in (clone / rel).read_bytes()]
         self.assertEqual(crlf, [])
-        helped = run(clone, sys.executable, "-I", "-B", str(clone / "bin" / "baseline"), "help")
+        # Started the way a PATH install starts it; Python itself reads CRLF source without complaint.
+        helped = run(clone, "sh", str(clone / "bin" / "baseline"), "help")
         self.assertEqual(helped.stdout.splitlines()[0], FIRST_LINE)
-        # With no refs on stdin the hook has nothing to judge; a CRLF interpreter line fails it before that.
+        # With no refs on stdin the hook has nothing to judge; under CRLF sh stops at `then\r` before that.
         hook = run(clone, "sh", str(clone / "hooks" / "pre-push"), "origin", "url")
         self.assertEqual((hook.returncode, hook.stderr), (0, ""))
 
@@ -62,6 +63,15 @@ class Launcher(Sandbox):
         result = self.start(stubs)
         self.assertEqual((result.returncode, result.stdout.splitlines()[0]), (0, FIRST_LINE))
 
+    def test_py_is_never_handed_the_script_to_read_its_shebang(self):
+        # py.exe reads a script's `#!/bin/sh` line as a Windows program path and fails with "Unable to create process".
+        stubs = self.tmp / "bin"
+        stubs.mkdir()
+        self.stub(stubs, "py", 'case "$1" in -c) exec "%s" "$@" ;; *) echo "Unable to create process" >&2; exit 103 ;; esac'
+                  % Path(sys.executable).as_posix())
+        result = self.start(stubs)
+        self.assertEqual((result.returncode, result.stdout.splitlines()[0], result.stderr), (0, FIRST_LINE, ""))
+
     def test_no_usable_python_says_what_was_tried(self):
         stubs = self.tmp / "bin"
         stubs.mkdir()
@@ -81,6 +91,14 @@ class ApplyGitattributes(Sandbox):
         second = baseline(work, "apply")
         self.assertEqual(second.stdout.splitlines()[0], "nothing to do: every piece apply writes is already in place")
 
+    def test_the_shim_is_committed_executable_even_where_git_ignores_file_modes(self):
+        # Git for Windows sets core.fileMode=false, which stages a new file as 100644.
+        work = make(self.tmp, "docs")
+        run(work, "git", "config", "core.fileMode", "false")
+        baseline(work, "apply")
+        staged = run(work, "git", "ls-files", "-s", ".githooks/pre-push").stdout
+        self.assertEqual(staged.split()[0], "100755")
+
     def test_an_existing_line_is_kept_and_a_file_without_one_gets_it_on_its_own_line(self):
         for name, before, after in (
                 ("covered", "* text=auto eol=lf\n", "* text=auto eol=lf\n"),
@@ -98,6 +116,19 @@ class ApplyGitattributes(Sandbox):
                 self.assertEqual((work / ".gitattributes").read_bytes(), after.encode())
 
 
+class Utf8(Sandbox):
+    def test_apply_keeps_a_right_double_quote_where_the_locale_is_not_utf8(self):
+        # Windows Python 3.9 to 3.14 reads and writes cp1252 by default; the C locale without coercion is the same trap on POSIX.
+        work = make(self.tmp, "docs")
+        (work / "AGENTS.md").write_bytes("# Notes\nSay \u201chello\u201d to \u00e9l.\n".encode())
+        run(work, "git", "add", "-A")
+        run(work, "git", "commit", "-qm", "chore: rules")
+        env = {"LC_ALL": "C", "PYTHONCOERCECLOCALE": "0", "PYTHONUTF8": "0"}
+        result = baseline(work, "apply", env=env)
+        self.assertIn("committed on chore/baseline-setup; nothing was pushed", result.stdout)
+        self.assertIn("Say \u201chello\u201d to \u00e9l.\n", (work / "AGENTS.md").read_bytes().decode())
+
+
 class DoctorSystem(Sandbox):
     def test_names_the_python_and_the_shell_it_found(self):
         lines = doctor.environment("Git Bash")
@@ -105,21 +136,21 @@ class DoctorSystem(Sandbox):
         self.assertTrue(lines[1].startswith("using    shell                %s (Git Bash)" % shutil.which("sh")))
 
     def test_a_wsl_copy_on_a_windows_drive_and_a_windows_lint_tool_each_warn(self):
-        found = doctor.warnings("WSL", "/mnt/c/Users/me/app", {"shellcheck": "/mnt/c/ProgramData/chocolatey/bin/shellcheck.exe",
+        found = doctor.warnings("WSL", "/mnt/c/Users/me/app", {"shellcheck": "/mnt/c/ProgramData/chocolatey/bin/shellcheck",
                                                                "ruff": "/home/me/.local/bin/ruff", "eslint": None})
         folder = ("warning  working copy /mnt/c/Users/me/app is on a Windows drive: git, the tests and file modes are slow "
                   "or wrong there; clone the project under your Linux home folder instead")
-        tool = ("warning  shellcheck resolves to the Windows program /mnt/c/ProgramData/chocolatey/bin/shellcheck.exe: "
+        tool = ("warning  shellcheck resolves to the Windows program /mnt/c/ProgramData/chocolatey/bin/shellcheck: "
                 "install the Linux one in WSL so it reads LF files and Linux paths")
         self.assertEqual(found, [folder, tool])
 
     def test_a_linux_home_copy_with_linux_tools_and_every_other_system_warn_of_nothing(self):
-        windows = {"shellcheck": "/mnt/c/x/shellcheck.exe"}
+        windows = {"shellcheck": "/mnt/c/x/shellcheck"}
         self.assertEqual(doctor.warnings("WSL", "/home/me/app", {"ruff": "/usr/bin/ruff"}), [])
         self.assertEqual(doctor.warnings("Linux", "/mnt/c/x", windows), [])
-        self.assertEqual(doctor.warnings("Git Bash", "/c/Users/me/app", {"shellcheck": "/c/ProgramData/shellcheck.exe"}), [])
+        self.assertEqual(doctor.warnings("Git Bash", "/c/Users/me/app", {"shellcheck": "/c/ProgramData/shellcheck"}), [])
 
     def test_wsl_is_named_from_its_environment(self):
-        # Intent: AGS-108's WSL run - doctor must say WSL, not Linux.
+        # Intent: a WSL run where doctor said Linux; it must say WSL.
         with mock.patch.dict("os.environ", {"WSL_DISTRO_NAME": "Ubuntu"}):
             self.assertEqual(doctor.system(), "WSL")

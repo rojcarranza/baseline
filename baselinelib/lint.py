@@ -379,7 +379,7 @@ def search(project, planned=None):
             path = project.root / rel
             if path.stat().st_size > scan.MAX_BYTES:
                 continue
-            text = path.read_text(errors="replace")
+            text = path.read_text(encoding="utf-8", errors="replace")
         lines = text.splitlines()
         if is_doc:
             found += _sentences(rel, lines)
@@ -409,7 +409,7 @@ def run_steps(project):
     files = set(project.files())
     found, broken = [], []
     for name, command in lint_steps(project):
-        result = subprocess.run(["sh", "-c", command], cwd=project.root, capture_output=True, text=True,
+        result = subprocess.run(["sh", "-c", command], cwd=project.root, capture_output=True, text=True, encoding="utf-8", errors="replace",
                                 stdin=subprocess.DEVNULL, check=False)
         if result.returncode == 0:
             continue
@@ -513,7 +513,7 @@ def fix_sentences(project, out):
     # spares the owner. Which finding in a failing file is new is unknown, so a failing file is split whole.
     for rel in sorted({f[1] for f in failing}):
         path = project.root / rel
-        write_lf(path, split_sentences(path.read_text()))
+        write_lf(path, split_sentences(path.read_text(encoding="utf-8")))
         out("fixed: %s" % rel)
 
 

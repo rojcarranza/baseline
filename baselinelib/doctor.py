@@ -19,7 +19,7 @@ def baseline_home():
 
 
 def _git_identity():
-    name, email = (subprocess.run(["git", "config", "--global", key], capture_output=True, text=True).stdout.strip()
+    name, email = (subprocess.run(["git", "config", "--global", key], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout.strip()
                    for key in ("user.name", "user.email"))
     return "set" if name and email else None
 
@@ -50,8 +50,8 @@ def tools():
     return rows
 
 
-# A WSL path on a Windows drive, such as /mnt/c/Users/me/app, or a Windows program by its extension.
-WINDOWS_PATH = re.compile(r"^/mnt/[a-z]/|\.exe$", re.IGNORECASE)
+# A WSL path on a Windows drive, such as /mnt/c/Users/me/app.
+WINDOWS_PATH = re.compile(r"^/mnt/[a-z]/")
 
 
 def system():
@@ -59,7 +59,7 @@ def system():
     if os.environ.get("WSL_DISTRO_NAME"):
         return "WSL"
     try:
-        if "microsoft" in Path("/proc/version").read_text().lower():
+        if "microsoft" in Path("/proc/version").read_text(encoding="utf-8").lower():
             return "WSL"
     except OSError:
         pass
@@ -82,12 +82,12 @@ def warnings(kind, folder, linters):
     linters maps a tool name to the path the shell resolves it to, or None.
     """
     found = []
-    if kind == "WSL" and re.match(r"^/mnt/[a-z]/", str(folder)):
+    if kind == "WSL" and WINDOWS_PATH.match(str(folder)):
         found.append("warning  working copy %s is on a Windows drive: git, the tests and file modes are slow or wrong "
                      "there; clone the project under your Linux home folder instead" % folder)
     if kind == "WSL":
         for tool, path in sorted(linters.items()):
-            if path and WINDOWS_PATH.search(path):
+            if path and WINDOWS_PATH.match(path):
                 found.append("warning  %s resolves to the Windows program %s: install the Linux one in WSL so "
                              "it reads LF files and Linux paths" % (tool, path))
     return found

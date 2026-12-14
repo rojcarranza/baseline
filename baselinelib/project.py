@@ -21,17 +21,17 @@ class UsageError(Exception):
 
 
 def load_rules():
-    return json.loads((HOME / "rules" / "rules.json").read_text())
+    return json.loads((HOME / "rules" / "rules.json").read_text(encoding="utf-8"))
 
 
 def write_lf(path, text):
     """Write text with LF line endings on every system; Path.write_text turns \\n into CRLF on Windows, which breaks a shim."""
-    with open(path, "w", newline="\n") as handle:
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(text)
 
 
 def git(root, *args, check=True):
-    result = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True)
+    result = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, encoding="utf-8", errors="replace")
     if check and result.returncode != 0:
         raise UsageError("git %s failed: %s" % (" ".join(args), result.stderr.strip()))
     return result
@@ -50,7 +50,7 @@ class Project:
 
     def read(self, rel):
         path = self.root / rel
-        return path.read_text(errors="replace") if path.is_file() else None
+        return path.read_text(encoding="utf-8", errors="replace") if path.is_file() else None
 
     def exists(self, rel):
         return (self.root / rel).exists()

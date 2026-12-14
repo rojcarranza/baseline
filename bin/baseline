@@ -3,10 +3,13 @@
 # One file for two readers. sh reads the lines up to the closing quotes below and starts the first Python 3.9 or
 # newer it finds; Python reads the same lines as one string and runs the code after it. A shebang names one
 # interpreter, and Git Bash may have only `python`, or a `python3` that is the Microsoft Store stub.
+# The probe prints the interpreter's own path and that path is what runs: py.exe would read the `#!/bin/sh`
+# line above as a Windows program and refuse to start.
 for py in python3 python py; do
   command -v "$py" >/dev/null 2>&1 || continue
-  "$py" -c 'import sys; sys.exit(sys.version_info < (3, 9))' </dev/null >/dev/null 2>&1 || continue
-  exec "$py" "$0" "$@"
+  exe=$("$py" -c 'import sys; ok = sys.version_info >= (3, 9); ok and sys.stdout.write(sys.executable); sys.exit(not ok)' </dev/null 2>/dev/null) || continue
+  [ -n "$exe" ] || continue
+  exec "$exe" "$0" "$@"
 done
 echo "baseline: no Python 3.9 or newer found (tried python3, python and py). Install Python, then run baseline again." >&2
 exit 1
