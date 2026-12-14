@@ -55,6 +55,7 @@ flowchart TB
 | Skill | `skills/baseline/SKILL.md` | Tells the agent what to read, ask and stop on. Names no command options. |
 | Entry point | `bin/baseline`, `baselinelib/cli.py` | Parses the command, sends it to a module, never asks a question. |
 | Checks | `baselinelib/checks.py`, `block.py`, `project.py` | One result per rule: pass, gap, warning or not yet. Holds the one proof-owner reader, over the working copy or one commit. Changes nothing. |
+| Report | `baselinelib/report.py` | Lays out the check's results: one line per rule through a pipe, grouped by status and wrapped to the window in a terminal. |
 | Apply | `baselinelib/apply.py` | Writes and commits the missing pieces on the current branch; from the default branch or a detached head, on a new `chore/baseline-setup`. Puts the hook's shim in the gate's own hooks folder, for the owner's pushes there. A second run changes nothing. |
 | Gate | `baselinelib/gate.py` | The one run before a push: refuses a dirty tree, runs lint then the test entry on the committed tree, lists every failure, writes a record named for the tree in the clone's shared git folder and one log line per run, and turns the hook on in a clone. |
 | Lint, size, scan | `baselinelib/lint.py`, `size.py`, `scan.py` | The gate's lint: project steps, six searches, the size check and the secret scanner. |
@@ -173,6 +174,9 @@ This section will hold one diagram per state machine when one exists.
   A change cannot loosen its own gate.
 - **On Windows the picker holds each run in a job object.**
   Windows has no process groups; a job ends every process the run started, even when the picker itself is killed.
+- **The check prints two views.**
+  A terminal gets the rows grouped by status, gaps last and just above the summary, each long message wrapped under its own row, and color unless `NO_COLOR` or `TERM=dumb` turns it off.
+  A pipe gets one line per rule, because agents, scripts and the tests read it line by line.
 - **Diagrams are Mermaid in Markdown.**
   GitHub draws them from text, pull requests diff them line by line, and nothing needs installing.
   Each stays under about ten boxes.
