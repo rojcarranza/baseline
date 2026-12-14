@@ -119,7 +119,8 @@ Personal projects never see these rules, and nothing about an employer is in thi
 
 Nothing commits, pushes or opens a pull request by itself in a work project, and `no-mistakes` is never used.
 You review the changes, then commit, push and open the pull request by hand.
-`baseline apply` writes the pieces and leaves them uncommitted, then prints a commit message that starts with the Jira key of the branch.
+`baseline apply` writes the pieces and leaves them uncommitted, then prints the command that commits them, with a message that starts with the Jira key of the branch.
+Every run names each piece that is still uncommitted, so the command from the last run commits the whole setup.
 On the default branch, or on a branch without a key, it stops and asks you for a branch named `<prefix>/<KEY>-<topic>`.
 
 | Rule | At work |
@@ -161,7 +162,7 @@ Update later with `git -C ~/.baseline pull --ff-only`.
 4. In the project's terminal, create and switch to the keyed branch yourself, such as `git switch -c feature/PROJ-123-baseline-setup`, with a prefix the project's branches already use.
 5. Open the project, switch Copilot Chat to agent mode, and paste the prompt below with your Jira key.
 6. When it finishes, read every change on the branch.
-   Then commit with the message `apply` printed, run `baseline gate`, run `git push origin <branch>`, and open the Bitbucket pull request with the key in its title.
+   Then run the commit command the last `apply` printed, run `baseline gate`, run `git push origin <branch>`, and open the Bitbucket pull request with the key in its title.
 
 The prompt:
 
@@ -470,7 +471,7 @@ To gate a project, add it under `gated_projects` with the commands its CI runs, 
 | --- | --- |
 | `baseline` | State of the project, the two-line rule file summary, this page's link |
 | `baseline check [project]` | One line per rule, grouped by status and wrapped to the window in a terminal. Exit 1 when a gap exists. Changes nothing |
-| `baseline apply [project]` | Writes and commits missing pieces on the current branch, or on a new `chore/baseline-setup` from the default branch or a detached head. Never pushes. In a work project it commits nothing: it writes the pieces and prints the commit message to use |
+| `baseline apply [project]` | Writes and commits missing pieces on the current branch, or on a new `chore/baseline-setup` from the default branch or a detached head. Never pushes. In a work project it commits nothing: it writes the pieces and prints the command that commits every piece still uncommitted |
 | `baseline gate [project]` | The one run before a push. Refuses uncommitted changes, runs lint then the test entry on the committed tree, lists every failure, and on a pass writes a record for the tree that the push hook reads. A second run at the same tree passes at once. Exit 1 on a refusal or a failure |
 | `baseline coverage [--base=<ref>] [project]` | Lists the lines the change adds or edits that no test runs, read from the profile's coverage file (see "Changed-line coverage"). Prints totals, never gates on them; when it cannot measure it prints a note and exits 0, as the gate does |
 | `baseline lint [project]` | Runs every lint step in the profile, then the baseline's searches, the size check and the scanner, and lists every failure. Exit 1 when a finding is new or a listed count grew. With `--fix` it first splits doc lines that hold more than one sentence, in each doc that fails |
