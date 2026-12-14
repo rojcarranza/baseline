@@ -3,4 +3,4 @@ __pycache__/
 *.pyc
 .coverage
 .coverage.*
-coverage.lcov
+/coverage.lcov
