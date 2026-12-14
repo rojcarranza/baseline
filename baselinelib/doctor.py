@@ -34,12 +34,32 @@ INSTALLED = "run install.sh from the baseline project's README"
 NOT_OURS = "not installed by baseline"
 
 
+def shell_command(name):
+    """Where the command name is on PATH, or None.
+
+    Windows Python's shutil.which finds a name only with a PATHEXT extension, such as .EXE or .CMD, but Git Bash also
+    starts a file with no extension that begins with #!, as the copy's bin/baseline and install.sh's two-line script
+    do; Git Bash skips such a file without #!, and so does this."""
+    found = shutil.which(name)
+    if found or sys.platform != "win32":
+        return found
+    for folder in filter(None, os.environ.get("PATH", "").split(os.pathsep)):
+        path = Path(folder, name)
+        try:
+            with path.open("rb") as file:
+                if file.read(2) == b"#!":
+                    return str(path)
+        except OSError:
+            continue
+    return None
+
+
 def pieces():
     """Per-computer pieces as (name, found detail or None, how a missing one is installed)."""
     hook = baseline_home() / "hooks" / "pre-push"
     return [
         ("baseline copy", str(baseline_home()) if os.access(hook, os.X_OK) else None, INSTALLED),
-        ("baseline on PATH", shutil.which("baseline"), INSTALLED),
+        ("baseline on PATH", shell_command("baseline"), INSTALLED),
         ("personal rule file", str(Path.home() / ".claude" / "CLAUDE.md") if (Path.home() / ".claude" / "CLAUDE.md").is_file() else None, NOT_OURS),
         ("git identity", _git_identity(), NOT_OURS),
         ("infisical", shutil.which("infisical"), NOT_OURS),

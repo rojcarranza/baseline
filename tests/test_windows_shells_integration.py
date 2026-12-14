@@ -2,8 +2,8 @@
 
 Intent source: the owner's ask to run baseline from Git Bash and Ubuntu on WSL. A clone made with core.autocrlf=true runs,
 the command starts where only `python` exists or `python3` is the Microsoft Store stub, apply keeps the hook
-shims in LF, and doctor names the Python and the shell and warns about a WSL working copy on a Windows drive
-and a lint tool that is a Windows program.
+shims in LF, and doctor names the Python and the shell, finds the command where Git Bash finds it, and warns
+about a WSL working copy on a Windows drive and a lint tool that is a Windows program.
 """
 import json
 import shutil
@@ -166,6 +166,28 @@ class DoctorSystem(Sandbox):
         self.assertEqual(doctor.warnings("WSL", "/home/me/app", {"ruff": "/usr/bin/ruff"}), [])
         self.assertEqual(doctor.warnings("Linux", "/mnt/c/x", windows), [])
         self.assertEqual(doctor.warnings("Git Bash", "/c/Users/me/app", {"shellcheck": "/c/ProgramData/shellcheck"}), [])
+
+    def baseline_on_path(self, folder):
+        found = baseline(self.tmp, "doctor", env={"PATH": str(folder), "HOME": str(self.tmp), "USERPROFILE": str(self.tmp)})
+        return [line for line in found.stdout.splitlines() if " baseline on PATH " in line]
+
+    def test_the_command_the_readme_puts_on_path_is_present(self):
+        # Intent: in Git Bash, doctor said baseline was missing from PATH while command -v found it, because Windows
+        # Python finds a command only with an extension such as .exe and the command has none. The README's install
+        # lines clone the project into ~/.baseline and put its bin folder on PATH.
+        folder = self.tmp / ".baseline" / "bin"
+        folder.mkdir(parents=True)
+        shutil.copy2(BASELINE, folder / "baseline")
+        self.assertEqual(self.baseline_on_path(folder), ["present  baseline on PATH     %s" % (folder / "baseline")])
+
+    def test_a_file_named_baseline_that_the_shell_does_not_start_is_missing(self):
+        # Intent: the same bug's other side; a file Git Bash's command -v skips, one with no #! and no extension, is
+        # not the command.
+        folder = self.tmp / "notes"
+        folder.mkdir()
+        (folder / "baseline").write_bytes(b"baseline notes, not a program\n")
+        self.assertEqual(self.baseline_on_path(folder),
+                         ["missing  baseline on PATH     run install.sh from the baseline project's README"])
 
     def test_wsl_is_named_from_its_environment(self):
         # Intent: a WSL run where doctor said Linux; it must say WSL.
