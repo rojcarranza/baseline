@@ -5,7 +5,7 @@ import re
 import stat
 import subprocess
 
-from . import block, checks, lint, size
+from . import block, checks, lint, size, work
 from .project import HOME, UsageError, git, write_lf
 
 BRANCH = "chore/baseline-setup"
@@ -28,7 +28,19 @@ def _starter(p):
     return text.replace("{block}\n", block.render(p.rules, p.profile()))
 
 
+def _work_rule_files(p, notes):
+    """A work project keeps its rules in AGENTS.md alone: no CLAUDE.md is written, and one that holds text is the team's."""
+    agents = p.read("AGENTS.md")
+    claude = (p.read("CLAUDE.md") or "").strip()
+    if claude and claude != "@AGENTS.md":
+        notes.append("CLAUDE.md holds text; move what the team wants for every agent into AGENTS.md by hand")
+    new = _starter(p) if agents is None else crew_flow(block.replace(agents, p.rules, p.profile()))
+    return {} if new == agents else {"AGENTS.md": new}
+
+
 def _rule_files(p, notes):
+    if p.is_work():
+        return _work_rule_files(p, notes)
     agents, claude = p.read("AGENTS.md"), p.read("CLAUDE.md")
     out = {}
     pointer = claude is not None and claude.strip() == "@AGENTS.md"
@@ -114,17 +126,17 @@ def _lint_list(p, changes, notes):
     return {} if new == p.read(lint.LIST_FILE) else {lint.LIST_FILE: new}
 
 
-def _hook(p, notes):
-    shim = (HOME / "templates" / "pre-push.shim").read_text(encoding="utf-8")
-    path = p.root / ".githooks" / "pre-push"
+def _hook(p, notes, name="pre-push"):
+    shim = (HOME / "templates" / (name + ".shim")).read_text(encoding="utf-8")
+    path = p.root / ".githooks" / name
     if path.is_file() and path.read_text(encoding="utf-8") != shim:
         # A hook the project wrote is never replaced without you reading it first.
         if "baseline" not in path.read_text(encoding="utf-8"):
-            notes.append(".githooks/pre-push is the project's own hook; read it, then replace it with the shim in templates/pre-push.shim")
+            notes.append(".githooks/%s is the project's own hook; read it, then replace it with the shim in templates/%s.shim" % (name, name))
         return {}
     if path.is_file() and os.access(path, os.X_OK):
         return {}
-    return {".githooks/pre-push": shim}
+    return {".githooks/" + name: shim}
 
 
 def _gate_hook(p, notes):
@@ -154,7 +166,12 @@ def plan(p):
     """Return (changes, notes): files to write and what needs you."""
     notes = []
     changes = {}
-    for part in (_rule_files(p, notes), _gitignore(p), _gitattributes(p), _agent_settings(p, notes), _hook(p, notes)):
+    # A work project's agent guard lives in the computer's Copilot settings, never in the project.
+    settings = {} if p.is_work() else _agent_settings(p, notes)
+    parts = [_rule_files(p, notes), _gitignore(p), _gitattributes(p), settings, _hook(p, notes)]
+    if p.is_work():
+        parts.append(_hook(p, notes, "commit-msg"))
+    for part in parts:
         changes.update(part)
     # The long-file list depends on code files only, so it is planned from the current tree.
     changes.update(_long_files(p))
@@ -201,7 +218,68 @@ def _work_branch(p):
     return BRANCH
 
 
+HOOK_FILES = (".githooks/pre-push", ".githooks/commit-msg")
+WORK_MESSAGE = "%s - Set up baseline"
+
+
+def _keyed_branch(p):
+    """The branch a work apply writes on, which must already carry a Jira key: apply never creates or commits one."""
+    current = git(p.root, "symbolic-ref", "--quiet", "--short", "HEAD", check=False).stdout.strip()
+    if not current or current == _default_branch(p):
+        raise UsageError("a work project's setup goes on its own branch, and %s is not one: switch to a branch named "
+                         "<prefix>/<JIRA-KEY>-<topic>, such as feature/PROJ-123-baseline-setup, then run apply again; nothing was written"
+                         % (current or "a detached head"))
+    key = work.key_in(current)
+    if key is None:
+        raise UsageError("branch %s carries no Jira key: switch to a branch named <prefix>/<JIRA-KEY>-<topic>, such as "
+                         "feature/PROJ-123-baseline-setup, then run apply again; nothing was written" % current)
+    return current, key
+
+
+def _run_work(p, out):
+    """A work project is reviewed by its owner before anything is committed: apply writes the pieces, stages and
+    commits nothing, and prints the message to commit with, which starts with the key the branch carries."""
+    if checks.copilot_instructions_text(p):
+        raise UsageError("%s holds text: decide with the team where the rules live, move what stays into AGENTS.md, "
+                         "then run apply again; nothing was written" % checks.COPILOT_INSTRUCTIONS)
+    branch, key = _keyed_branch(p)
+    changes, notes = plan(p)
+    hooks_set = git(p.root, "config", "--local", "core.hooksPath", check=False).stdout.strip() == ".githooks"
+    for rel, text in sorted(changes.items()):
+        path = p.root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        write_lf(path, text)
+        if rel in HOOK_FILES:
+            path.chmod(path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+        out("wrote %s" % rel)
+    if not hooks_set:
+        git(p.root, "config", "--local", "core.hooksPath", ".githooks")
+        out("set core.hooksPath to .githooks in this working copy")
+    if not changes and hooks_set:
+        out("nothing to do: every piece apply writes is already in place")
+    else:
+        out("nothing was staged or committed: review the changes on %s first" % branch)
+    for note in notes:
+        out("needs you: " + note)
+    gaps = [r for r in checks.run(p) if r[2] == checks.GAP]
+    for number, rule_id, _, detail in gaps:
+        out("gap remains: %s - %s" % (rule_id, detail))
+    if changes:
+        # Git for Windows clones with core.fileMode=false, which stages a hook as 100644 and so skips it elsewhere.
+        # Only what apply wrote and the profile are named, so unrelated work in progress is never staged.
+        staged = sorted(set(changes) | ({".baseline/profile.json"} if p.exists(".baseline/profile.json") else set()))
+        out("next: after your review, run: git add -- %s && git add --chmod=+x %s && git commit -m \"%s\""
+            % (" ".join(staged), " ".join(HOOK_FILES), WORK_MESSAGE % key))
+    elif gaps or notes:
+        out("next: fix what is listed, then run: baseline check .")
+    else:
+        out("next: review the branch, then push through the gate")
+    return 1 if gaps else 0
+
+
 def run(p, out):
+    if p.is_work():
+        return _run_work(p, out)
     dirty = _tree_is_clean(p)
     if dirty:
         raise UsageError("the working copy has uncommitted changes; commit or stash them first (%s)" % dirty[0][3:])

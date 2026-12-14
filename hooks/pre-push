@@ -47,19 +47,38 @@ on_default_branch() {
 baseline="$(dirname "$0")/../bin/baseline"
 zero=0000000000000000000000000000000000000000
 status=0
-while read -r _ local_sha remote_ref _; do
+while read -r _ local_sha remote_ref remote_sha; do
   [ "$local_sha" = "$zero" ] && continue
-  if ! printf '%s\n' "$remote_ref" | grep -Eq "$pattern"; then
-    echo "baseline: branch '$remote_ref' must be named <type>/<topic> (feat, fix, chore, test, refactor, docs, perf, ci, build, inf or tmp)" >&2
-    status=1
-    continue
-  fi
+  top=$(git rev-parse --show-toplevel 2>/dev/null || :)
+  # A work project, named by its profile, has its own branch names and a Jira key in every commit the push adds;
+  # baseline push-check says which kind this project is, on its first line, then lists what it refuses.
+  rc=0
+  checked=personal
+  # Outside a working copy there is no profile to read, so the personal checks apply.
+  [ -n "$top" ] && { checked=$("$baseline" push-check --commit="$local_sha" --ref="$remote_ref" --remote-sha="${remote_sha:-$zero}" "$top" 2>&1) || rc=$?; }
+  case "$checked" in
+    work*)
+      if [ "$rc" -ne 0 ]; then
+        printf '%s\n' "$checked" | tail -n +2 | sed 's/^/baseline: /' >&2
+        status=1
+        continue
+      fi
+      case "$remote_ref" in refs/tags/*) continue ;; esac
+      ;;
+    *)
+      [ "$rc" -le 1 ] || { printf 'baseline: %s\n' "$checked" >&2; status=1; continue; }
+      if ! printf '%s\n' "$remote_ref" | grep -Eq "$pattern"; then
+        echo "baseline: branch '$remote_ref' must be named <type>/<topic> (feat, fix, chore, test, refactor, docs, perf, ci, build, inf or tmp)" >&2
+        status=1
+        continue
+      fi
+      ;;
+  esac
   [ "$remote" = origin ] || continue
   branch=${remote_ref#refs/heads/}
   # A tmp/ branch is a throwaway that only asks for checks, so no gate run is asked for.
   case "$branch" in tmp/*) continue ;; esac
   on_default_branch "$local_sha" && continue
-  top=$(git rev-parse --show-toplevel 2>/dev/null || :)
   owner=$("$baseline" proof-owner --commit="$local_sha" "$top" 2>/dev/null) || owner="local the proof owner could not be read"
   case "$owner" in ci\ *) continue ;; esac
   # The records folder stays equal to RECORDS in baselinelib/gate.py, which writes it.

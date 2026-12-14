@@ -207,10 +207,15 @@ def report(facts):
     return out
 
 
+def form(p):
+    """The rule's form for this project: a work project lists untested lines and never refuses, whatever the form is."""
+    return p.rules["work"]["coverage_form"] if p.is_work() else p.rules["coverage"]["form"]
+
+
 def gated(p, facts):
     """True when the rule's form refuses this change: form refuse and a share under min_changed_percent."""
     rule = p.rules["coverage"]
-    if rule["form"] != "refuse" or facts["coverable"] == 0:
+    if form(p) != "refuse" or facts["coverable"] == 0:
         return False
     return 100.0 * facts["run"] / facts["coverable"] < rule["min_changed_percent"]
 
@@ -230,7 +235,7 @@ def run(p, base, out):
     try:
         return _measure(p, base, out)
     except UsageError as error:
-        if p.rules["coverage"]["form"] != "report":
+        if form(p) != "report":
             raise
         out("note: coverage not measured: %s" % error)
         return 0

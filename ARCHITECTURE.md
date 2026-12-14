@@ -65,10 +65,11 @@ flowchart TB
 | Test picker | `baselinelib/picker.py` | Runs only the tests a change reaches. |
 | Coverage | `baselinelib/coverage.py` | Reads LCOV, a Go cover profile or JaCoCo XML, counts the lines a change adds or edits against the default branch, and lists the untested ones. The gate runs it after the full test run; a ci workflow runs it after the test entry. |
 | Install | `install.sh` | Clones or updates the copy in `~/.baseline` over HTTPS, links the command and the skill, and adds or removes a daily refresh with the system's scheduler. Runs on macOS, Linux, WSL and Git Bash, and asks no questions. |
-| Per-computer | `baselinelib/doctor.py`, `fleet.py`, `gated.py` | Tools present or missing, the weekly audit and its watch list, the push guard's check list. |
+| Work projects | `baselinelib/work.py`, `guard.py`, `hooks/copilot-guard.py`, `hooks/commit-msg` | A profile's `work` fact turns on the work versions of rules 1, 4, 7, 8, 9, 14, 15, 19 and 21. `work.py` holds the Jira key rule for branches and commit subjects; `guard.py` puts the Copilot `preToolUse` guard in the computer's Copilot settings; the guard also refuses every agent `git commit`, `git push`, `git merge`, `git pull`, `git rebase`, `git revert`, `git cherry-pick` and `git am` where the folder's profile says work. |
+| Per-computer | `baselinelib/doctor.py`, `fleet.py`, `gated.py` | Tools present or missing, the weekly audit and its watch list, the push guard's check list. In a work project, doctor lists git, Python, the hook path, the guard and the linters only. |
 | README rules | `baselinelib/readme.py` | Keeps the README's seven working rules equal to the rules file. |
 | Rules | `rules/rules.json`, `rules/test-rules.md` | The 21 rules, the seven working rules, the tool list, the gated projects, and the test rules. |
-| Hook | `hooks/pre-push`, `templates/` | The shared pre-push hook, its one-line project shim and the starter `AGENTS.md`. |
+| Hook | `hooks/pre-push`, `hooks/commit-msg`, `templates/` | The shared hooks, their one-line project shims and the starter `AGENTS.md`. |
 | Tests | `tests/` | Sample projects and the exact report each must print. |
 
 ## 3. Flows
@@ -118,6 +119,24 @@ flowchart TD
     run -->|yes| origin[branch reaches origin]
 ```
 
+### A work project's commit and push
+
+A work project's profile says `work: true`.
+Nothing here commits or pushes for the owner: `apply` leaves its files uncommitted, and the guard denies the agent any commit or push, so the hooks below run only for the owner's own commands.
+
+```mermaid
+flowchart TD
+    agent[Copilot agent tool call] --> guard{guard in the computer's<br/>Copilot settings}
+    guard -->|--no-verify, force push, core.hooksPath, alias,<br/>commit, push, merge, pull, rebase,<br/>revert, cherry-pick, am| deny[denied, exit 2]
+    guard -->|any other command| run[the command runs]
+    commit[git commit] --> msg{subject starts<br/>with a Jira key?}
+    msg -->|no| refuse[refused]
+    push[git push] --> check{branch named prefix/KEY-topic<br/>or release or hotfix version,<br/>and a key in each commit<br/>the push adds?}
+    check -->|no| refuse
+    check -->|yes| rec{gate record<br/>for the tree?}
+    rec -->|yes| origin[branch reaches the team's host]
+```
+
 ### Lint
 
 ```mermaid
@@ -149,6 +168,7 @@ This section will hold one diagram per state machine when one exists.
 - The program asks no questions and never reads stdin.
 - Nothing pushes: `apply` stops on a local branch, and the owner approves the pull request.
 - The program installs no tool, changes no GitHub setting and reads no secret value; `install.sh` installs only baseline itself.
+- In a work project nothing commits either: `apply` leaves its files uncommitted and unstaged, stops on the default branch and on a branch with no Jira key, and the owner reviews, commits, pushes and opens the pull request by hand.
 - The program writes only the marked baseline block of a shared file, and every byte outside it stays the owner's.
 - A second `apply` changes nothing.
 - A test states the exact report it expects, and never computes it with the code under test.
@@ -166,6 +186,8 @@ This section will hold one diagram per state machine when one exists.
   The program does what is fixed and testable, so the skill spends judgment only on what depends on the project.
 - **One rule file, `AGENTS.md`, with a `CLAUDE.md` pointer.**
   One file then serves every coding agent.
+- **A work project's checks run where baseline is installed.**
+  Each computer keeps its own copy, the project commits only short shims, and the Copilot guard sits in the computer's Copilot settings, so a teammate without baseline is never blocked.
 - **One copy per computer.**
   Projects keep short files that point to it, so one change reaches every project.
   `install.sh` in this project puts the copy in place and keeps it current, so installing baseline needs no other project.

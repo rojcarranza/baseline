@@ -1,0 +1,373 @@
+"""Work projects: a sample Maven project on Bitbucket, Bamboo and Jira, run through the real program and real git.
+
+Intent source: the approved BASE-66 part work-projects and the owner's words: "i need to disable automatic pull request
+and auto commits as I need to review the codes carefully before committing the changes to the feature branch."
+Expected reports live in tests/expected and were reviewed by hand against the work rule list, never produced by the test.
+"""
+import json
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from baselinelib import block, coverage, doctor
+from baselinelib.project import Project, load_rules
+from tests.fixtures import ROOT, baseline, run
+
+EXPECTED = Path(__file__).resolve().parent / "expected"
+BRANCH = "feature/PROJ-123-baseline-setup"
+POM = ('<project xmlns="http://maven.apache.org/POM/4.0.0">\n  <modelVersion>4.0.0</modelVersion>\n'
+       '  <groupId>example.invalid</groupId>\n  <artifactId>totals</artifactId>\n  <version>1.0.0</version>\n</project>\n')
+PROFILE = {
+    "work": True,
+    "languages": ["java"],
+    "secret_store": "the team's vault",
+    "branch_prefixes": ["feature", "bugfix"],
+    # Maven is not installed where the tests run, so each command is a program every system has that ends with the
+    # name of the real command, which is what the lint-step reader looks for.
+    "test_command": "true mvn -B -q verify",
+    "lint_steps": {"checkstyle": "true mvn -B -q checkstyle:check"},
+    "test_picker": "none: the whole suite takes seconds",
+    "nightly_suite": "none: the team's Bamboo plan runs it",
+    "unit_tests": "none: every test is a unit test",
+    "nightly_label": "none: no integration tests yet",
+    "coverage_file": "none: Maven's JaCoCo plugin is not set up yet",
+}
+FILES = {
+    "pom.xml": POM,
+    "src/main/java/example/Totals.java": "package example;\n\npublic class Totals {\n    public int add(int a, int b) {\n        return a + b;\n    }\n}\n",
+    "src/test/java/example/TotalsTest.java": "package example;\n\npublic class TotalsTest {\n}\n",
+    ".baseline/profile.json": json.dumps(PROFILE, indent=2) + "\n",
+}
+
+
+class WorkSandbox(unittest.TestCase):
+    def setUp(self):
+        self._dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self._dir.cleanup)
+        self.tmp = Path(self._dir.name)
+        self.copilot = self.tmp / "copilot-home"
+        # The hook shims run the program in BASELINE_HOME, which here is this checkout.
+        self.env = {"COPILOT_HOME": str(self.copilot), "BASELINE_HOME": str(ROOT)}
+
+    def make(self, files=None, profile=None, branch=BRANCH):
+        """A Maven work project whose Bitbucket stand-in is a bare repository that already holds main."""
+        remote, work = self.tmp / "remote.git", self.tmp / "totals"
+        run(self.tmp, "git", "init", "-q", "--bare", str(remote))
+        work.mkdir()
+        run(work, "git", "init", "-q", "-b", "main")
+        files = dict(FILES if files is None else files)
+        if profile is not None:
+            files[".baseline/profile.json"] = json.dumps(profile, indent=2) + "\n"
+        for rel, text in files.items():
+            (work / rel).parent.mkdir(parents=True, exist_ok=True)
+            (work / rel).write_bytes(text.encode())
+        run(work, "git", "remote", "add", "origin", str(remote))
+        run(work, "git", "add", "-A")
+        run(work, "git", "commit", "-qm", "PROJ-1 - First commit")
+        run(work, "git", "push", "-q", "origin", "main")
+        if branch:
+            run(work, "git", "switch", "-q", "-c", branch)
+        return work
+
+    def baseline(self, work, *args):
+        return baseline(work, *args, env=self.env)
+
+    def head(self, work):
+        return run(work, "git", "rev-parse", "HEAD").stdout.strip()
+
+    def status(self, work):
+        return run(work, "git", "status", "--porcelain", "--untracked-files=all").stdout.splitlines()
+
+
+class WorkReports(WorkSandbox):
+    def test_the_sample_prints_its_exact_report_before_apply(self):
+        work = self.make()
+        result = self.baseline(work, "check")
+        self.assertEqual(result.stdout, (EXPECTED / "maven-work.check.txt").read_text())
+        self.assertEqual(result.returncode, 1)
+
+    def test_apply_writes_without_staging_or_committing_and_the_report_is_exact_after(self):
+        work = self.make()
+        before = self.head(work)
+        applied = self.baseline(work, "apply")
+        self.assertEqual(self.head(work), before)
+        self.assertEqual(run(work, "git", "diff", "--cached", "--name-only").stdout, "")
+        self.assertIn("nothing was staged or committed: review the changes on %s first" % BRANCH, applied.stdout)
+        self.assertIn('git commit -m "PROJ-123 - Set up baseline"', applied.stdout)
+        # Unrelated work in progress must not be staged: the command names the written files, never -A.
+        self.assertNotIn("git add -A", applied.stdout)
+        self.assertIn("git add -- .baseline-lint-known .baseline-long-files .baseline/profile.json .gitattributes .githooks/commit-msg "
+                      ".githooks/pre-push .gitignore AGENTS.md", applied.stdout)
+        self.assertEqual(sorted(l[3:] for l in self.status(work)),
+                         sorted([".baseline-lint-known", ".baseline-long-files", ".gitattributes", ".githooks/commit-msg",
+                                 ".githooks/pre-push", ".gitignore", "AGENTS.md"]))
+        self.assertFalse((work / "CLAUDE.md").exists())
+        self.assertFalse((work / ".claude").exists())
+        # The guard is the computer's piece, not the project's, so the report after apply holds it for the owner to write.
+        self.assertIn("GAP       4 agent-no-push", self.baseline(work, "check").stdout)
+        self.baseline(work, "guard", "--write")
+        self.assertEqual(self.baseline(work, "check").stdout, (EXPECTED / "maven-work.after.txt").read_text())
+
+    def test_a_second_apply_changes_nothing(self):
+        work = self.make()
+        self.baseline(work, "apply")
+        state = self.status(work)
+        second = self.baseline(work, "apply")
+        self.assertIn("nothing to do", second.stdout)
+        self.assertEqual(self.status(work), state)
+
+    def test_apply_on_the_default_branch_stops_and_asks_for_a_keyed_branch(self):
+        work = self.make(branch=None)
+        result = self.baseline(work, "apply")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("error: a work project's setup goes on its own branch, and main is not one", result.stdout)
+        self.assertEqual(self.status(work), [])
+
+    def test_apply_on_a_branch_without_a_key_stops(self):
+        work = self.make(branch="feature/baseline-setup")
+        result = self.baseline(work, "apply")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("branch feature/baseline-setup carries no Jira key", result.stdout)
+        self.assertEqual(self.status(work), [])
+
+    def test_text_in_copilot_instructions_stops_apply_and_is_rule_one(self):
+        work = self.make(files={**FILES, ".github/copilot-instructions.md": "Use tabs.\n"})
+        self.assertIn("GAP       1 one-rule-file    .github/copilot-instructions.md holds text: decide with the team where the rules live, then move it into AGENTS.md",
+                      self.baseline(work, "check").stdout)
+        result = self.baseline(work, "apply")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("nothing was written", result.stdout)
+        self.assertEqual(self.status(work), [])
+
+    def test_the_profile_marks_the_project_and_no_mistakes_is_never_started(self):
+        work = self.make()
+        self.baseline(work, "apply")
+        agents = (work / "AGENTS.md").read_text()
+        self.assertIn("Never commit, push or open a pull request yourself: stop for the owner's review first.", agents)
+        self.assertNotIn("no-mistakes", agents)
+        self.assertIn("Secrets live in the team's vault.", agents)
+
+    def test_a_work_project_without_a_secret_store_or_prefixes_names_each_gap(self):
+        profile = {k: v for k, v in PROFILE.items() if k not in ("secret_store", "branch_prefixes")}
+        work = self.make(profile={**profile, "uses_secrets": True})
+        self.baseline(work, "apply")
+        run(work, "git", "update-ref", "refs/remotes/origin/feature/PROJ-9-a", "HEAD")
+        run(work, "git", "update-ref", "refs/remotes/origin/bugfix/PROJ-8-b", "HEAD")
+        run(work, "git", "update-ref", "refs/remotes/origin/bugfix/PROJ-7-c", "HEAD")
+        lines = self.baseline(work, "check").stdout.splitlines()
+        self.assertIn("GAP       9 infisical        the project uses secrets but the profile names no secret_store: add the team's store to .baseline/profile.json", lines)
+        self.assertIn("GAP       7 issue-first      the profile names no branch_prefixes: add them to .baseline/profile.json; the project's branches use bugfix, feature", lines)
+
+
+class WorkRuleList(WorkSandbox):
+    def test_the_work_block_keeps_the_personal_lines_that_hold_everywhere(self):
+        rules = load_rules()
+        personal = rules["working_rules"]
+        # Size limit, documents and test rules are the same words in both blocks.
+        self.assertEqual([r for r in rules["work"]["working_rules"] if r in personal], [personal[3], personal[4], personal[6]])
+        self.assertEqual(block.working_rules(rules, {"work": True, "secret_store": "the vault"})[2],
+                         "Secrets live in the vault. Never commit one or put one on a command line.")
+
+    def test_a_work_project_never_refuses_on_coverage_whatever_the_rule_form_is(self):
+        # Intent: BASE-83's changed-line coverage rule in its report-only form for work projects.
+        work = self.make()
+        person = Project(work)
+        person.rules["coverage"]["form"] = "refuse"
+        self.assertEqual(coverage.form(person), "report")
+        (work / ".baseline" / "profile.json").write_text(json.dumps({k: v for k, v in PROFILE.items() if k != "work"}))
+        other = Project(work)
+        other.rules["coverage"]["form"] = "refuse"
+        self.assertEqual(coverage.form(other), "refuse")
+
+
+class CommitMessageHook(WorkSandbox):
+    def set_up_clone(self):
+        work = self.make()
+        self.baseline(work, "apply")
+        return work
+
+    def commit(self, work, message, *flags):
+        (work / "notes.txt").write_text(message + "\n")
+        run(work, "git", "add", "notes.txt")
+        return run(work, "git", "commit", "-q", *flags, "-m", message, env=self.env)
+
+    def test_a_subject_without_a_jira_key_is_refused_and_one_with_a_key_is_committed(self):
+        work = self.set_up_clone()
+        before = self.head(work)
+        refused = self.commit(work, "Add totals")
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertIn("must start with the Jira key", refused.stdout + refused.stderr)
+        self.assertEqual(self.head(work), before)
+        self.assertEqual(self.commit(work, "PROJ-123 - Add totals").returncode, 0)
+        self.assertEqual(run(work, "git", "log", "-1", "--format=%s").stdout.strip(), "PROJ-123 - Add totals")
+
+    def test_keys_in_any_separator_style_and_git_written_subjects_pass(self):
+        work = self.set_up_clone()
+        for subject in ("PROJ-123 / PROJ-456: Add totals", "ABC2-7 Fix it", 'Revert "PROJ-1 - x"', "fixup! PROJ-1 - x"):
+            with self.subTest(subject=subject):
+                self.assertEqual(self.commit(work, subject).returncode, 0)
+
+    def test_a_bare_key_or_a_lowercase_key_is_refused(self):
+        work = self.set_up_clone()
+        for subject in ("PROJ-123", "PROJ-123 -", "proj-123 add totals", "123 - add totals"):
+            with self.subTest(subject=subject):
+                self.assertNotEqual(self.commit(work, subject).returncode, 0)
+
+
+class PushHook(WorkSandbox):
+    def set_up_clone(self):
+        work = self.make()
+        self.baseline(work, "apply")
+        run(work, "git", "add", "-A")
+        run(work, "git", "add", "--chmod=+x", ".githooks/pre-push", ".githooks/commit-msg")
+        run(work, "git", "commit", "-q", "-m", "PROJ-123 - Set up baseline", env=self.env)
+        return work
+
+    def push(self, work, ref):
+        # A tmp/ name is never asked for a gate record, but a work project's names are all checked first.
+        return run(work, "git", "push", "origin", "HEAD:refs/heads/" + ref, env=self.env)
+
+    def test_a_branch_must_carry_a_prefix_from_the_profile_and_a_key(self):
+        work = self.set_up_clone()
+        for ref in ("feature/totals", "hotfix/PROJ-1-a", "feat/PROJ-123-x", "PROJ-123-totals"):
+            with self.subTest(ref=ref):
+                result = self.push(work, ref)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("must be named <prefix>/<JIRA-KEY>-<topic> with a prefix of feature, bugfix", result.stderr)
+
+    def test_a_clean_keyed_branch_needs_the_gate_record_like_any_project(self):
+        work = self.set_up_clone()
+        result = self.push(work, BRANCH)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("no gate record for tree", result.stderr)
+        self.assertEqual(self.baseline(work, "gate").returncode, 0)
+        self.assertEqual(self.push(work, BRANCH).returncode, 0)
+
+    def test_release_and_hotfix_versions_are_branch_names(self):
+        work = self.set_up_clone()
+        self.baseline(work, "gate")
+        for ref in ("release/1.4.0", "hotfix/1.4.1", "release/2.0.0-rc.1"):
+            with self.subTest(ref=ref):
+                self.assertEqual(self.push(work, ref).returncode, 0)
+
+    def test_only_the_commits_a_push_adds_are_read(self):
+        work = self.set_up_clone()
+        # History that reached the remote without a key, as a clone that never turned the hooks on would push it.
+        run(work, "git", "commit", "-q", "--allow-empty", "--no-verify", "-m", "old work without a key")
+        run(work, "git", "push", "-q", "--no-verify", "origin", "HEAD:refs/heads/" + BRANCH)
+        # Without a fetch, a clone's remote-tracking branch can lag behind what the remote holds.
+        run(work, "git", "update-ref", "-d", "refs/remotes/origin/" + BRANCH)
+        self.assertEqual(run(work, "git", "commit", "-q", "--allow-empty", "-m", "PROJ-123 - Keyed follow-up", env=self.env).returncode, 0)
+        self.baseline(work, "gate")
+        result = self.push(work, BRANCH)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        remote = self.tmp / "remote.git"
+        self.assertEqual(run(work, "git", "--git-dir", str(remote), "rev-parse", "refs/heads/" + BRANCH).stdout.strip(), self.head(work))
+
+    def test_keyless_commits_already_on_another_remote_branch_and_a_merge_subject_pass(self):
+        work = self.set_up_clone()
+        # develop holds a commit without a key that is not the pusher's to fix; the pushed branch merges it in.
+        run(work, "git", "switch", "-q", "-c", "develop", "main")
+        run(work, "git", "commit", "-q", "--allow-empty", "--no-verify", "-m", "old develop work")
+        run(work, "git", "push", "-q", "--no-verify", "origin", "develop")
+        run(work, "git", "switch", "-q", BRANCH)
+        merged = run(work, "git", "merge", "-q", "--no-ff", "develop", "-m", "Merge branch 'develop' into " + BRANCH, env=self.env)
+        self.assertEqual(merged.returncode, 0, merged.stderr)
+        self.baseline(work, "gate")
+        result = self.push(work, BRANCH)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_a_new_commit_without_a_key_is_refused_and_named(self):
+        work = self.set_up_clone()
+        run(work, "git", "commit", "-q", "--allow-empty", "--no-verify", "-m", "quick fix")
+        result = self.push(work, BRANCH)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("commit message 'quick fix' must start with the Jira key", result.stderr)
+
+    def test_a_personal_project_keeps_its_own_branch_names(self):
+        work = self.make(profile={k: v for k, v in PROFILE.items() if k != "work"})
+        self.baseline(work, "apply")
+        result = self.push(work, "feature/PROJ-123-x")
+        self.assertIn("must be named <type>/<topic>", result.stderr)
+
+
+class CopilotGuardInstall(WorkSandbox):
+    def settings(self):
+        return json.loads((self.copilot / "settings.json").read_text())
+
+    def test_write_adds_the_hook_once_and_keeps_the_other_settings(self):
+        work = self.make()
+        self.copilot.mkdir()
+        (self.copilot / "settings.json").write_text(json.dumps({
+            "theme": "dark", "hooks": {"PreToolUse": [{"type": "command", "bash": "echo mine"}], "SessionStart": []}}))
+        self.assertEqual(self.baseline(work, "guard").returncode, 1)
+        self.assertEqual(self.baseline(work, "guard", "--write").returncode, 0)
+        data = self.settings()
+        self.assertEqual((data["theme"], data["hooks"]["SessionStart"]), ("dark", []))
+        self.assertEqual(len(data["hooks"]["PreToolUse"]), 2)
+        self.assertEqual(data["hooks"]["PreToolUse"][0], {"type": "command", "bash": "echo mine"})
+        entry = data["hooks"]["PreToolUse"][1]
+        self.assertIn(str(ROOT / "hooks" / "copilot-guard.py").replace(os.sep, "/"), entry["bash"])
+        self.assertTrue(entry["powershell"].startswith("$global:LASTEXITCODE = 1; python "))
+        self.assertTrue(entry["powershell"].endswith("; exit $LASTEXITCODE"))
+        before = (self.copilot / "settings.json").read_text()
+        self.assertEqual(self.baseline(work, "guard", "--write").returncode, 0)
+        self.assertEqual((self.copilot / "settings.json").read_text(), before)
+        self.assertEqual(self.baseline(work, "guard").returncode, 0)
+
+    def test_a_settings_file_that_is_not_json_is_left_alone(self):
+        work = self.make()
+        self.copilot.mkdir()
+        (self.copilot / "settings.json").write_text("{not json")
+        result = self.baseline(work, "guard", "--write")
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual((self.copilot / "settings.json").read_text(), "{not json")
+
+    def test_rule_four_and_doctor_follow_the_guard(self):
+        work = self.make()
+        gap = "GAP       4 agent-no-push    no PreToolUse hook runs copilot-guard.py in Copilot's settings.json: run baseline guard --write"
+        self.assertIn(gap, self.baseline(work, "check").stdout.splitlines())
+        doctor = self.baseline(work, "doctor")
+        self.assertIn("missing  copilot guard", doctor.stdout)
+        self.assertEqual(doctor.returncode, 1)
+        self.baseline(work, "guard", "--write")
+        self.assertIn("PASS      4 agent-no-push    Copilot preToolUse guard refuses --no-verify, force pushes and core.hooksPath changes",
+                      self.baseline(work, "check").stdout.splitlines())
+        self.assertIn("present  copilot guard", self.baseline(work, "doctor").stdout)
+
+
+class WorkDoctor(WorkSandbox):
+    def test_lists_git_python_hook_path_guard_and_linters_not_the_personal_tools(self):
+        work = self.make()
+        self.baseline(work, "apply")
+        self.baseline(work, "guard", "--write")
+        result = self.baseline(work, "doctor")
+        names = [l.split(None, 2)[1] if l.startswith(("present", "missing")) else None for l in result.stdout.splitlines()]
+        self.assertEqual([n for n in names if n], ["git", "python", "hook", "copilot", "linter"])
+        for personal in ("no-mistakes", "backpass", "infisical", "kun", "lavish-axi"):
+            self.assertNotIn(personal, result.stdout)
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("next: nothing is missing on this computer", result.stdout)
+
+    def test_run_from_a_folder_inside_a_work_clone_lists_the_work_pieces(self):
+        work = self.make()
+        (work / "src").mkdir(exist_ok=True)
+        result = baseline(work / "src", "doctor", env=self.env)
+        self.assertIn("copilot guard", result.stdout)
+        self.assertNotIn("no-mistakes", result.stdout)
+
+    def test_a_linter_that_is_a_windows_program_in_wsl_is_warned_about(self):
+        work = self.make()
+        lines = []
+        with mock.patch.object(doctor, "system", return_value="WSL"), \
+                mock.patch.object(doctor.shutil, "which", side_effect=lambda n: "/mnt/c/tools/true.exe" if n == "true" else None), \
+                mock.patch.object(doctor.os, "getcwd", return_value=str(work)):
+            doctor.run_work(Project(work), lines.append)
+        self.assertIn("warning  true resolves to the Windows program /mnt/c/tools/true.exe: install the Linux one in WSL so "
+                      "it reads LF files and Linux paths", lines)
+
+
+if __name__ == "__main__":
+    unittest.main()

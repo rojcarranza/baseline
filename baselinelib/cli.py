@@ -1,4 +1,4 @@
-"""Command line: check, apply, gate, lint, coverage, doctor, fleet, gated, scan, size, tests, readme. It never asks a question and never reads stdin."""
+"""Command line: check, apply, gate, lint, coverage, doctor, guard, commit-msg, push-check, fleet, gated, scan, size, tests, readme. It never asks a question and never reads stdin."""
 import os
 import sys
 from pathlib import Path
@@ -11,12 +11,14 @@ from . import (
     fleet,
     gate,
     gated,
+    guard,
     lint,
     picker,
     readme,
     report,
     scan,
     size,
+    work,
 )
 from .project import HOME, CommitProject, Project, UsageError
 
@@ -46,6 +48,10 @@ commands:
   proof-owner [--commit=<ref>] [project]
                               who owns the project's proof, ci or local, and why: one line, ci or local first;
                               from the project's files, or from the commit the push hook is asked about
+  guard [--write]             a work computer's Copilot preToolUse guard: say whether it is in place; --write puts it in the Copilot folder's settings.json and keeps every other setting
+  commit-msg <file>           the commit-msg hook's check: refuse a message file whose first line does not start with a Jira key
+  push-check --commit=<sha> --ref=<ref> --remote-sha=<sha> [project]
+                              the pre-push hook's question: work or personal on the first line; for a work project, each refused branch name or commit subject the push adds
   readme [--write]            check the README's seven rules against rules/rules.json, or rewrite them
 
 project defaults to the current folder. With no command, baseline shows the project's state.
@@ -56,7 +62,7 @@ SUMMARY = (
     "rule file: rules true everywhere stay in your personal rule file; project-only rules and the upkeep note stay in AGENTS.md",
 )
 
-ALLOWED_FLAGS = {"check": {"--github"}, "readme": {"--write"}, "lint": {"--fix"}, "tests": {"--list"}}
+ALLOWED_FLAGS = {"check": {"--github"}, "readme": {"--write"}, "lint": {"--fix"}, "tests": {"--list"}, "guard": {"--write"}}
 
 
 def _split(args):
@@ -89,6 +95,10 @@ def main(argv, out=print):
     flags = [f for f in flags if not (command in ("tests", "coverage") and f.startswith("--base="))]
     commit = [f.split("=", 1)[1] for f in flags if command == "proof-owner" and f.startswith("--commit=")]
     flags = [f for f in flags if not (command == "proof-owner" and f.startswith("--commit="))]
+    push = {k: [f.split("=", 1)[1] for f in flags if f.startswith(k + "=")] for k in ("--commit", "--ref", "--remote-sha")} \
+        if command == "push-check" else {}
+    if command == "push-check":
+        flags = [f for f in flags if not f.startswith(("--commit=", "--ref=", "--remote-sha="))]
     unknown = [f for f in flags if f not in ALLOWED_FLAGS.get(command, set())]
     if unknown and command != "help":
         out("error: unknown option '%s' for '%s'" % (unknown[0], command or "baseline"))
@@ -106,6 +116,17 @@ def main(argv, out=print):
             if len(positional) > 1:
                 raise UsageError("gated takes at most one repo name")
             return gated.run(positional[0] if positional else None, out)
+        if command == "guard":
+            return guard.run("--write" in flags, out)
+        if command == "commit-msg":
+            if len(positional) != 1:
+                raise UsageError("commit-msg takes the commit message file")
+            return work.commit_msg(positional[0], out)
+        if command == "push-check":
+            if any(len(v) != 1 or not v[0] for v in push.values()) or len(positional) > 1:
+                raise UsageError("push-check takes one --commit=<sha>, one --ref=<ref>, one --remote-sha=<sha> and one project")
+            project = CommitProject(positional[0] if positional else ".", push["--commit"][0])
+            return work.push_check(project, push["--ref"][0], push["--commit"][0], push["--remote-sha"][0], out)
         if command == "readme":
             target = Path(positional[0]) if positional else HOME / "README.md"
             return readme.run(target, "--write" in flags, out)

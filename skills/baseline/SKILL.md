@@ -7,7 +7,8 @@ description: >
   settings that keep them current. Reads the project first, runs the
   baseline program to check it, tailors what depends on the project, and
   hands over one pull request. Use on /baseline, when starting a new personal
-  project, or when asked to bring an existing project up to the standard.
+  project, or when asked to bring an existing project, personal or work, up to
+  the standard. A work project follows the work steps near the end.
 user-invocable: true
 metadata:
   short-description: "Check and set up any personal project against the baseline"
@@ -28,7 +29,7 @@ Follow this file top to bottom.
 ## Host requirement
 
 - A git working copy, with its top folder as the project.
-- The `baseline` program on the PATH. The owner installs it once per computer with the install script in the baseline project.
+- The `baseline` program on the PATH. The owner installs it once per computer with the install script in the baseline project; at work, by hand from the README.
 - Python 3 for the program. It adds no packages.
 
 If `baseline` is not found, **stop** and tell the owner.
@@ -44,7 +45,10 @@ Run `baseline help` for the current commands and options.
 2. **Start with the state.** Your first command is the program with no command. Show its two-line rule file summary and the README link to the owner before anything else.
 3. **Do not guess.** If you cannot find how the project runs its tests, its lint or its gate, stop and ask the owner. A wrong command in the gate is worse than none.
 4. **Own one block.** The program writes only the marked baseline block in a shared file, and moves CLAUDE.md into AGENTS.md. You fill the starter placeholders and move the owner's rules without changing their meaning. Every other byte of the owner's text stays as it was.
-5. **Never reach outside the working copy.** No push, no merge, no installing or updating tools, no GitHub settings, no new GitHub project or issue, no secret values. These are the owner's clicks.
+5. **Never reach outside the working copy.**
+   No push, no merge, no installing or updating tools, no GitHub settings, no new GitHub project or issue, no secret values.
+   These are the owner's clicks.
+   In a work project there is more: you never commit, never open a pull request, and never start `no-mistakes`; see "Work projects".
 6. **One project per run, one pull request.** The pull request answers an issue. Ask the owner for the issue before the branch is pushed. Never open one yourself.
 7. **The profile holds facts, not wishes.** Every profile value comes from a file you read in the project. Leave a value out rather than invent it.
 8. **Keep the rule file small.** The program warns above 1,200 words, refuses more than 1,500, and refuses a path the file names that does not exist. Prefer pruning to adding. Rules true everywhere live in the owner's personal rule file, not in the project.
@@ -263,6 +267,46 @@ Write `.baseline/profile.json`. The program reads it. Leave out any key you cann
   Reading it needs Python 3.11 or newer.
 - `rule_files` and `hooks`: what you found, for the owner's reading. The program does not use them.
 
+## Work projects
+
+A work project lives on a team's own host, such as Bitbucket with Bamboo and Jira, and the owner uses Copilot Chat in agent mode without Copilot CLI.
+The owner reviews every change by hand before anything is committed, so these steps replace steps 6 and 8 for it.
+Run every command in the terminal Copilot Chat gives you.
+Nothing about an employer goes into the profile, the rule file or the pull request text.
+
+1. **Propose, then confirm.**
+   A project is a work project when its files say so: a remote on a team's host rather than GitHub, a Bamboo spec, Jira keys in its branches or commit messages.
+   Show the owner what you read and ask.
+   Only after their yes write `"work": true` in the profile.
+   Then run the doctor command again: it now lists the work pieces, and the personal tool list from step 1 does not apply.
+2. **Read the facts.**
+   Read `branch_prefixes` from the project's remote branches that carry a Jira key, and `default_branch`.
+   Ask the owner for `secret_store`, the name of the team's secret store, and for the Jira key this setup answers.
+   Leave out what you cannot read.
+3. **Stop on the rules.**
+   If `.github/copilot-instructions.md` holds text, stop: the owner decides with the team where the rules live.
+   A work project's rules are in `AGENTS.md` alone, and the program writes no `CLAUDE.md` there.
+4. **Branch.**
+   The owner's branch must be named `<prefix>/<KEY>-<topic>`.
+   On the default branch, stop and ask the owner for it; never create a branch and never switch to one yourself.
+5. **Check, then apply.**
+   Run the check command, then the apply command.
+   In a work project apply writes the pieces and leaves them uncommitted and unstaged, and prints the commit message to use, which starts with the key.
+   Read its output.
+6. **Tailor.**
+   Fill the starter placeholders in `AGENTS.md` as step 7 says, uncommitted.
+7. **The computer's guard.**
+   Rule 4 is a Copilot guard that lives in the owner's Copilot settings, not in the project.
+   If the check lists it as a gap, tell the owner to run the program's guard command once on each computer; the program's help lists its options.
+   Tell the owner too to open the Agent Customizations editor's Hooks list, check that the guard shows there, and pick Copilot as the Session Target, because only that harness reads the settings and an organization can turn hooks off.
+   Do not edit the Copilot settings yourself.
+8. **Stop for the review.**
+   Never commit, push, open a pull request or skip a git hook; the Copilot guard refuses an agent commit, push, merge, pull, rebase, revert, cherry-pick or am in a work project.
+   Run the check again, show the owner `git status` and the message the program printed, and stop.
+   The owner reads every change, commits, runs the gate, pushes and opens the pull request by hand.
+
+Report in this order: what you found, what the program wrote, what you wrote, what is left for the owner.
+
 ## When to stop and tell the owner
 
 - The baseline program is missing, or its report cannot be read.
@@ -280,5 +324,8 @@ Write `.baseline/profile.json`. The program reads it. Leave out any key you cann
 - The apply command's second run changes anything.
 - The owner asks to check every project at once: the fleet command checks the projects on this computer's watch list and lists each one that is out of step; run this skill once per project it lists, never several in one run.
   A project you just set up is not on the list: offer to add it with the fleet add command, and never add one the owner did not pick.
-- The project is a work project. The baseline is for personal projects only.
+- A work project's `.github/copilot-instructions.md` holds text, or its branch is the default branch or carries no Jira key.
+  Say what you found and let the owner decide; the program stops by itself.
+- A work project's profile needs a fact only the team knows, such as the secret store.
+  Ask; never guess it.
 - A step needs a GitHub setting, a new project, an install or a push.

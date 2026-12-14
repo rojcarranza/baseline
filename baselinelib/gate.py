@@ -79,7 +79,7 @@ def _cover(p, started):
         return None
     if isinstance(picker, str) and picker.startswith("baseline tests") and not has_command:
         return None
-    refuses = p.rules["coverage"]["form"] == "refuse"
+    refuses = coverage.form(p) == "refuse"
     lines, problem = [], None
     if has_command:
         result = subprocess.run(["sh", "-c", command], cwd=p.root, capture_output=True, text=True,

@@ -5,22 +5,39 @@ BLOCK_RE = re.compile(
     r"<!-- baseline:start v(\d+) - kept current by baseline -->\n.*?<!-- baseline:end -->\n?", re.S)
 
 
+def secret_store(rules, profile):
+    """The secret store a work project's profile names, else the work list's default words."""
+    named = profile.get("secret_store")
+    return named.strip() if isinstance(named, str) and named.strip() else rules["work"]["default_secret_store"]
+
+
+def _test_rules_line(rules, profile, rule):
+    """The test rules line with the profile's test_rules (a path or address in the project, or none to leave them to
+    the project), else the public address when the profile says public, else the owner's own copy; None when left out."""
+    named = profile.get("test_rules")
+    if named is None and profile.get("public") is True:
+        named = rules["block"]["public_test_rules"]
+    if named == "none":
+        return None
+    if isinstance(named, str) and named:
+        rule = rule.replace(rules["block"]["private_test_rules"], named if "://" in named else "`%s`" % named)
+    return rule
+
+
 def working_rules(rules, profile):
-    """The working rules a project's block carries. A public project that says it uses no secrets gets no Infisical line.
-    The test rules are named by the profile's test_rules (a path or address in the project, or none to leave them to
-    the project), else by the public address when the profile says public, else by the owner's own copy."""
+    """The working rules a project's block carries. A work project gets the work list, with its profile's secret store
+    named. A public project that says it uses no secrets gets no Infisical line."""
+    work = profile.get("work") is True
     found = []
-    for rule in rules["working_rules"]:
-        if rule == rules["block"]["secrets_rule"] and profile.get("public") is True and profile.get("uses_secrets") is False:
+    for rule in (rules["work"]["working_rules"] if work else rules["working_rules"]):
+        if work and rule == rules["work"]["secrets_rule"]:
+            rule = rule.replace("{secret_store}", secret_store(rules, profile))
+        elif not work and rule == rules["block"]["secrets_rule"] and profile.get("public") is True and profile.get("uses_secrets") is False:
             continue
         if rule == rules["block"]["test_rules_rule"]:
-            named = profile.get("test_rules")
-            if named is None and profile.get("public") is True:
-                named = rules["block"]["public_test_rules"]
-            if named == "none":
+            rule = _test_rules_line(rules, profile, rule)
+            if rule is None:
                 continue
-            if isinstance(named, str) and named:
-                rule = rule.replace(rules["block"]["private_test_rules"], named if "://" in named else "`%s`" % named)
         found.append(rule)
     return found
 
