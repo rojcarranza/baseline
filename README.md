@@ -155,6 +155,19 @@ In a new clone with no profile yet, it shows the personal list instead (the elev
 Ignore that list at work: the Copilot Chat setup below writes the profile, and doctor run after it lists the work pieces.
 Update later with `git -C ~/.baseline pull --ff-only`.
 
+### Turn the hooks on in every new clone
+
+Git keeps the hook path in each clone's own settings, so a new clone of a work project starts with its hooks off: a commit without a Jira key and a push with no gate run both go through.
+Run this once in every new clone, on any branch, before your first commit, on a computer where baseline is installed:
+
+```
+git config core.hooksPath .githooks
+```
+
+That covers a teammate's clone, your second computer and a fresh clone of your own.
+Until you run it, `baseline doctor` in the clone lists the hook path as missing and names this command.
+The gate's first run also sets it, so until then a commit without a key is caught only when you push, and a push made before that run is not checked at all.
+
 ### Let Copilot Chat set up a project
 
 1. In VS Code settings, set `chat.tools.terminal.terminalProfile.windows` to Git Bash.

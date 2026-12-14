@@ -140,33 +140,39 @@ def work_project():
     return None
 
 
+BY_HAND = "set up by hand: see Use at work in the README"
+# Git keeps the hook path in each clone's own config, so every new clone starts without it. A new clone starts on the
+# default branch, where a work apply stops before it sets the path, so doctor names the git command instead.
+HOOK_PATH = "run once in this clone: git config core.hooksPath .githooks"
+
+
 def work_pieces(project):
-    """What a work computer needs, as (name, found detail or None): git, Python, the project's hook path, the Copilot
-    guard and the program each lint step runs. The personal tools are not asked for."""
+    """What a work computer needs, as (name, found detail or None, how a missing one is set up): git, Python, the
+    project's hook path, the Copilot guard and the program each lint step runs. The personal tools are not asked for."""
     hooks = git(project.root, "config", "--local", "core.hooksPath", check=False).stdout.strip()
     steps = project.profile().get("lint_steps")
     commands = [c.split()[0] for c in steps.values() if isinstance(c, str) and c.split()] if isinstance(steps, dict) else []
     rows = [
-        ("git", shutil.which("git")),
-        ("python 3.9 or newer", sys.executable if sys.version_info >= (3, 9) else None),
-        ("hook path", ".githooks" if hooks == ".githooks" else None),
-        ("copilot guard", str(guard.settings_path()) if guard.problem() is None else None),
+        ("git", shutil.which("git"), BY_HAND),
+        ("python 3.9 or newer", sys.executable if sys.version_info >= (3, 9) else None, BY_HAND),
+        ("hook path", ".githooks" if hooks == ".githooks" else None, HOOK_PATH),
+        ("copilot guard", str(guard.settings_path()) if guard.problem() is None else None, BY_HAND),
     ]
-    return rows + [("linter " + name, shutil.which(name)) for name in dict.fromkeys(commands)]
+    return rows + [("linter " + name, shutil.which(name), BY_HAND) for name in dict.fromkeys(commands)]
 
 
 def run_work(project, out):
     missing = 0
-    for name, found in work_pieces(project):
+    for name, found, how in work_pieces(project):
         if found:
             out("present  %-20s %s" % (name, found))
         else:
             missing += 1
-            out("missing  %-20s set up by hand: see Use at work in the README" % name)
+            out("missing  %-20s %s" % (name, how))
     kind = system()
     for line in environment(kind):
         out(line)
-    linters = {name: found for name, found in work_pieces(project) if name.startswith("linter ")}
+    linters = {name: found for name, found, _ in work_pieces(project) if name.startswith("linter ")}
     for line in warnings(kind, os.getcwd(), {name[len("linter "):]: found for name, found in linters.items()}):
         out(line)
     out("next: fix the %d missing items by hand" % missing if missing else "next: nothing is missing on this computer")

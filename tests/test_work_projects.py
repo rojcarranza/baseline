@@ -399,6 +399,34 @@ class WorkDoctor(WorkSandbox):
         self.assertEqual(result.returncode, 0)
         self.assertIn("next: nothing is missing on this computer", result.stdout)
 
+    def test_a_new_clone_names_the_command_that_turns_its_hooks_on_and_the_command_works(self):
+        """Intent source: a fresh clone of a set-up work project let a commit without a Jira key and its push through,
+        while doctor's hook path row pointed at a README section that never named the fix."""
+        work = self.make()
+        self.baseline(work, "apply")
+        run(work, "git", "add", "-A")
+        run(work, "git", "add", "--chmod=+x", ".githooks/pre-push", ".githooks/commit-msg")
+        run(work, "git", "commit", "-q", "-m", "PROJ-123 - Set up baseline", env=self.env)
+        # The pull request's merge on Bitbucket runs no hook of this computer.
+        run(work, "git", "-c", "core.hooksPath=/dev/null", "push", "-q", "origin", "HEAD:main")
+        remote, clone = self.tmp / "remote.git", self.tmp / "teammate"
+        run(self.tmp, "git", "--git-dir", str(remote), "symbolic-ref", "HEAD", "refs/heads/main")
+        run(self.tmp, "git", "clone", "-q", str(remote), str(clone))
+        self.assertEqual(run(clone, "git", "branch", "--show-current").stdout.strip(), "main")
+        self.baseline(clone, "guard", "--write")
+        before = self.baseline(clone, "doctor")
+        self.assertIn("missing  hook path            run once in this clone: git config core.hooksPath .githooks",
+                      before.stdout.splitlines())
+        self.assertEqual(before.returncode, 1)
+        run(clone, "git", "config", "core.hooksPath", ".githooks")
+        after = self.baseline(clone, "doctor")
+        self.assertIn("present  hook path            .githooks", after.stdout.splitlines())
+        self.assertEqual(after.returncode, 0)
+        (clone / "notes.txt").write_text("note\n")
+        run(clone, "git", "add", "notes.txt")
+        refused = run(clone, "git", "commit", "-q", "-m", "Add notes", env=self.env)
+        self.assertIn("must start with the Jira key", refused.stdout + refused.stderr)
+
     def test_run_from_a_folder_inside_a_work_clone_lists_the_work_pieces(self):
         work = self.make()
         (work / "src").mkdir(exist_ok=True)
