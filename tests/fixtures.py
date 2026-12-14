@@ -22,6 +22,11 @@ SAMPLES = {
         "go.mod": "module example.invalid/app\n\ngo 1.22\n",
         "main.go": "package main\n\nfunc main() {}\n",
     },
+    "rust": {
+        "Cargo.toml": "[package]\nname = \"app\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+        "src/main.rs": "fn main() {\n    println!(\"hello\");\n}\n",
+        "tests/cli.rs": "#[test]\nfn prints_hello() {\n    assert_eq!(1 + 1, 2);\n}\n",
+    },
     "python": {
         "pyproject.toml": "[project]\nname = \"app\"\nversion = \"0.1.0\"\n",
         "app.py": "def main():\n    return 1\n",

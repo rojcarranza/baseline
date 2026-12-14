@@ -14,11 +14,10 @@ The skill is `skills/baseline/SKILL.md`, the program is `bin/baseline`, and the 
 ## Working rules
 - Find or create the issue first. Name the branch `<type>/<short-topic>`.
 - Run `baseline gate`, then `git push origin <branch>`.
-- Secrets live in Infisical. Never commit one or put one on a command line.
 - No code file over 1,000 lines.
 - Keep the README and documents current in the same pull request.
 - Read VISION.md before judging what is worth building, once it exists.
-- Write and fix tests by the test rules in `~/.baseline/rules/test-rules.md`.
+- Write and fix tests by the test rules in https://github.com/rojcarranza/baseline/blob/main/rules/test-rules.md.
 <!-- baseline:end -->
 ## Project rules
 - A rule change edits `rules/rules.json`, then `bin/baseline readme --write`, then the tests' expected reports.

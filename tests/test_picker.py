@@ -393,7 +393,7 @@ class Settings(Picker):
         work = self.project(PYTHON, {**PYTHON_PICKER, "run": "python3 -m unittest", "budget_seconds": 0},
                             test_command="python3 -m unittest")
         self.assertEqual(base.Apply.check_line(work, "test-picker"),
-                         "GAP      12 test-picker      picker.run must name the tests with one of {files}, {dirs}, {modules}, {only}, {classes}")
+                         "GAP      12 test-picker      picker.run must name the tests with one of {files}, {dirs}, {modules}, {only}, {classes}, {tests}")
         (work / ".baseline" / "profile.json").write_text(json.dumps(
             {"test_command": "python3 -m unittest", "test_picker": "baseline tests", "picker": PYTHON_PICKER}))
         self.assertEqual(base.Apply.check_line(work, "test-picker"), "PASS     12 test-picker      test picker: baseline tests")

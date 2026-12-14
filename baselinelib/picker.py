@@ -29,7 +29,7 @@ SHARED = (
 )
 # A file in one of these folders that is not itself a test is a helper or fixture other tests share.
 TEST_FOLDERS = {"tests", "test", "__tests__", "spec", "specs", "testdata", "fixtures", "__fixtures__", "__mocks__", "e2e"}
-PLACEHOLDERS = ("{files}", "{dirs}", "{modules}", "{only}", "{classes}")
+PLACEHOLDERS = ("{files}", "{dirs}", "{modules}", "{only}", "{classes}", "{tests}")
 EDITED_ROUNDS = 3
 # Windows Python has no SIGHUP, no process groups and no /bin/sh, so runs there take their own path.
 WINDOWS = os.name == "nt"
@@ -153,11 +153,14 @@ def _reads(test, text, changed):
 def select(project, settings, changed):
     """Return (shared file or None, edited tests, [(test, reason)] picked, count of all tests)."""
     globs = settings["test_files"]
-    tests = [f for f in project.files() if _matches(f, globs)]
+    files = set(project.files())
+    # A helper cargo builds no test from is not a test, and a change to it can move every test.
+    tests = [f for f in sorted(files) if _matches(f, globs) and not _rust_helper(f, files)]
     for rel in changed:
         folders = PurePosixPath(rel).parts[:-1]
         in_test_folder = any(p in TEST_FOLDERS or p.endswith("Tests") for p in folders)
-        if _matches(rel, SHARED + tuple(settings.get("shared", []))) or (in_test_folder and not _matches(rel, globs)):
+        if _matches(rel, SHARED + tuple(settings.get("shared", []))) or _rust_helper(rel, files) \
+                or (in_test_folder and not _matches(rel, globs)):
             return rel, [t for t in tests if t in changed], [], len(tests)
     edited = [t for t in tests if t in changed]
     picked = [(t, "edited") for t in edited]
@@ -195,8 +198,28 @@ def _target(rel):
     return next((p for p in reversed(folders) if p.endswith("Tests")), folders[0] if folders else "")
 
 
+def _rust_targets(files):
+    """The cargo test targets of the picked files: tests/name.rs is target name, and a file in a folder
+    of tests/ is the folder's target, which select only picks when the folder holds a main.rs."""
+    found = []
+    for rel in files:
+        parts = PurePosixPath(rel).parts
+        if "tests" in parts[:-1]:
+            found.append(PurePosixPath(parts[parts.index("tests") + 1]).stem)
+    return list(dict.fromkeys(found))
+
+
+def _rust_helper(rel, files):
+    """A Rust file in a folder of tests/ whose folder has no main.rs: cargo builds no test target from it, so it is
+    a helper such as tests/common/mod.rs, shared setup that runs the whole suite."""
+    parts = PurePosixPath(rel).parts
+    if not rel.endswith(".rs") or "tests" not in parts[:-2]:
+        return False
+    folder = "/".join(parts[:parts.index("tests") + 2])
+    return folder + "/main.rs" not in files
+
 def fill(root, template, files):
-    """Put the picked tests into a command: paths, Go packages, Python modules, Xcode -only-testing arguments or Java class names."""
+    """Put the picked tests into a command: paths, Go packages, Python modules, Xcode -only-testing arguments, Java class names or cargo --test targets."""
     def only():
         args = []
         for rel in files:
@@ -216,6 +239,7 @@ def fill(root, template, files):
         "{only}": only,
         # Surefire's -Dtest takes one comma-separated list of class names.
         "{classes}": lambda: [",".join(PurePosixPath(f).stem for f in files)],
+        "{tests}": lambda: [w for t in _rust_targets(files) for w in ("--test", t)],
     }
     for placeholder, value in values.items():
         if placeholder in template:

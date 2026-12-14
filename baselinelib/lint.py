@@ -32,7 +32,18 @@ LINTERS = {
     "javascript": ((".ts", ".tsx", ".js", ".jsx", ".mjs"), ("eslint", "biome")),
     "shell": ((".sh", ".bash"), ("shellcheck",)),
     "java": ((".java",), ("checkstyle", "spotbugs", "pmd", "spotless", "errorprone")),
+    # Rust has two linters and both count: a formatter that only checks, and clippy with every warning an error.
+    "rust": ((".rs",), ("cargo fmt --check and cargo clippy -D warnings",)),
 }
+RUST_FORMAT = re.compile(r"\bcargo(?:\s+\+\S+)?\s+fmt\b[^&;|]*--check\b")
+RUST_CLIPPY = re.compile(r"\bcargo(?:\s+\+\S+)?\s+clippy\b[^&;|]*(?:-D\s*warnings\b|--deny\s+warnings\b)")
+
+
+def _runs_linter(name, tools, steps):
+    """steps are the lint commands, each read alone: a pattern must not span two steps."""
+    if name == "rust":
+        return any(RUST_FORMAT.search(c) for c in steps) and any(RUST_CLIPPY.search(c) for c in steps)
+    return any(t in c for t in tools for c in steps)
 
 
 def lint_steps(project):
@@ -45,10 +56,10 @@ def lint_steps(project):
 
 def missing_linters(project):
     """Languages with code but no lint step that runs one of their linters."""
-    commands = " ".join(c for _, c in lint_steps(project))
+    commands = [c for _, c in lint_steps(project)]
     suffixes = {Path(f).suffix for f in project.code_files()}
     return [name for name, (exts, tools) in LINTERS.items()
-            if suffixes.intersection(exts) and not any(t in commands for t in tools)]
+            if suffixes.intersection(exts) and not _runs_linter(name, tools, commands)]
 
 
 # ---- which files are tests
@@ -62,6 +73,9 @@ def is_test(rel):
         return name.endswith("_test.go")
     if path.suffix == ".swift":
         return any(p.endswith("Tests") for p in parts)
+    if path.suffix == ".rs":
+        # Cargo builds each file in tests/ as a test program; unit tests inside src files are found by their text.
+        return "tests" in parts or bool(re.search(r"_tests?\.rs$", name))
     if path.suffix == ".java":
         # Maven keeps tests under src/test; the name rules also catch tests in other layouts, as surefire does.
         return "test" in parts or bool(re.search(r"(Tests?|IT|ITCase)\.java$|^Test\w*\.java$", name))
@@ -77,7 +91,13 @@ def is_ui_test(rel):
 
 
 def is_integration(rel):
-    return is_ui_test(rel) or any("integration" in p.lower() for p in Path(rel).parts)
+    # Cargo calls everything in the crate's own tests/ folder an integration test: it uses the crate as a user does.
+    # A tests folder inside src holds modules of the crate's unit tests.
+    return is_ui_test(rel) or any("integration" in p.lower() for p in Path(rel).parts) \
+        or (Path(rel).suffix == ".rs" and "tests" in Path(rel).parts[:-1] and "src" not in Path(rel).parts)
+
+
+RUST_TEST_ATTRIBUTE = re.compile(r"#\[(?:\w+::)*(?:test|rstest|test_case)\b")
 
 
 # ---- line searches
@@ -87,6 +107,7 @@ SLEEP = {
     ".go": r"\btime\.Sleep\(",
     ".swift": r"(?<![\w.])u?sleep\(|\bThread\.sleep\(|\bTask\.sleep\(",
     ".java": r"\bThread\.sleep\(|\bTimeUnit\.\w+\.sleep\(",
+    ".rs": r"\bsleep\(",
     "js": r"\bwaitForTimeout\(|\bsetTimeout\(|(?<![\w.])sleep\(",
 }
 PROCESS = {
@@ -94,6 +115,7 @@ PROCESS = {
     ".go": r"\bexec\.Command(Context)?\(",
     ".swift": r"\bProcess\(\)",
     ".java": r"\bnew ProcessBuilder\(|\bRuntime\.getRuntime\(\)\.exec\(",
+    ".rs": r"\bCommand::new\(|\bCommand::cargo_bin\(",
     "js": r"\bchild_process\b|\b(execSync|execFileSync|spawnSync)\(",
 }
 STRUCTURE = {
@@ -122,7 +144,7 @@ def _line_search(check, table, rel, lines):
 
 # Files that hold a test runner's settings, where a retry count is a test retry and not the product's own.
 TEST_CONFIG = re.compile(r"^((vitest|jest|playwright|cypress|karma)\.config\.\w+|\.mocharc.*|package\.json|pytest\.ini"
-                         r"|pyproject\.toml|setup\.cfg|tox\.ini|.*\.xctestplan"
+                         r"|pyproject\.toml|setup\.cfg|tox\.ini|.*\.xctestplan|nextest\.toml"
                          r"|pom\.xml|maven\.config|junit-platform\.properties)$")
 # Switches that mean nothing but a retry: pytest-rerunfailures, flaky, Jest, Mocha, gotestsum and Xcode.
 RETRY_SWITCH = re.compile(r"--reruns\b|pytest-rerunfailures|pytest\.mark\.flaky|^\s*@flaky\b|\bjest\.retryTimes\("
@@ -156,6 +178,8 @@ ASSERTS = {
     ".swift": r"\bXCT(Assert\w*|Fail|Unwrap)\b|#expect\b|#require\b",
     ".java": r"\bassert\w*\(|\bassert\s|\bfail\(|\bverify\w*\(|\.andExpect\(|\bexpect\w*\(|\.(should|isEqualTo|isTrue)\b",
     "js": r"\bexpect\(|\bassert\b",
+    # assert!, assert_eq!, insta's assert_snapshot!, panic!, and assert_cmd's .assert().
+    ".rs": r"\bassert\w*!|\bpanic!|\.assert\w*\(",
 }
 TEST_START = {
     ".py": re.compile(r"^(\s*)(?:async\s+)?def (test\w*)\("),
@@ -163,6 +187,7 @@ TEST_START = {
     ".swift": re.compile(r"^\s*(?:@Test\b.*\s)?(?:\w+\s+)*func (test\w*|\w+)\(\)"),
     ".java": re.compile(r"^\s*(?:@\w+(?:\([^)]*\))?\s+)*(?:(?:public|protected|private|static|final)\s+)*void\s+(\w+)\s*\("),
     "js": re.compile(r"^\s*(?:it|test)(?:\.only|\.skip)?\(\s*(['\"`])(.*?)\1"),
+    ".rs": re.compile(r"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn (\w+)\s*[<(]"),
 }
 
 
@@ -203,11 +228,39 @@ def _junit_method(lines, index):
     return False
 
 
+def _rust_attributes(lines, index):
+    """The attribute lines directly above lines[index], as one text."""
+    found = []
+    while index > 0 and lines[index - 1].lstrip().startswith("#["):
+        index -= 1
+        found.append(lines[index])
+    return "\n".join(found)
+
+
+def rust_tests(lines):
+    """The functions a Rust file marks as tests, as (first line number, name, body lines, attributes).
+    Rust keeps unit tests beside the product's code, so only these bodies count as test code."""
+    found = []
+    for number, line in enumerate(lines, 1):
+        match = TEST_START[".rs"].match(line)
+        if match:
+            attributes = _rust_attributes(lines, number - 1)
+            if RUST_TEST_ATTRIBUTE.search(attributes):
+                found.append((number, match.group(1), _brace_body(lines, number - 1), attributes))
+    return found
+
+
 def _no_assert(rel, lines):
     kind = _kind(rel)
     start_re, assert_re = TEST_START.get(kind), ASSERTS.get(kind)
     if not start_re:
         return []
+    if kind == ".rs":
+        return [("test-asserts", rel, number, "%s asserts nothing" % name)
+                for number, name, body, attributes in rust_tests(lines)
+                # #[should_panic] sits above the function, outside its body.
+                if "should_panic" not in attributes and not re.search(assert_re, "\n".join(body))
+                and "baseline:allow-test-asserts" not in body[0]]
     found = []
     for number, line in enumerate(lines, 1):
         match = start_re.match(line)
@@ -318,7 +371,8 @@ def search(project, planned=None):
         # A changelog is written by release tooling, never by hand.
         is_doc = rel.endswith(".md") and Path(rel).name != "CHANGELOG.md"
         config = is_test_config(rel)
-        if not (is_doc or config or (is_test(rel) and project.is_code(rel))):
+        is_rust = rel.endswith(".rs") and project.is_code(rel)
+        if not (is_doc or config or is_rust or (is_test(rel) and project.is_code(rel))):
             continue
         text = planned.get(rel)
         if text is None:
@@ -330,15 +384,23 @@ def search(project, planned=None):
         if is_doc:
             found += _sentences(rel, lines)
             continue
-        found += _retries(rel, lines)
+        searched = lines
+        if is_rust and not is_test(rel):
+            # Outside tests/ only the marked test functions are test code; the line numbers stay those of the file.
+            searched = [""] * len(lines)
+            for number, _, body, _ in rust_tests(lines):
+                searched[number - 1:number - 1 + len(body)] = body
+            if not any(searched):
+                continue
+        found += _retries(rel, searched)
         if config and not is_test(rel):
             continue
         found += _no_assert(rel, lines)
-        found += _line_search("test-sleep", SLEEP, rel, lines)
+        found += _line_search("test-sleep", SLEEP, rel, searched)
         if is_ui_test(rel):
-            found += _line_search("ui-structure", STRUCTURE, rel, lines)
+            found += _line_search("ui-structure", STRUCTURE, rel, searched)
         if not is_integration(rel):
-            found += _line_search("test-process", PROCESS, rel, lines)
+            found += _line_search("test-process", PROCESS, rel, searched)
     return found
 
 

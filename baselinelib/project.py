@@ -11,7 +11,8 @@ CODE_EXTENSIONS = {
     ".rs", ".kt", ".java", ".c", ".h", ".cc", ".cpp", ".m", ".rb", ".lua",
 }
 # Dependency, build and bundle output never counts as project-written code.
-SKIPPED_PARTS = {"node_modules", "vendor", "dist", "build", "Pods", ".build", "DerivedData", "third_party"}
+# "target" is the build output folder of cargo, and of Maven too.
+SKIPPED_PARTS = {"node_modules", "vendor", "dist", "build", "Pods", ".build", "DerivedData", "third_party", "target"}
 SKIPPED_SUFFIXES = (".min.js", ".bundle.js", ".pb.go", ".generated.swift")
 
 
@@ -85,7 +86,42 @@ class Project:
                 self._profile = json.loads(text) if text else {}
             except ValueError:
                 raise UsageError(".baseline/profile.json is not valid JSON")
+            if "checks_file" in self._profile:
+                self._profile = {**self._profile, **self._checks_from_file(self._profile)}
         return self._profile
+
+    def _checks_from_file(self, profile):
+        """The commands of the project's own check file, named by the profile's checks_file: a TOML file whose
+        [checks] table maps a name to a command. The name test is the test entry and every other name is a lint
+        step, so the profile holds no second copy of a command the project already keeps."""
+        rel = profile["checks_file"]
+        if not isinstance(rel, str) or not rel or PurePosixPath(rel).is_absolute() or ".." in PurePosixPath(rel).parts:
+            raise UsageError("checks_file in .baseline/profile.json must be a file path inside the project, such as \"roj.toml\"")
+        text = self.read(rel)
+        if text is None:
+            raise UsageError("checks_file %s is not in the project" % rel)
+        # Imported here because tomllib is Python 3.11 and newer, and every other command runs on 3.9.
+        try:
+            import tomllib
+        except ImportError:
+            raise UsageError("checks_file needs Python 3.11 or newer to read %s" % rel)
+        try:
+            table = tomllib.loads(text).get("checks")
+        except tomllib.TOMLDecodeError as error:
+            raise UsageError("%s is not valid TOML: %s" % (rel, error))
+        if not isinstance(table, dict) or not table or not all(isinstance(v, str) and v.strip() for v in table.values()):
+            raise UsageError("%s needs a [checks] table that maps each check name to its command" % rel)
+        held = [k for k in ("test_command", "lint_steps") if k in profile]
+        if held:
+            raise UsageError("%s names the checks, so .baseline/profile.json must not also hold %s: remove the copy"
+                             % (rel, " or ".join(held)))
+        found = {}
+        if "test" in table:
+            found["test_command"] = table["test"]
+        steps = {k: v for k, v in table.items() if k != "test"}
+        if steps:
+            found["lint_steps"] = steps
+        return found
 
 
 class CommitProject(Project):
