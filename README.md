@@ -13,7 +13,58 @@ You approve one pull request.
 - **Checked, not remembered** - each rule names one owner and one program that enforces it.
 - **Works on existing projects** - the skill reads the code and setup first, then the program fixes what is missing.
 - **One copy per computer** - projects keep short files that point to it, so one change reaches every project.
-- **Safe by default** - it never pushes, never installs a tool, never changes a GitHub setting and never reads a secret value.
+- **Safe by default** - the program never pushes, never installs a tool, never changes a GitHub setting and never reads a secret value.
+
+## Install
+
+baseline needs git and Python 3.9 or newer.
+Clone this project into `~/.baseline` and run its install script, which links the `baseline` command into `~/.local/bin` and the `/baseline` skill into `~/.claude/skills`:
+
+```
+git clone https://github.com/rojcarranza/baseline.git ~/.baseline && sh ~/.baseline/install.sh
+```
+
+Or run the script straight from GitHub, and it makes the clone itself:
+
+```
+curl -fsSL https://raw.githubusercontent.com/rojcarranza/baseline/main/install.sh | sh
+```
+
+The clone goes over HTTPS, so it needs no GitHub account or key.
+It prints one line for each piece and what happened to it, then any notes, then the next step.
+When `~/.local/bin` is not on your PATH, the script says so; add it in your shell's startup file.
+
+To update, run the script again: `sh ~/.baseline/install.sh`.
+It moves the copy to the newest commit on main, and a failed fetch leaves the copy as it was.
+The script owns the copy, so it refuses to update one with changed files or with another branch checked out rather than discard them.
+
+To keep the copy current by itself, add `--schedule`:
+
+```
+sh ~/.baseline/install.sh --schedule
+```
+
+| System | Scheduler | Refreshes | Log |
+| --- | --- | --- | --- |
+| macOS | launchd job `baseline-refresh` | At sign-in and every 24 hours | `~/Library/Logs/baseline-refresh.log` |
+| Linux or WSL with systemd | systemd user timer `baseline-refresh.timer` | 2 minutes after sign-in, then daily | `journalctl --user -u baseline-refresh` |
+| Linux or WSL without systemd | cron | At start-up and daily at 12:00, while the cron service runs | `~/.local/state/baseline/refresh.log` |
+| Windows, in Git Bash | Task Scheduler task `baseline-refresh` | Daily at 12:00, or once the computer is on after a missed run | `~/.local/state/baseline/refresh.log` |
+
+`--unschedule` removes the refresh and leaves the copy and the links.
+`sh ~/.baseline/install.sh --help` lists the options and these settings, each an environment variable:
+
+- `BASELINE_HOME` names the copy's folder, `~/.baseline` by default.
+  Every project's push hook looks for the copy there too, so set it for every program that runs git, not only for the script.
+- `BASELINE_BIN` names the folder for the command, `~/.local/bin` by default, or `~/bin` in Git Bash.
+- `BASELINE_URL` names the project the first run clones, such as a fork.
+
+On Windows, run the script in Git Bash.
+Git Bash makes no real links by default, so the command in `~/bin` is a two-line script that starts the copy's program, and the skill folder is a junction.
+The script prints a note when the installed command does not start, such as when no Python 3.9 or newer is on the PATH.
+In WSL, run the script inside the Linux system, and turn on systemd in `/etc/wsl.conf` for the timer; without it the refresh falls back to cron.
+
+To remove baseline, run `sh ~/.baseline/install.sh --unschedule`, then delete `~/.baseline`, `~/.local/bin/baseline` and `~/.claude/skills/baseline`.
 
 ## Quick start
 
@@ -40,7 +91,7 @@ With no command the program prints the project's state, a two-line summary of th
 - Python 3.9 or newer. The program adds no packages. A profile that names a `checks_file` needs Python 3.11 or newer, which reads TOML.
 - A system that runs `sh`: macOS, Linux, Git Bash on a Windows PC, or Ubuntu on WSL.
   Plain PowerShell and `cmd` are not supported.
-- The `baseline` command on your PATH and a copy of this project in `~/.baseline`, or the folder named by `BASELINE_HOME`. Your dotfiles project installs both.
+- The `baseline` command on your PATH and a copy of this project in `~/.baseline`, or the folder named by `BASELINE_HOME`. The install script sets up both (see Install).
 - `baseline doctor` lists the eleven tools and the per-computer pieces as present or missing, names the Python and the shell it found, and warns about a WSL working copy on a Windows drive and about a lint tool that is a Windows program. It installs nothing.
   kun and vision are skills with no command, so doctor counts each one as present when `~/.claude/skills/<name>/SKILL.md` exists; the other nine are commands on your PATH.
 
@@ -50,7 +101,7 @@ backpass and vision also leave a file in a project, once the project can use it.
 
 ### Windows and WSL
 
-- **Git Bash on a Windows PC**: add `~/.baseline/bin` to PATH, which works where Git Bash copies a link instead of making one.
+- **Git Bash on a Windows PC**: the install script puts the command in `~/bin` as a two-line script, because Git Bash copies a link instead of making one; adding `~/.baseline/bin` to PATH works too.
   The `baseline` command and the shell scripts start under Git Bash when only `python` exists or `python3` is the Microsoft Store stub.
   It tries `python3`, then `python`, then `py`, and takes the first that is Python 3.9 or newer.
 - **Ubuntu on WSL**: keep the working copy under your Linux home folder, not under `/mnt/c`, and install the lint tools in Ubuntu so they read Linux paths.
@@ -189,6 +240,7 @@ The nightly suite (rule 13) may be `none: <reason>` when the claimed workflow al
 ### Baseline's own checks
 
 Baseline's workflow, `.github/workflows/checks.yml`, runs `scripts/gate` under coverage.py, then `baseline coverage` on the LCOV file it writes, then `baseline lint .` on every pull request to main and on every push to main, on Linux, macOS and Windows, where the suite and lint run in Git Bash.
+A second workflow, `.github/workflows/install.yml`, runs the install script's whole journey with each system's real scheduler on Linux, macOS and Windows, when the script or that workflow changes.
 Baseline is a public repository, so GitHub's standard runners cost nothing.
 No step calls a model.
 Baseline's profile names `proof_owner` as `ci:.github/workflows/checks.yml`, so its push hook asks for no gate record and its gate runs lint only.
@@ -435,6 +487,7 @@ A file in a folder of `tests/` is that folder's target only when the folder hold
 ```
 skills/baseline/SKILL.md   the agent's contract
 bin/baseline               the program's entry point
+install.sh                 installs and updates the copy, the command, the skill and the daily refresh
 baselinelib/               checks, apply, lint, coverage, doctor, fleet, gated, scanner, size check, test picker
 rules/rules.json           the rule list, the seven working rules, the tool list, the gated projects, the fleet list
 rules/test-rules.md        the test rules every project's rule file points to
