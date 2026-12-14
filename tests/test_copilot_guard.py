@@ -6,7 +6,9 @@ so the pre-push and commit-msg hooks cannot be skipped by the agent.
 """
 import json
 import sys
+import tempfile
 import unittest
+from pathlib import Path
 
 from tests.fixtures import ROOT, run
 
@@ -66,7 +68,7 @@ class Refused(unittest.TestCase):
 
     def test_the_refusal_tells_the_agent_to_stop_and_never_to_push(self):
         reason = json.loads(guard(call("git push --no-verify")).stdout)["permissionDecisionReason"]
-        self.assertIn("stop and ask the owner", reason)
+        self.assertIn("Stop and ask the owner", reason)
         self.assertNotIn("Push without", reason)
 
     def test_the_reason_names_what_was_refused(self):
@@ -94,6 +96,52 @@ class Allowed(unittest.TestCase):
             with self.subTest(name):
                 result = guard(payload)
                 self.assertEqual((result.returncode, result.stdout), (0, ""))
+
+
+class AgentCommitsAtWork(unittest.TestCase):
+    """The owner's words: nothing commits, pushes or opens a pull request by itself in a work project."""
+
+    def folder(self, work):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        profile = Path(tmp.name) / ".baseline" / "profile.json"
+        profile.parent.mkdir()
+        profile.write_text(json.dumps({"work": work}))
+        (Path(tmp.name) / "src").mkdir()
+        return tmp.name
+
+    def call_in(self, folder, command):
+        return guard(json.dumps({"tool_name": "bash", "tool_input": {"command": command}, "cwd": folder}))
+
+    def test_a_plain_commit_or_push_is_refused_in_a_work_project_even_from_a_subfolder(self):
+        work = self.folder(True)
+        for command in ("git commit -m 'PROJ-1 - Add totals'", "git commit -am 'PROJ-1 x'", "git push origin feature/PROJ-1-a",
+                        "git add -A && git commit -m 'PROJ-1 x'", "bash -c \"git push\""):
+            for folder in (work, work + "/src"):
+                with self.subTest(command=command, folder=folder[-4:]):
+                    result = self.call_in(folder, command)
+                    self.assertEqual(result.returncode, 2, result.stdout)
+                    reason = json.loads(result.stdout)["permissionDecisionReason"]
+                    self.assertIn("never runs git", reason)
+                    self.assertIn("Stop and ask the owner", reason)
+
+    def test_a_payload_without_a_folder_uses_the_folder_the_hook_starts_in(self):
+        work = self.folder(True)
+        payload = json.dumps({"tool_name": "bash", "tool_input": {"command": "git commit -m 'PROJ-1 x'"}})
+        result = run(Path(work), sys.executable, "-I", "-B", str(GUARD), input=payload)
+        self.assertEqual(result.returncode, 2, result.stdout)
+
+    def test_other_git_commands_are_allowed_in_a_work_project(self):
+        work = self.folder(True)
+        for command in ("git status", "git diff --stat", "git log --oneline -5", "git add -- README.md", "git switch -c x"):
+            with self.subTest(command=command):
+                self.assertEqual(self.call_in(work, command).returncode, 0)
+
+    def test_the_same_commands_are_allowed_where_the_profile_does_not_say_work(self):
+        for folder in (self.folder(False), tempfile.gettempdir()):
+            for command in ("git commit -m 'x'", "git push origin x"):
+                with self.subTest(command=command):
+                    self.assertEqual(self.call_in(folder, command).returncode, 0)
 
 
 if __name__ == "__main__":

@@ -2,13 +2,16 @@
 """Copilot agent preToolUse hook: refuse a push that skips the pre-push hook.
 
 Copilot Chat's agent mode runs this before each tool call and sends the call as JSON on stdin.
+In a work project, whose profile says "work": true, the agent may not commit or push at all: the owner does both by hand.
 A terminal command that pushes with --no-verify, forces a push, changes core.hooksPath, commits with --no-verify or defines
 a git alias that could hide such a push is refused with exit code 2 and a deny decision on stdout; anything else is allowed.
 Python 3.9 or newer, standard library only.
 """
 import json
+import os
 import re
 import sys
+from pathlib import Path
 
 GIT = re.compile(r"(?<![\w.-])git(?:\.exe)?(?![\w.-])")
 SEPARATORS = re.compile(r"[;&|\n)`]")
@@ -18,6 +21,21 @@ ALIAS = re.compile(r"(?<![\w.-])alias\.[\w.-]+[\"']?(?:\s*=\s*|\s+)([^;&|\n)`]*)
 ENV_ALIAS = re.compile(r"(?:GIT_CONFIG_KEY_\w*|--config-env)\W*alias\.", re.IGNORECASE)
 # Options git takes before the subcommand, with the number of words they consume.
 GLOBAL_WITH_VALUE = {"-c", "-C", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env"}
+
+
+WORK = False
+
+
+def is_work(folder):
+    """True when the folder, or the nearest folder above it with a baseline profile, marks a work project."""
+    try:
+        for parent in [Path(folder).resolve(), *Path(folder).resolve().parents]:
+            profile = parent / ".baseline" / "profile.json"
+            if profile.is_file():
+                return json.loads(profile.read_text(encoding="utf-8", errors="replace")).get("work") is True
+    except (OSError, ValueError, AttributeError):
+        pass
+    return False
 
 
 # Only what an agent runs in the terminal is checked: a file edit or an explanation that merely
@@ -71,7 +89,7 @@ def check_span(span):
         for arg in args[index + 1:]:
             if _short_n(arg) or (arg.startswith("--no-v") and "--no-verify".startswith(arg.split("=")[0])):
                 return "a commit with --no-verify skips the commit-msg hook"
-        return None
+        return _work_reason("commit")
     if index >= len(args) or args[index] != "push":
         return None
     for arg in args[index + 1:]:
@@ -84,7 +102,11 @@ def check_span(span):
             return "a force push can overwrite the team's work"
         if arg.startswith("+") and len(arg) > 1:
             return "a refspec starting with + is a force push"
-    return None
+    return _work_reason("push")
+
+
+def _work_reason(verb):
+    return "an agent never runs git %s in a work project: the owner reviews and does it by hand" % verb if WORK else None
 
 
 def _short_n(arg):
@@ -164,15 +186,21 @@ def _refusal(text, depth):
 
 
 def main():
+    global WORK
     raw = sys.stdin.read()
+    folder = None
     try:
-        texts = list(command_texts(json.loads(raw)))
+        data = json.loads(raw)
+        texts = list(command_texts(data))
+        folder = data.get("cwd") if isinstance(data, dict) else None
     except ValueError:
         texts = [raw]
+    # The payload names the folder the agent works in; a hook that is started there without one reads its own.
+    WORK = is_work(folder if isinstance(folder, str) and folder else os.getcwd())
     for text in texts:
         reason = refusal(text)
         if reason:
-            message = f"baseline: refused: {reason}. Never skip a git hook: stop and ask the owner."
+            message = f"baseline: refused: {reason}. Stop and ask the owner."
             # The top-level pair is the documented deny output the agent is shown; hookSpecificOutput is the same decision in the shape Claude Code's hooks use.
             print(json.dumps({"permissionDecision": "deny", "permissionDecisionReason": message, "hookSpecificOutput": {
                 "hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": message}}))
