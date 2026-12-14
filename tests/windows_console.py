@@ -10,6 +10,8 @@ import threading
 from ctypes import wintypes
 
 PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE = 0x00020016
+STARTF_USESTDHANDLES = 0x00000100
+INVALID_HANDLE_VALUE = -1
 EXTENDED_STARTUPINFO_PRESENT = 0x00080000
 CREATE_UNICODE_ENVIRONMENT = 0x00000400
 WAIT_TIMEOUT_MS = 120_000
@@ -132,6 +134,9 @@ def run_in_console(argv, cwd, env, columns):
                                               ctypes.sizeof(wintypes.HANDLE), None, None))
     startup = _StartupInfoEx()
     startup.info.cb = ctypes.sizeof(_StartupInfoEx)
+    # Without these the child keeps this process's redirected standard handles and writes past the console.
+    startup.info.flags = STARTF_USESTDHANDLES
+    startup.info.std_in = startup.info.std_out = startup.info.std_err = INVALID_HANDLE_VALUE
     startup.attributes = ctypes.cast(attributes, ctypes.c_void_p)
     process = _ProcessInformation()
     block = ctypes.create_unicode_buffer("".join("%s=%s\0" % item for item in sorted(env.items())) + "\0")
@@ -157,7 +162,7 @@ def run_in_console(argv, cwd, env, columns):
     raw = b"".join(chunks).decode("utf-8", errors="replace")
     shown = screen_text(raw, columns)
     if not shown:
-        raise AssertionError("the console showed nothing (exit %d); it wrote %d bytes: %r" % (status.value, len(raw), raw[:800]))
+        raise AssertionError("the console showed nothing (exit %d); it wrote %d characters: %r" % (status.value, len(raw), raw[:800]))
     return shown, status.value
 
 
