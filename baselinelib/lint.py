@@ -449,8 +449,7 @@ def _from_top(project, text):
 
 def _project_path(project, path):
     """A path as a tool wrote it, in full, from ./ or with a Windows tool's backslashes, as the project lists its files."""
-    path = _from_top(project, path).replace("\\", "/")
-    return path[2:] if path.startswith("./") else path
+    return _from_top(project, path).replace("\\", "/").removeprefix("./")
 
 
 def _located(project, check, output, files):
