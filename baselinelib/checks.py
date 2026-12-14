@@ -5,15 +5,46 @@ import re
 import subprocess
 from pathlib import Path, PurePosixPath
 
-from . import block, lint, picker, scan, size
+from . import block, guard, lint, picker, scan, size, work
 from .project import HOME, SKIPPED_PARTS, UsageError, git
 
-PASS, GAP, WARNING, NOT_YET = "pass", "gap", "warning", "not yet"
+PASS, GAP, WARNING, NOT_YET, OFF = "pass", "gap", "warning", "not yet", "off"
 GITHUB_COMMAND = "BASELINE_GITHUB_COMMAND"
 QUICK_CHECK = "baseline gate"
 
 
+COPILOT_INSTRUCTIONS = ".github/copilot-instructions.md"
+
+
+def copilot_instructions_text(p):
+    """The text of Copilot's own instructions file, which a work project may already use for its rules."""
+    return (p.read(COPILOT_INSTRUCTIONS) or "").strip()
+
+
+def _work_rule_file(p):
+    """A work project keeps its rules in AGENTS.md alone, which Copilot reads in VS Code and JetBrains, and asks no
+    CLAUDE.md. Text in Copilot's own file means the team already chose where rules live, so nothing is written over it."""
+    if copilot_instructions_text(p):
+        return GAP, "%s holds text: decide with the team where the rules live, then move it into AGENTS.md" % COPILOT_INSTRUCTIONS
+    agents = p.read("AGENTS.md")
+    if agents is None:
+        return GAP, "AGENTS.md missing"
+    found = block.find(agents)
+    if not found:
+        return GAP, "baseline block missing in AGENTS.md"
+    version = p.rules["version"]
+    if found[0] < version:
+        return WARNING, "baseline block is v%d, current is v%d" % (found[0], version)
+    if found[1] != block.render(p.rules, p.profile()):
+        return WARNING, "baseline block differs from the current rules"
+    if block.has_placeholders(agents):
+        return WARNING, "starter placeholders remain in AGENTS.md"
+    return PASS, "AGENTS.md alone, with the current work block v%d" % version
+
+
 def _rule_file(p):
+    if p.is_work():
+        return _work_rule_file(p)
     agents = p.read("AGENTS.md")
     claude = p.read("CLAUDE.md")
     if agents is None:
@@ -383,6 +414,12 @@ OLD_PUSH_DENY = "Bash(git push:*)"
 
 
 def _agent_no_push(p):
+    if p.is_work():
+        # Copilot's hook sits in the computer's own settings, so a teammate who works another way is never blocked.
+        found = guard.problem()
+        if found:
+            return GAP, found
+        return PASS, "Copilot preToolUse guard refuses --no-verify, force pushes and core.hooksPath changes"
     text = p.read(".claude/settings.json")
     if text is None:
         return GAP, ".claude/settings.json missing"
@@ -431,8 +468,9 @@ def _crew_push(p):
     problems = []
     found = block.find(p.read("AGENTS.md"))
     # No block at all is rule 1's gap; this rule asks only that a block there carries the line.
-    if found and p.rules["working_rules"][1] not in found[1]:
-        problems.append("the baseline block does not carry the crew push line, run baseline gate then git push origin <branch>: run baseline apply .")
+    if found and block.working_rules(p.rules, p.profile())[1] not in found[1]:
+        line = ("the stop-for-review line" if p.is_work() else "the crew push line, run baseline gate then git push origin <branch>")
+        problems.append("the baseline block does not carry %s: run baseline apply ." % line)
     old = ["%s:%d" % (name, n) for name, text in files for n in gate_start_lines(text)]
     if old:
         problems.append("a line at %s starts a no-mistakes run or pushes to its remote: crew pushes run baseline gate, "
@@ -443,6 +481,8 @@ def _crew_push(p):
         return GAP, "; ".join(problems)
     if not found:
         return PASS, "no line starts a no-mistakes run; rule 1 asks for the baseline block that carries the baseline gate line"
+    if p.is_work():
+        return PASS, "the rule file stops for the owner's review before any commit or push, and no line starts a no-mistakes run"
     return PASS, "the rule file runs baseline gate, then git push origin <branch>, and no line starts a no-mistakes run"
 
 
@@ -471,7 +511,42 @@ def _size_limit(p):
     return PASS, "%d files over %d lines, none new or grown" % (len(long), p.rules["size_warn_line"])
 
 
+COMMIT_MSG_HOOK = ".githooks/commit-msg"
+
+
+def commit_msg_problem(p):
+    """Why the commit-msg shim would not run at a commit in this working copy, or None when it would."""
+    hook = p.root / COMMIT_MSG_HOOK
+    if not hook.is_file():
+        return "%s missing" % COMMIT_MSG_HOOK
+    if not os.access(hook, os.X_OK):
+        return "%s is not executable" % COMMIT_MSG_HOOK
+    if "baseline" not in hook.read_text(encoding="utf-8"):
+        return "%s is not the baseline shim" % COMMIT_MSG_HOOK
+    return None
+
+
+def _work_issue_first(p):
+    found = block.find(p.read("AGENTS.md"))
+    if not (found and "Find the Jira issue first" in found[1]):
+        return GAP, "the Jira issue and branch rule is not in the baseline block"
+    try:
+        named = work.prefixes(p)
+    except UsageError as error:
+        return GAP, str(error)
+    if named is None:
+        seen = work.seen_prefixes(p)
+        hint = "; the project's branches use %s" % ", ".join(seen) if seen else ""
+        return GAP, "the profile names no branch_prefixes: add them to .baseline/profile.json%s" % hint
+    problem = shim_problem(p) or commit_msg_problem(p)
+    if problem:
+        return GAP, "rule in the block, but the hooks would not check the Jira key: %s" % problem
+    return PASS, "rule in the block; the hooks check branches with prefixes %s and each commit message for a Jira key" % ", ".join(named)
+
+
 def _issue_first(p):
+    if p.is_work():
+        return _work_issue_first(p)
     found = block.find(p.read("AGENTS.md"))
     if not (found and "Find or create the issue first" in found[1]):
         return GAP, "the issue and branch rule is not in the baseline block"
@@ -494,6 +569,8 @@ def _gh(path, *extra):
 
 
 def _github(p, enabled):
+    if p.is_work():
+        return OFF, p.rules["work"]["off"]["github-settings"]
     if not enabled:
         return NOT_YET, "read only when asked: check --github"
     remote = git(p.root, "remote", "get-url", "origin", check=False).stdout.strip()
@@ -520,7 +597,20 @@ def _github(p, enabled):
     return PASS, "delete merged branches is on"
 
 
+def _work_secrets(p):
+    store = p.profile().get("secret_store")
+    if isinstance(store, str) and store.strip():
+        return PASS, "secrets live in %s, named in the profile" % store.strip()
+    if "secret_store" in p.profile():
+        return GAP, "secret_store in .baseline/profile.json must be the name of the team's secret store, as text"
+    if p.profile().get("uses_secrets") or p.exists(".env.example"):
+        return GAP, "the project uses secrets but the profile names no secret_store: add the team's store to .baseline/profile.json"
+    return NOT_YET, "no secrets yet"
+
+
 def _infisical(p):
+    if p.is_work():
+        return _work_secrets(p)
     if p.exists(".infisical.yaml") or p.exists(".infisical.json"):
         return PASS, "Infisical project named"
     if p.profile().get("uses_secrets") or p.exists(".env.example"):
@@ -710,12 +800,16 @@ def _test_split(p):
 
 
 def _vision(p):
+    if p.is_work():
+        return OFF, p.rules["work"]["off"]["vision"]
     if p.exists("VISION.md"):
         return PASS, "VISION.md present"
     return NOT_YET, "no VISION.md; vision works after about 30 merges"
 
 
 def _backpass(p):
+    if p.is_work():
+        return OFF, p.rules["work"]["off"]["backpass"]
     if p.exists(".backpassrc.json"):
         return PASS, "backpass settings present"
     return NOT_YET, "no backpass settings; add them after 2 agent sessions"

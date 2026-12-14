@@ -57,9 +57,11 @@ def clean_environ():
     return {k: v for k, v in os.environ.items() if k != "NO_MISTAKES_GATE"}
 
 
-def run(cwd, *args, env=None, stdin=subprocess.DEVNULL):
+def run(cwd, *args, env=None, stdin=subprocess.DEVNULL, input=None):
     merged = {**clean_environ(), **IDENTITY, **(env or {})}
-    return subprocess.run(args, cwd=cwd, capture_output=True, text=True, encoding="utf-8", env=merged, stdin=stdin)
+    # The standard library takes input or stdin, never both.
+    feed = {"input": input} if input is not None else {"stdin": stdin}
+    return subprocess.run(args, cwd=cwd, capture_output=True, text=True, encoding="utf-8", env=merged, check=False, **feed)
 
 
 def baseline(cwd, *args, env=None):

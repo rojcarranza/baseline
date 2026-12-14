@@ -1,0 +1,4 @@
+#!/bin/sh
+# Shared commit-msg hook of a work project. git passes the message file as $1.
+# It refuses a commit whose first line does not start with a Jira key, in a terminal and in an editor's commit box.
+exec "$(dirname "$0")/../bin/baseline" commit-msg "$1"

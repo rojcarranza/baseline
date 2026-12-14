@@ -6,8 +6,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+from . import guard
 from .lint import LINTERS
-from .project import HOME, load_rules
+from .project import HOME, Project, UsageError, git, load_rules
 
 
 # Claude Code loads personal skills from this folder; a tool that is only a skill has no command to find.
@@ -102,7 +103,51 @@ def warnings(kind, folder, linters):
     return found
 
 
+def work_project():
+    """The project in the current folder when its profile marks it a work project, else None."""
+    try:
+        project = Project(os.getcwd())
+        return project if project.is_work() else None
+    except UsageError:
+        return None
+
+
+def work_pieces(project):
+    """What a work computer needs, as (name, found detail or None): git, Python, the project's hook path, the Copilot
+    guard and the program each lint step runs. The personal tools are not asked for."""
+    hooks = git(project.root, "config", "--local", "core.hooksPath", check=False).stdout.strip()
+    steps = project.profile().get("lint_steps")
+    commands = [c.split()[0] for c in steps.values() if isinstance(c, str) and c.split()] if isinstance(steps, dict) else []
+    rows = [
+        ("git", shutil.which("git")),
+        ("python 3.9 or newer", sys.executable if sys.version_info >= (3, 9) else None),
+        ("hook path", ".githooks" if hooks == ".githooks" else None),
+        ("copilot guard", str(guard.settings_path()) if guard.problem() is None else None),
+    ]
+    return rows + [("linter " + name, shutil.which(name)) for name in dict.fromkeys(commands)]
+
+
+def run_work(project, out):
+    missing = 0
+    for name, found in work_pieces(project):
+        if found:
+            out("present  %-20s %s" % (name, found))
+        else:
+            missing += 1
+            out("missing  %-20s set up by hand: see Use at work in the README" % name)
+    kind = system()
+    for line in environment(kind):
+        out(line)
+    for line in warnings(kind, os.getcwd(), {}):
+        out(line)
+    out("next: fix the %d missing items by hand" % missing if missing else "next: nothing is missing on this computer")
+    return 1 if missing else 0
+
+
 def run(out):
+    project = work_project()
+    if project is not None:
+        return run_work(project, out)
     missing = 0
     for name, found, how in tools() + pieces():
         if found:

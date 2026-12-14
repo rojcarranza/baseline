@@ -110,6 +110,73 @@ backpass and vision also leave a file in a project, once the project can use it.
 - **Line endings**: a `.gitattributes` keeps every script, hook, template and test sample in LF, so a clone made with `core.autocrlf=true`, the default of Git for Windows, still runs.
   `baseline apply` adds the line `.githooks/* text eol=lf` to a project's own `.gitattributes`, unless a line already keeps LF for the hooks.
 
+## Use at work
+
+A work project lives on Bitbucket, builds on Bamboo, tracks work in Jira and uses Copilot Chat in VS Code, without Copilot CLI.
+One profile fact marks it: `"work": true` in `.baseline/profile.json`.
+The skill proposes it from the files, such as a Bamboo spec, a Bitbucket remote or Jira keys in the branches and commits, and you confirm.
+Personal projects never see these rules, and nothing about an employer is in this project: the Jira key pattern is Jira's own, and each project's profile names its branch prefixes and its secret store.
+
+Nothing commits, pushes or opens a pull request by itself in a work project, and `no-mistakes` is never used.
+You review the changes, then commit, push and open the pull request by hand.
+`baseline apply` writes the pieces and leaves them uncommitted, then prints a commit message that starts with the Jira key of the branch.
+On the default branch, or on a branch without a key, it stops and asks you for a branch named `<prefix>/<KEY>-<topic>`.
+
+| Rule | At work |
+| --- | --- |
+| 1 | `AGENTS.md` only, with a work block; no `CLAUDE.md` is written. Text in `.github/copilot-instructions.md` stops `apply`: decide with the team where the rules live first |
+| 4 | A Copilot `preToolUse` guard refuses `--no-verify`, force pushes, `core.hooksPath` changes, git aliases that hide them and joined line continuations. It sits in `~/.copilot/settings.json` (or `$COPILOT_HOME`), so no teammate is blocked; `baseline guard --write` puts it there and `baseline doctor` checks it |
+| 7 | Branches are `<prefix>/<KEY>-<topic>` with the prefixes the project's profile names (`branch_prefixes`, read from the project's branches), plus `release/<version>` and `hotfix/<version>`. A `commit-msg` hook refuses a subject that does not start with a Jira key. The push hook reads only the commits a push adds |
+| 8 | Reads nothing: a Bitbucket project's settings are the team's |
+| 9 | The profile's `secret_store` names where secrets live, and the work block says so |
+| 14, 15 | Off |
+| 21 | Report only: the untested lines of a change are listed and never refused |
+
+Doctor, in a work project, lists git, Python, the hook path, the guard and the project's linters, and none of the personal tools.
+
+### Install on a Windows PC, by hand
+
+In Git Bash:
+
+```
+git clone https://github.com/rojcarranza/baseline.git ~/.baseline
+echo 'export PATH="$HOME/.baseline/bin:$PATH"' >> ~/.bashrc
+source ~/.bashrc
+baseline doctor
+baseline guard --write
+```
+
+In Ubuntu on WSL, run the same lines: WSL keeps its own copy in its Linux home folder.
+Keep work clones in the Linux home, not under `/mnt/c`, and install the project's linters inside WSL.
+If the clone stops on an ssh error, your git settings rewrite https to ssh: put `GIT_CONFIG_GLOBAL=/dev/null` in front of the clone once.
+Update later with `git -C ~/.baseline pull --ff-only`.
+
+### Let Copilot Chat set up a project
+
+1. In VS Code settings, set `chat.tools.terminal.terminalProfile.windows` to Git Bash.
+   For WSL, open the project with the WSL extension.
+2. Optional: copy `~/.baseline/skills/baseline` into `~/.copilot/skills` to get `/baseline` in the chat menu, where your plan offers skills.
+3. Open the project, switch Copilot Chat to agent mode, and paste the prompt below with your Jira key.
+4. When it finishes, read every change on the branch.
+   Then commit with the message `apply` printed, run `baseline gate`, run `git push origin <branch>`, and open the Bitbucket pull request with the key in its title.
+
+The prompt:
+
+```
+Set up this repository to my baseline standard.
+Use agent mode and run every command in this terminal; Copilot CLI is not available.
+1. Run `baseline help`. If the command is not found, stop and tell me; do not install anything.
+2. Read ~/.baseline/skills/baseline/SKILL.md and follow it from top to bottom, using its work steps. It is the whole contract, and its stop list wins over anything below.
+3. This is a work project: it lives on Bitbucket, builds on Bamboo and tracks work in Jira. Say so in .baseline/profile.json as the skill's work steps describe, and show me what you read before you write it.
+4. The Jira key for this setup is PROJ-123. Work on a branch that carries the key, such as feature/PROJ-123-baseline-setup, using a prefix the project's branches already use.
+5. Never commit, push or open a pull request. Stop and ask me to review the changes first. Never use --no-verify, force a push or change core.hooksPath. Never edit Bamboo Specs or Bitbucket settings. Never install a tool, print a secret or open a website.
+6. Ask me before you write any value you could not read from a file in this repository.
+Finish with what you found, what the program wrote, what you wrote, and what is left for me.
+```
+
+Copilot Free includes agent mode with a small monthly allowance, and GitHub lists Copilot Chat skills in IDEs as not in Free, so `/baseline` may not show there; the pasted prompt works either way.
+Copilot Pro is needed only if that allowance runs out.
+
 ## How it works
 
 ```mermaid
@@ -400,11 +467,14 @@ To gate a project, add it under `gated_projects` with the commands its CI runs, 
 | --- | --- |
 | `baseline` | State of the project, the two-line rule file summary, this page's link |
 | `baseline check [project]` | One line per rule, grouped by status and wrapped to the window in a terminal. Exit 1 when a gap exists. Changes nothing |
-| `baseline apply [project]` | Writes and commits missing pieces on the current branch, or on a new `chore/baseline-setup` from the default branch or a detached head. Never pushes |
+| `baseline apply [project]` | Writes and commits missing pieces on the current branch, or on a new `chore/baseline-setup` from the default branch or a detached head. Never pushes. In a work project it commits nothing: it writes the pieces and prints the commit message to use |
 | `baseline gate [project]` | The one run before a push. Refuses uncommitted changes, runs lint then the test entry on the committed tree, lists every failure, and on a pass writes a record for the tree that the push hook reads. A second run at the same tree passes at once. Exit 1 on a refusal or a failure |
 | `baseline coverage [--base=<ref>] [project]` | Lists the lines the change adds or edits that no test runs, read from the profile's coverage file (see "Changed-line coverage"). Prints totals, never gates on them; when it cannot measure it prints a note and exits 0, as the gate does |
 | `baseline lint [project]` | Runs every lint step in the profile, then the baseline's searches, the size check and the scanner, and lists every failure. Exit 1 when a finding is new or a listed count grew. With `--fix` it first splits doc lines that hold more than one sentence, in each doc that fails |
-| `baseline doctor` | Tools and per-computer pieces, present or missing |
+| `baseline doctor` | Tools and per-computer pieces, present or missing; in a work project, git, Python, the hook path, the Copilot guard and the project's linters |
+| `baseline guard [--write]` | A work computer's Copilot `preToolUse` guard: says whether it is in place, and with `--write` adds it to the Copilot folder's `settings.json`, keeping every other setting |
+| `baseline commit-msg <file>` | The `commit-msg` hook's check: refuses a message whose first line does not start with a Jira key |
+| `baseline push-check --commit=<sha> --ref=<ref> --remote-sha=<sha> [project]` | The pre-push hook's question: `work` or `personal` on the first line, then, for a work project, each refused branch name or commit subject the push adds |
 | `baseline fleet [list \| add [folder]... \| remove <name or folder>...]` | Checks every project on this computer's watch list, one line each, for the weekly audit; an empty or absent list says how to add one and exits 0. `add` and `remove` change the list and `list` shows it (see "Choosing the projects baseline watches"). A project whose check fails to run shows as ERROR. Exit 1 when one is out of step, in error or not found |
 | `baseline gated [repo]` | The gated projects, or one project's push-guard checks as JSON lines. Exit 1 when it is not gated |
 | `baseline scan [project]` | The secret scanner. Never prints a value. A line that is not a secret takes the marker `baseline:allow-secret`; only you decide that |
@@ -460,6 +530,8 @@ The rules hold no watch list.
 - The file is written whole beside itself and renamed, so a crash never leaves half a list.
   Another computer keeps its own list; copy the file where the folder layout matches.
 
+A work project follows the work versions of rules 1, 4, 7, 8, 9, 14, 15 and 19 in "Use at work".
+
 ## The test picker
 
 `baseline tests` is the gate's test entry in a project whose profile names `"test_picker": "baseline tests"`.
@@ -512,6 +584,8 @@ baselinelib/               checks, apply, lint, coverage, doctor, fleet, gated, 
 rules/rules.json           the rule list, the seven working rules, the tool list, the gated projects
 rules/test-rules.md        the test rules every project's rule file points to
 hooks/pre-push             the shared hook the project shims point to
+hooks/commit-msg           a work project's shared Jira-key hook
+hooks/copilot-guard.py     a work computer's Copilot preToolUse guard
 templates/                 the starter AGENTS.md and the hook shim
 tests/                     sample projects and the report each one must print
 scripts/gate               the test entry the checks workflow runs: the project's own check and tests

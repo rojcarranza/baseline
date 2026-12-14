@@ -15,6 +15,24 @@
     "private_test_rules": "`~/.baseline/rules/test-rules.md`",
     "public_test_rules": "https://github.com/rojcarranza/baseline/blob/main/rules/test-rules.md"
   },
+  "work": {
+    "working_rules": [
+      "Find the Jira issue first. Name the branch `<prefix>/<KEY>-<topic>` and start every commit message with the key.",
+      "Never commit, push or open a pull request yourself: stop for the owner's review first. The owner runs `baseline gate`, then `git push origin <branch>`.",
+      "Secrets live in {secret_store}. Never commit one or put one on a command line.",
+      "No code file over 1,000 lines.",
+      "Keep the README and documents current in the same pull request.",
+      "Write and fix tests by the test rules in `~/.baseline/rules/test-rules.md`."
+    ],
+    "secrets_rule": "Secrets live in {secret_store}. Never commit one or put one on a command line.",
+    "default_secret_store": "the team's secret store",
+    "off": {
+      "github-settings": "a work project's host settings belong to the team: baseline reads none",
+      "vision": "off for a work project: what is worth building comes from Jira and the team",
+      "backpass": "off for a work project: it sends session transcripts to a model the team did not choose"
+    },
+    "coverage_form": "report"
+  },
   "rules": [
     {"id": "one-rule-file", "owner": "project", "enforcer": "check program", "when": "day 0",
      "text": "One rule file: AGENTS.md, with a one-line CLAUDE.md pointing to it and the marked baseline block kept current"},

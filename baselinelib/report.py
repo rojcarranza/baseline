@@ -8,11 +8,12 @@ import textwrap
 
 from . import checks
 
-LABELS = {checks.PASS: "PASS", checks.GAP: "GAP", checks.WARNING: "WARNING", checks.NOT_YET: "NOT YET"}
-TALLY = (checks.PASS, checks.GAP, checks.WARNING, checks.NOT_YET)
+LABELS = {checks.PASS: "PASS", checks.GAP: "GAP", checks.WARNING: "WARNING", checks.NOT_YET: "NOT YET", checks.OFF: "OFF"}
+# Off counts appear only in a work project, where a rule is switched off.
+TALLY = (checks.PASS, checks.GAP, checks.WARNING, checks.NOT_YET, checks.OFF)
 # Least urgent first, so the gaps end just above the summary and the next step, where the eye lands when the command ends.
-GROUPS = (checks.PASS, checks.NOT_YET, checks.WARNING, checks.GAP)
-COLORS = {checks.PASS: "32", checks.NOT_YET: "36", checks.WARNING: "33", checks.GAP: "31"}
+GROUPS = (checks.OFF, checks.PASS, checks.NOT_YET, checks.WARNING, checks.GAP)
+COLORS = {checks.PASS: "32", checks.NOT_YET: "36", checks.WARNING: "33", checks.GAP: "31", checks.OFF: "2"}
 # Lines much longer than a hundred characters are hard to follow, so a wider window still wraps here.
 MAX_WIDTH = 120
 # Narrower than this the message column holds a word or two per line; a window that narrow wraps the rest itself.
@@ -20,7 +21,8 @@ MIN_MESSAGE = 20
 
 
 def tally(results, paint=lambda status, text: text):
-    return ", ".join(paint(s, "%d %s" % (sum(1 for r in results if r[2] == s), LABELS[s].lower())) for s in TALLY)
+    kinds = [s for s in TALLY if s != checks.OFF or any(r[2] == s for r in results)]
+    return ", ".join(paint(s, "%d %s" % (sum(1 for r in results if r[2] == s), LABELS[s].lower())) for s in kinds)
 
 
 def plain(results, next_step):

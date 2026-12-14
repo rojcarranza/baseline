@@ -48,6 +48,10 @@ class Project:
         self.rules = load_rules()
         self._profile = None
 
+    def is_work(self):
+        """True when the profile's work fact is true: a work project on a team's own host, with its own rules."""
+        return self.profile().get("work") is True
+
     def read(self, rel):
         path = self.root / rel
         return path.read_text(encoding="utf-8", errors="replace") if path.is_file() else None
