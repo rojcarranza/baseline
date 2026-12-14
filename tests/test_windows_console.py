@@ -21,6 +21,9 @@ class ScreenText(unittest.TestCase):
         self.assertEqual(screen_text("abcde\r\nfg", 5), "abcde\nfg\n")
         self.assertEqual(screen_text("abcdefg", 5), "abcde\nfg\n")
 
+    def test_a_color_code_after_a_full_row_keeps_the_wrap_for_the_next_character(self):
+        self.assertEqual(screen_text("abcde\x1b[mfg", 5), "abcde\nfg\n")
+
     def test_erasing_to_the_end_of_the_line_and_of_the_screen(self):
         self.assertEqual(screen_text("abc\x1b[2D\x1b[K\r\nxyz\x1b[1;1H\x1b[J", 10), "")
         self.assertEqual(screen_text("abc\x1b[2D\x1b[K", 10), "a\n")

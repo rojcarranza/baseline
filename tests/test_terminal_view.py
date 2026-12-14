@@ -8,7 +8,9 @@ Piped output, which agents and the tests read, stays one line per rule; the exac
 """
 import os
 import re
+from unittest import mock
 
+from baselinelib import report
 from tests import test_baseline as base
 from tests.fixtures import baseline, baseline_on_terminal, make, run
 
@@ -52,3 +54,14 @@ class TerminalView(base.Sandbox):
             "\x1b[1mnext: run baseline apply . to write the missing pieces\x1b[0m",
         ])
         self.assertEqual(status, 1)
+
+
+class WindowsColor(base.Sandbox):
+    """Intent: a Windows console prints color codes as text, so baseline sends none there; the console harness
+    shows a screen, which hides codes, so this owns the fact on every system."""
+
+    def test_windows_gets_no_color_whatever_the_terminal_says(self):
+        with mock.patch.object(report.os, "name", "nt"):
+            self.assertFalse(report.takes_color({"TERM": "xterm-256color"}))
+        with mock.patch.object(report.os, "name", "posix"):
+            self.assertTrue(report.takes_color({"TERM": "xterm-256color"}))

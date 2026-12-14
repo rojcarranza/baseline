@@ -81,7 +81,8 @@ def screen_text(raw, columns):
                     line = at(row)
                     for c in range(col, min(columns, col + first)):
                         line[c] = " "
-                pending_wrap = False
+                if final in "HfABCDGdKJX":  # color and mode codes leave a pending wrap standing
+                    pending_wrap = False
             elif kind == "]":
                 while i < len(raw) and raw[i] != "\x07" and raw[i:i + 2] != "\x1b\\":
                     i += 1
