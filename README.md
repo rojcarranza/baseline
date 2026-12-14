@@ -514,6 +514,8 @@ The 21 rules, in `rules/rules.json`, each with an owner, an enforcer and when it
 | 20 | One proof owner per project: `local`, or `ci:<workflow>` that the files back | project | check program, git hook | day 0 |
 | 21 | Every line a change adds or edits is run by a test, deleted, or marked `baseline:no-cover <reason>`: listed, never gated | project | check program, gate, the workflow's `baseline coverage` step | first tests |
 
+A work project follows the work versions of rules 1, 4, 7, 8, 9, 14, 15, 19 and 21 in "Use at work".
+
 ## Choosing the projects baseline watches
 
 `baseline fleet` checks only the projects you put on this computer's watch list, so you choose what the weekly audit looks at and change it whenever you like.
@@ -532,8 +534,6 @@ The rules hold no watch list.
 - `baseline fleet list` prints each entry's name and folder, MISSING where the folder is gone, then the count.
 - The file is written whole beside itself and renamed, so a crash never leaves half a list.
   Another computer keeps its own list; copy the file where the folder layout matches.
-A work project follows the work versions of rules 1, 4, 7, 8, 9, 14, 15, 19 and 21 in "Use at work".
-
 ## The test picker
 
 `baseline tests` is the gate's test entry in a project whose profile names `"test_picker": "baseline tests"`.
