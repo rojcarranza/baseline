@@ -65,9 +65,9 @@ flowchart TB
 | Test picker | `baselinelib/picker.py` | Runs only the tests a change reaches. |
 | Coverage | `baselinelib/coverage.py` | Reads LCOV, a Go cover profile or JaCoCo XML, counts the lines a change adds or edits against the default branch, and lists the untested ones. The gate runs it after the full test run; a ci workflow runs it after the test entry. |
 | Install | `install.sh` | Clones or updates the copy in `~/.baseline` over HTTPS, links the command and the skill, and adds or removes a daily refresh with the system's scheduler. Runs on macOS, Linux, WSL and Git Bash, and asks no questions. |
-| Per-computer | `baselinelib/doctor.py`, `fleet.py`, `gated.py` | Tools present or missing, the weekly audit, the push guard's check list. |
+| Per-computer | `baselinelib/doctor.py`, `fleet.py`, `gated.py` | Tools present or missing, the weekly audit and its watch list, the push guard's check list. |
 | README rules | `baselinelib/readme.py` | Keeps the README's seven working rules equal to the rules file. |
-| Rules | `rules/rules.json`, `rules/test-rules.md` | The 21 rules, the seven working rules, the tool list, the gated and fleet projects, and the test rules. |
+| Rules | `rules/rules.json`, `rules/test-rules.md` | The 21 rules, the seven working rules, the tool list, the gated projects, and the test rules. |
 | Hook | `hooks/pre-push`, `templates/` | The shared pre-push hook, its one-line project shim and the starter `AGENTS.md`. |
 | Tests | `tests/` | Sample projects and the exact report each must print. |
 

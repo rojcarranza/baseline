@@ -89,8 +89,5 @@
   "size_warn_line": 900,
   "rule_file_max_words": 1500,
   "rule_file_warn_words": 1200,
-  "unit_time_limit_max": 60,
-  "fleet_projects": ["agent-skills-work", "ai-account-switcher", "bam", "baseline", "cali", "dotfiles", "dotfiles-linux",
-    "forge-lab", "headless-runner", "loont", "loont-backend", "praiselineup", "praiselineup-backend",
-    "purity-armor", "purity-armor-backend"]
+  "unit_time_limit_max": 60
 }

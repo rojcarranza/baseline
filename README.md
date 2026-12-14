@@ -405,7 +405,7 @@ To gate a project, add it under `gated_projects` with the commands its CI runs, 
 | `baseline coverage [--base=<ref>] [project]` | Lists the lines the change adds or edits that no test runs, read from the profile's coverage file (see "Changed-line coverage"). Prints totals, never gates on them; when it cannot measure it prints a note and exits 0, as the gate does |
 | `baseline lint [project]` | Runs every lint step in the profile, then the baseline's searches, the size check and the scanner, and lists every failure. Exit 1 when a finding is new or a listed count grew. With `--fix` it first splits doc lines that hold more than one sentence, in each doc that fails |
 | `baseline doctor` | Tools and per-computer pieces, present or missing |
-| `baseline fleet` | Checks every project on the fleet list in `rules/rules.json`, one line each, for the weekly audit. Each project is searched for in the folders named by `BASELINE_PROJECTS` (separated like `PATH`), by default `~/Dev/github.com/rojcarranza` and the Infinitary fleet folder. A project whose check fails to run shows as ERROR. Exit 1 when one is out of step, in error or not found |
+| `baseline fleet [list \| add [folder]... \| remove <name or folder>...]` | Checks every project on this computer's watch list, one line each, for the weekly audit; an empty or absent list says how to add one and exits 0. `add` and `remove` change the list and `list` shows it (see "Choosing the projects baseline watches"). A project whose check fails to run shows as ERROR. Exit 1 when one is out of step, in error or not found |
 | `baseline gated [repo]` | The gated projects, or one project's push-guard checks as JSON lines. Exit 1 when it is not gated |
 | `baseline scan [project]` | The secret scanner. Never prints a value. A line that is not a secret takes the marker `baseline:allow-secret`; only you decide that |
 | `baseline size [project]` | The size check: a warning from 900 lines, a failure for a file over 1,000 lines that is new, or any listed file that grew |
@@ -440,6 +440,25 @@ The 21 rules, in `rules/rules.json`, each with an owner, an enforcer and when it
 | 19 | Crew pushes run `baseline gate`, then `git push origin <branch>`: the rule file carries that line and no line starts a no-mistakes run | project | check program | day 0 |
 | 20 | One proof owner per project: `local`, or `ci:<workflow>` that the files back | project | check program, git hook | day 0 |
 | 21 | Every line a change adds or edits is run by a test, deleted, or marked `baseline:no-cover <reason>`: listed, never gated | project | check program, gate, the workflow's `baseline coverage` step | first tests |
+
+## Choosing the projects baseline watches
+
+`baseline fleet` checks only the projects you put on this computer's watch list, so you choose what the weekly audit looks at and change it whenever you like.
+The rules hold no watch list.
+
+- The list is the file `$XDG_CONFIG_HOME/baseline/projects`, or `~/.config/baseline/projects` when that variable is unset.
+  It lives outside the baseline copy, so an update never touches it.
+  It holds one project folder per line; a line that starts with `#` is a comment and stays when you add or remove.
+- `baseline fleet add [folder]...` adds each folder, by default the current one.
+  It stores the top of the main working copy, so a subfolder, a gate run worktree or a task worktree adds its main clone.
+  A folder under your home folder is written as `~/...`.
+  A folder outside a git working copy is refused and the list stays as it was.
+- `baseline fleet remove <name or folder>...` takes a project off the list and never touches the project: its hook, gate and rules stay.
+  A name that matches two entries is refused and both folders are listed; give the folder instead.
+  A project's name is its folder's name.
+- `baseline fleet list` prints each entry's name and folder, MISSING where the folder is gone, then the count.
+- The file is written whole beside itself and renamed, so a crash never leaves half a list.
+  Another computer keeps its own list; copy the file where the folder layout matches.
 
 ## The test picker
 
@@ -490,7 +509,7 @@ skills/baseline/SKILL.md   the agent's contract
 bin/baseline               the program's entry point
 install.sh                 installs and updates the copy, the command, the skill and the daily refresh
 baselinelib/               checks, apply, lint, coverage, doctor, fleet, gated, scanner, size check, test picker
-rules/rules.json           the rule list, the seven working rules, the tool list, the gated projects, the fleet list
+rules/rules.json           the rule list, the seven working rules, the tool list, the gated projects
 rules/test-rules.md        the test rules every project's rule file points to
 hooks/pre-push             the shared hook the project shims point to
 templates/                 the starter AGENTS.md and the hook shim
