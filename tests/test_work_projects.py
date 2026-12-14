@@ -252,7 +252,9 @@ class PushHook(WorkSandbox):
         # History that reached the remote without a key, as a clone that never turned the hooks on would push it.
         run(work, "git", "commit", "-q", "--allow-empty", "--no-verify", "-m", "old work without a key")
         run(work, "git", "push", "-q", "--no-verify", "origin", "HEAD:refs/heads/" + BRANCH)
-        run(work, "git", "commit", "-q", "--allow-empty", "-m", "PROJ-123 - Keyed follow-up")
+        # Without a fetch, a clone's remote-tracking branch can lag behind what the remote holds.
+        run(work, "git", "update-ref", "-d", "refs/remotes/origin/" + BRANCH)
+        self.assertEqual(run(work, "git", "commit", "-q", "--allow-empty", "-m", "PROJ-123 - Keyed follow-up", env=self.env).returncode, 0)
         self.baseline(work, "gate")
         result = self.push(work, BRANCH)
         self.assertEqual(result.returncode, 0, result.stderr)
