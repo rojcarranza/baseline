@@ -420,7 +420,7 @@ def run_steps(project):
         located = []
         for line in output:
             text = LEVEL.sub("", line.strip())
-            for prefix in (project.root.as_posix() + "/", str(project.root) + os.sep):
+            for prefix in (project.root.as_posix() + "/", str(project.root) + "/", str(project.root) + os.sep):
                 text = text.removeprefix(prefix)
             m = LOCATION.match(text)
             # A Windows tool writes backslashes; the project's files are listed with slashes.
