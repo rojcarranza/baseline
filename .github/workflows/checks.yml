@@ -1,0 +1,50 @@
+name: checks
+
+# The proof for baseline's own pull requests: the gate's test entry and lint, on Linux and macOS, where
+# past failures showed that only another system finds them. No step calls a model.
+# Windows is left out: the suite assumes a POSIX system and about 30 of its 194 tests fail there (hooks and
+# scripts started as programs, line endings in files the tests write, Windows paths passed to sh -c, signal.SIGHUP).
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  # A pull request's newer push replaces its older run; every push to main has a group of its own, so each
+  # main commit keeps a result and a red main names the commit that broke it.
+  group: checks-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: checks (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # The suite pushes from a clone of this checkout, which git refuses from a shallow one.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v7
+      # Only the Linux runner image ships shellcheck; the lint step and the suite's lint tests both run it.
+      - name: Install shellcheck
+        if: runner.os == 'macOS'
+        run: brew install shellcheck
+      - name: Test entry
+        run: scripts/gate
+      - name: Lint
+        run: python3 bin/baseline lint .

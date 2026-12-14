@@ -308,3 +308,11 @@ class HookInAScratchClone(Projects):
         pushed, _, tree = self.push(None, ON_PR)
         self.assertNotEqual(pushed.returncode, 0)
         self.assertEqual(self.baseline_lines(pushed), self.GATE_LINES % (tree, "the profile makes no ci claim"))
+
+
+class OwnProject(Projects):
+    """Intent source: BASE-46 part pr-checks. Baseline's own profile names its checks workflow as proof owner."""
+
+    def test_baselines_own_workflow_backs_its_own_ci_claim(self):
+        self.assertEqual(baseline(ROOT, "proof-owner").stdout,
+                         "ci .github/workflows/checks.yml runs the test entry on pull requests\n")

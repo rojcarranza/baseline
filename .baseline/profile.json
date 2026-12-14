@@ -11,7 +11,8 @@
   },
   "uses_secrets": false,
   "test_picker": "none: the whole suite runs in about 65 seconds, and about 100 on a busy Mac",
-  "nightly_suite": "none: no CI and no scheduler; the gate runs the whole suite on every push",
+  "nightly_suite": "none: the checks workflow runs the whole suite on every push to main",
   "unit_tests": "none: every test builds a git working copy and runs the program, so all are integration tests",
-  "nightly_label": "none: no test needs a network, a simulator or a real service"
+  "nightly_label": "none: no test needs a network, a simulator or a real service",
+  "proof_owner": "ci:.github/workflows/checks.yml"
 }

@@ -586,7 +586,11 @@ class Hook(Sandbox):
         run(self.tmp, "git", "init", "-q", "--bare", str(remote))
         run(work, "git", "remote", "set-url", "origin", str(remote))
         run(work, "git", "config", "core.hooksPath", ".githooks")
-        run(work, "git", "commit", "-q", "--allow-empty", "-m", "fix: a")
+        # This project's own profile names ci, which asks the hook for no record; the copy goes back to local so
+        # the hook's refusal is what runs.
+        profile = work / ".baseline" / "profile.json"
+        profile.write_text(json.dumps({k: v for k, v in json.loads(profile.read_text()).items() if k != "proof_owner"}))
+        run(work, "git", "commit", "-q", "-a", "--allow-empty", "-m", "fix: a")
         env = {"BASELINE_HOME": str(self.tmp / "none")}
         direct = run(work, "git", "push", "origin", "HEAD:refs/heads/fix/a", env=env)
         self.assertIn("push of 'fix/a' to origin refused: no gate record for tree", direct.stderr)

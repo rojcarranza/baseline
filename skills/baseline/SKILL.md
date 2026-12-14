@@ -88,7 +88,9 @@ Read before you change anything.
 4. **Quick check, test picker and nightly suite.** Read the scripts folder, the build files and any scheduler or workflow for two commands: the one that runs only the tests a change reaches, and the one that runs the full suite nightly on the main branch. The quick check is not one to find: it is `baseline gate`, the run a crewmate makes before pushing, which runs lint and the test entry once and writes the record the push hook reads. The baseline's own picker is `baseline tests`: when the project has tests and no picker of its own, use it, write its `picker` block (see "The profile") and make the gate's test entry `baseline tests`. The gate runs the picker as its test entry when the profile names it, and the profile's `test_command` otherwise. Where a project has no nightly suite, write `none: <reason>`, never an invented command; `none: <reason>` for the picker is only for a project whose whole suite takes seconds.
    Every project is `local` and stays so unless the owner asks to move its proof to CI.
    Offer `ci` only where a workflow file already runs the project's test entry on `pull_request`, or on a push with no branch filter or one that lets every branch in.
-   Say that every pull request then pays for a hosted run, and write the claim as `proof_owner` in the profile: `ci:` and the workflow's path.
+   Say that every pull request then pays for a hosted run: free on a public repository's standard runners, billed on a private one.
+   Offer it for a private project only when the owner asks.
+   Write the claim as `proof_owner` in the profile: `ci:` and the workflow's path.
    A claim the files do not back is a gap, and the push hook still asks for a gate record.
 5. **Unit and nightly tests.**
    Read the test setup for three facts: the command that runs only unit tests, the time limit it sets for a test, and the label that marks tests needing a network, a simulator or a real service so they run nightly.
