@@ -50,7 +50,7 @@ Run `baseline help` for the current commands and options.
    These are the owner's clicks.
    In a work project there is more: you never commit, never open a pull request, and never start `no-mistakes`; see "Work projects".
 6. **One project per run, one pull request.** The pull request answers an issue. Ask the owner for the issue before the branch is pushed. Never open one yourself.
-7. **The profile holds facts, not wishes.** Every profile value comes from a file you read in the project. Leave a value out rather than invent it.
+7. **The profile holds facts, not wishes.** Every profile value comes from a file you read in the project, or in a work project from its remote branches or the owner's answer, as the work steps say. Leave a value out rather than invent it.
 8. **Keep the rule file small.** The program warns above 1,200 words, refuses more than 1,500, and refuses a path the file names that does not exist. Prefer pruning to adding. Rules true everywhere live in the owner's personal rule file, not in the project.
 9. **Formatting.** One sentence per line. Plain hyphens, never em dashes.
 10. **Stop and tell.** Use the list at the end of this file. Say what you found, what you tried and what the owner decides.
@@ -225,7 +225,7 @@ Report in this order: what you found, what the program wrote, what you wrote, wh
 
 ## The profile
 
-Write `.baseline/profile.json`. The program reads it. Leave out any key you cannot fill from a file.
+Write `.baseline/profile.json`. The program reads it. Leave out any key you cannot fill from a file, or in a work project from what the work steps name.
 
 ```json
 {
@@ -294,6 +294,7 @@ Nothing about an employer goes into the profile, the rule file or the pull reque
    Then run the doctor command again: it now lists the work pieces, and the personal tool list from step 1 does not apply.
 2. **Read the facts.**
    Read `branch_prefixes` from the project's remote branches that carry a Jira key, and `default_branch`.
+   Write each prefix as a lowercase word without its slash, such as feature.
    Ask the owner for `secret_store`, the name of the team's secret store, and for the Jira key this setup answers.
    Leave out what you cannot read.
 3. **Stop on the rules.**
@@ -306,9 +307,10 @@ Nothing about an employer goes into the profile, the rule file or the pull reque
    Run the check command, then the apply command.
    In a work project apply writes the pieces and leaves them uncommitted and unstaged, and prints the command that commits them, with a message that starts with the key.
    Each run names every piece still uncommitted, so the last run's command is the one to show the owner.
+   Apply also sets `core.hooksPath` to `.githooks` in this working copy, which turns on the hook that refuses a commit without the key: keep it, and never unset or change it.
    Read its output.
 6. **Tailor.**
-   Fill the starter placeholders in `AGENTS.md` as step 7 says, uncommitted.
+   Fill the starter placeholders in `AGENTS.md` as step 7 says, uncommitted, before you stop for the review.
 7. **The computer's guard.**
    Rule 4 is a Copilot guard that lives in the owner's Copilot settings, not in the project.
    If the check lists it as a gap, tell the owner to run the program's guard command once on each computer; the program's help lists its options.
