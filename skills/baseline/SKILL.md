@@ -312,10 +312,11 @@ Nothing about an employer goes into the profile, the rule file or the pull reque
 6. **Tailor.**
    Fill the starter placeholders in `AGENTS.md` as step 7 says, uncommitted, before you stop for the review.
 7. **The computer's guard.**
-   Rule 4 is a Copilot guard that lives in the owner's Copilot settings, not in the project.
+   Rule 4 is a Copilot guard that lives in the owner's Copilot folder, not in the project.
    If the check lists it as a gap, tell the owner to run the program's guard command once on each computer; the program's help lists its options.
-   Tell the owner too to open the Agent Customizations editor's Hooks list, check that the guard shows there, and pick Copilot as the Session Target, because only that harness reads the settings and an organization can turn hooks off.
-   Do not edit the Copilot settings yourself.
+   Tell the owner too to open the Agent Customizations editor's Hooks list and check that the guard shows there, because an organization can turn hooks off.
+   In Git Bash the chat's Session Target is Local, since the Copilot target runs PowerShell, where the program is not found; in WSL it is Copilot.
+   Do not edit the Copilot folder yourself.
 8. **Stop for the review.**
    Never commit, push, open a pull request or skip a git hook; the Copilot guard refuses an agent commit, push, merge, pull, rebase, revert, cherry-pick or am in a work project.
    Run the check again, show the owner `git status` and the commit command the last apply printed, and stop.

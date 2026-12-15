@@ -52,7 +52,10 @@ commands:
   proof-owner [--commit=<ref>] [project]
                               who owns the project's proof, ci or local, and why: one line, ci or local first;
                               from the project's files, or from the commit the push hook is asked about
-  guard [--write]             a work computer's Copilot preToolUse guard: say whether it is in place; --write puts it in the Copilot folder's settings.json and keeps every other setting
+  guard [--write]             a work computer's Copilot preToolUse guard: say whether it is in place; --write puts it in
+                              the Copilot folder's hooks/baseline-guard.json, which VS Code's Copilot session target
+                              reads, and its Local target too unless COPILOT_HOME moves the folder; it also removes the
+                              copy earlier versions kept in the folder's settings.json
   commit-msg <file>           the commit-msg hook's check: refuse a message file whose first line does not start with a Jira key
   push-check --commit=<sha> --ref=<ref> --remote-sha=<sha> [project]
                               the pre-push hook's question: work or personal on the first line; for a work project, each refused branch name or commit subject the push adds

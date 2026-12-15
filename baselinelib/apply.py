@@ -154,7 +154,7 @@ def plan(p):
     """Return (changes, notes): files to write and what needs you."""
     notes = []
     changes = {}
-    # A work project's agent guard lives in the computer's Copilot settings, never in the project.
+    # A work project's agent guard lives in the computer's Copilot folder, never in the project.
     settings = {} if p.is_work() else _agent_settings(p, notes)
     parts = [_rule_files(p, notes), _gitignore(p), _gitattributes(p), settings, _hook(p, notes)]
     if p.is_work():
