@@ -377,6 +377,57 @@ class GeneratedFolders(base.Sandbox):
                      "such as [\"docs/design-export\"]\nnext: run baseline --help\n"), 2))
 
 
+def package(scripts):
+    return json.dumps({"name": "app", "private": True, "type": "module", "scripts": scripts}, indent=2) + "\n"
+
+
+APP_JS = "export function greet(name) {\n  return \"hi \" + name;\n}\n"
+# The list apply writes once every search and the step have run with no findings.
+LISTED = HEADER + "".join(c + "\n" for c in ("one-sentence", "test-asserts", "test-sleep", "test-process", "ui-structure",
+                                             "test-retry", "step:lint"))
+PASSES = "PASS     16 lint-steps       the gate runs baseline lint: 1 steps and 6 searches, today's findings listed"
+NO_LINTER = "GAP      16 lint-steps       no lint step runs a linter for javascript (eslint or biome)"
+
+
+class PackageScripts(base.Sandbox):
+    """Intent: a JavaScript project whose lint step runs ESLint or Biome through its own package script, such as
+    npm run lint, passes the linter-per-language check, since the skill writes each lint step as the project's own
+    command. A script that runs no linter, or a run the check cannot follow, stays a gap."""
+
+    def check_line(self, step, files, around=None):
+        """The check's lint-steps line for a project with files and one lint step, in a folder that holds around."""
+        parent = self.tmp / str(len(list(self.tmp.iterdir())))
+        parent.mkdir()
+        write(parent, around or {})
+        work = make(parent, "empty")
+        commit(work, {**files, "src/app.js": APP_JS, ".baseline-lint-known": LISTED,
+                      ".baseline/profile.json": json.dumps({"test_command": "npm test", "lint_steps": {"lint": step}})})
+        return base.Apply.check_line(work, "lint-steps")
+
+    def test_a_step_counts_the_linter_its_package_script_runs(self):
+        web = {"web/package.json": package({"lint": "npm run lint:js", "lint:js": "eslint .", "test": "node --test"})}
+        for step, files, want in (
+                ("npm run lint", {"package.json": package({"lint": "eslint .", "test": "node --test"})}, PASSES),
+                ("pnpm lint", {"package.json": package({"lint": "biome check .", "test": "node --test"})}, PASSES),
+                ("npm run lint", {"package.json": package({"lint": "prettier --check .", "test": "node --test"})}, NO_LINTER),
+                # npm runs a script only after run, and refuses npm lint as an unknown command.
+                ("npm lint", {"package.json": package({"lint": "eslint .", "test": "node --test"})}, NO_LINTER),
+                ("npm --prefix web run lint", web, PASSES),
+                ("cd web && npm run lint", web, PASSES),
+                # A run across a workspace's packages is not followed, and the root script naming itself ends the reading.
+                ("pnpm lint", {"package.json": package({"lint": "pnpm -r lint"}),
+                               "packages/web/package.json": package({"lint": "eslint ."})}, NO_LINTER),
+                # A step sh cannot read, and a package.json npm cannot read, count no linter, and the check still prints its report.
+                ("npm run lint -- --rule 'no-console: off", {"package.json": package({"lint": "eslint ."})}, NO_LINTER),
+                ("npm run lint", {"package.json": "{\n  \"scripts\": {\"lint\": \"eslint .\",}\n}\n"}, NO_LINTER)):
+            with self.subTest(step=step, files=files):
+                self.assertEqual(self.check_line(step, files), want)
+
+    def test_a_step_that_leaves_the_project_reads_no_package_json(self):
+        """The folder around the project may hold another package, whose scripts this project's step does not own."""
+        self.assertEqual(self.check_line("cd .. && npm run lint", {}, {"package.json": package({"lint": "eslint ."})}), NO_LINTER)
+
+
 JAVA_SLEEPY = ("package com.acme;\n\nimport org.junit.jupiter.api.Test;\n\nclass SlowTest {\n"
                "    @Test\n    void waits() throws Exception {\n        Thread.sleep(500);\n        assertTrue(true);\n    }\n\n"
                "    @Test\n    @DisplayName(\"nothing\")\n    void checksNothing() {\n        helper();\n    }\n\n"

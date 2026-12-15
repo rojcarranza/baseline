@@ -85,6 +85,7 @@ Read before you change anything.
 2. **Tests and lint.** Read the build files, the scripts folder, the README and any CI workflow. Find the command that runs the tests and each command that runs lint. Prefer the commands the project's own CI runs.
    Each lint command becomes one named lint step in the profile.
    Each language needs a step that runs its linter: swift-format or swiftlint for Swift, ruff for Python, golangci-lint for Go, eslint or biome for JavaScript and TypeScript, checkstyle, spotbugs, pmd or spotless for Java (a Maven goal such as `mvn -B checkstyle:check` counts), shellcheck for shell, and for Rust cargo fmt in check mode together with cargo clippy that turns every warning into an error.
+   A step that runs a package script, such as `npm run lint`, counts the linter the script names; where the script reaches its linter another way, such as across a workspace's packages or through turbo, the step names the linter itself, such as `npx eslint .`.
    A project that keeps its check commands in its own file, such as a `[checks]` table in a TOML file, gets `checks_file` in its profile instead of a copy of them in `test_command` and `lint_steps`.
    A file generator gets a step that runs it and fails when its output differs from the committed files.
    Where the code has layers, a step checks their imports: depguard in golangci-lint for Go, package targets for Swift.
