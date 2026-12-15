@@ -1,19 +1,19 @@
-GAP       1 one-rule-file    AGENTS.md missing; CLAUDE.md holds the rules and must move into it
+GAP       1 one-rule-file    AGENTS.md missing: write AGENTS.md with the baseline block and CLAUDE.md as the one line @AGENTS.md, moving rules held in CLAUDE.md into AGENTS.md
 NOT YET   2 rule-file-small  no rule file yet
-GAP       3 push-hook        .githooks/pre-push missing
-GAP       4 agent-no-push    .claude/settings.json missing
-GAP       5 no-secrets       .env is not ignored in .gitignore
+GAP       3 push-hook        .githooks/pre-push missing: write the .githooks/pre-push shim and set core.hooksPath to .githooks
+GAP       4 agent-no-push    .claude/settings.json missing: write .claude/settings.json with the deny rule for git push --no-verify
+GAP       5 no-secrets       .env is not ignored in .gitignore: add .env to .gitignore
 PASS      6 size-limit       0 files over 900 lines, none new or grown
-GAP       7 issue-first      the issue and branch rule is not in the baseline block
+GAP       7 issue-first      the issue and branch rule is not in the baseline block; no hook checks branch names: .githooks/pre-push missing: rewrite the baseline block so it carries the issue and branch rule; write the .githooks/pre-push shim and set core.hooksPath to .githooks
 NOT YET   8 github-settings  read only when asked: check --github
 NOT YET   9 infisical        no secrets yet
-GAP      10 tests-lint       the profile names no test or lint command: add test_command and lint_steps to .baseline/profile.json
-GAP      11 quick-check      AGENTS.md does not name the quick check: baseline gate
+GAP      10 tests-lint       the profile names no test command; the profile names no lint command: add test_command: the command that runs the project's tests, read from its files; add lint_steps: a step that runs each linter the project's files name
+GAP      11 quick-check      AGENTS.md does not name the quick check: baseline gate: rewrite the baseline block, which names baseline gate
 NOT YET  12 test-picker      no tests yet
 NOT YET  13 nightly-suite    no tests yet
 NOT YET  14 vision           no VISION.md; vision works after about 30 merges
 NOT YET  15 backpass         no backpass settings; add them after 2 agent sessions
-GAP      16 lint-steps       no lint step runs a linter for python (ruff)
+GAP      16 lint-steps       no lint step runs a linter for python (ruff); one-sentence, test-asserts, test-sleep, test-process, ui-structure, test-retry not on .baseline-lint-known yet: add a lint step to lint_steps that runs ruff; list today's lint findings in .baseline-lint-known
 NOT YET  17 install-scripts  no npm packages
 NOT YET  18 test-split       no tests yet
 PASS     19 crew-push        no line starts a no-mistakes run; rule 1 asks for the baseline block that carries the baseline gate line

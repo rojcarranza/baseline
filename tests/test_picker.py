@@ -13,7 +13,7 @@ from unittest import mock
 from baselinelib import picker
 from baselinelib.project import UsageError
 from tests import test_baseline as base
-from tests.fixtures import BASELINE, baseline, run
+from tests.fixtures import BASELINE, baseline, fix_lines, run
 
 PYTHON_PICKER = {
     "test_files": ["tests/test_*.py"],
@@ -398,7 +398,10 @@ class Settings(Picker):
         work = self.project(PYTHON, {**PYTHON_PICKER, "run": "python3 -m unittest", "budget_seconds": 0},
                             test_command="python3 -m unittest")
         self.assertEqual(base.Apply.check_line(work, "test-picker"),
-                         "GAP      12 test-picker      picker.run must name the tests with one of {files}, {dirs}, {modules}, {only}, {classes}, {tests}")
+                         "GAP      12 test-picker      the profile's picker block cannot run: picker.run must name the tests with one of {files}, {dirs}, {modules}, {only}, {classes}, {tests}; picker.budget_seconds must be a number of seconds above 0")
+        self.assertEqual(fix_lines(work, "test-picker"), [
+            "profile: picker.run must name the tests with one of {files}, {dirs}, {modules}, {only}, {classes}, {tests}",
+            "profile: picker.budget_seconds must be a number of seconds above 0"])
         (work / ".baseline" / "profile.json").write_text(json.dumps(
             {"test_command": "python3 -m unittest", "test_picker": "baseline tests", "picker": PYTHON_PICKER}))
         self.assertEqual(base.Apply.check_line(work, "test-picker"), "PASS     12 test-picker      test picker: baseline tests")

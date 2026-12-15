@@ -1,4 +1,8 @@
-"""The checks, one per rule in rules/rules.json. Each returns (status, detail)."""
+"""The checks, one per rule in rules/rules.json. Each returns (status, detail) or (status, detail, fixes).
+
+A fix is (who, action), one per cause: apply (baseline apply writes it), profile (a fact for .baseline/profile.json,
+read from the project's files) or you (the owner's decision or a code change). The detail says only what is missing.
+"""
 import json
 import os
 import re
@@ -7,8 +11,10 @@ from pathlib import Path, PurePosixPath
 
 from . import block, guard, lint, picker, scan, size, work
 from .project import HOME, SKIPPED_PARTS, UsageError, git
+from .workflow import runs_on_default_branch, runs_on_pull_requests, uncomment
 
 PASS, GAP, WARNING, NOT_YET, OFF = "pass", "gap", "warning", "not yet", "off"
+APPLY, PROFILE, YOU = "apply", "profile", "you"
 GITHUB_COMMAND = "BASELINE_GITHUB_COMMAND"
 QUICK_CHECK = "baseline gate"
 
@@ -25,21 +31,31 @@ def _work_rule_file(p):
     """A work project keeps its rules in AGENTS.md alone, which Copilot reads in VS Code and JetBrains, and asks no
     CLAUDE.md. Text in Copilot's own file means the team already chose where rules live, so nothing is written over it."""
     if copilot_instructions_text(p):
-        return GAP, "%s holds text: decide with the team where the rules live, then move it into AGENTS.md" % COPILOT_INSTRUCTIONS
+        return GAP, "%s holds text" % COPILOT_INSTRUCTIONS, [
+            (YOU, "decide with the team where the rules live, then move it into AGENTS.md")]
     agents = p.read("AGENTS.md")
     if agents is None:
-        return GAP, "AGENTS.md missing"
+        return GAP, "AGENTS.md missing", [(APPLY, "write AGENTS.md with the work block")]
     found = block.find(agents)
-    if not found:
-        return GAP, "baseline block missing in AGENTS.md"
     version = p.rules["version"]
-    if found[0] < version:
-        return WARNING, "baseline block is v%d, current is v%d" % (found[0], version)
-    if found[1] != block.render(p.rules, p.profile()):
-        return WARNING, "baseline block differs from the current rules"
+    causes = []
+    if not found:
+        causes.append((GAP, "baseline block missing in AGENTS.md", [(APPLY, "write the work block into AGENTS.md")]))
+    elif found[0] < version:
+        causes.append((WARNING, "baseline block is v%d, current is v%d" % (found[0], version), [(APPLY, "rewrite the baseline block to v%d" % version)]))
+    elif found[1] != block.render(p.rules, p.profile()):
+        causes.append((WARNING, "baseline block differs from the current rules", [(APPLY, "rewrite the baseline block to the current rules")]))
     if block.has_placeholders(agents):
-        return WARNING, "starter placeholders remain in AGENTS.md"
-    return PASS, "AGENTS.md alone, with the current work block v%d" % version
+        causes.append((WARNING, "starter placeholders remain in AGENTS.md", [(YOU, "replace each starter placeholder in AGENTS.md with the project's own text")]))
+    return _verdict(causes, "AGENTS.md alone, with the current work block v%d" % version)
+
+
+def _verdict(causes, ok):
+    """Fold causes, each (status, detail, fixes), into one result: the worst status, every detail and every fix."""
+    if not causes:
+        return PASS, ok, []
+    status = GAP if any(c[0] == GAP for c in causes) else WARNING
+    return status, "; ".join(c[1] for c in causes), [f for c in causes for f in c[2]]
 
 
 def _rule_file(p):
@@ -48,22 +64,27 @@ def _rule_file(p):
     agents = p.read("AGENTS.md")
     claude = p.read("CLAUDE.md")
     if agents is None:
-        if claude and claude.strip() != "@AGENTS.md":
-            return GAP, "AGENTS.md missing; CLAUDE.md holds the rules and must move into it"
-        return GAP, "AGENTS.md missing"
-    if claude is None or claude.strip() != "@AGENTS.md":
-        return GAP, "CLAUDE.md must hold one line: @AGENTS.md"
+        write = ("write AGENTS.md with the baseline block and CLAUDE.md as the one line @AGENTS.md, "
+                 "moving rules held in CLAUDE.md into AGENTS.md")
+        return _verdict([(GAP, "AGENTS.md missing", [(APPLY, write)])], "")
+    causes = []
+    if not block.holds_text(claude) and (claude is None or claude.strip() != "@AGENTS.md"):
+        causes.append((GAP, "CLAUDE.md missing", [(APPLY, "write CLAUDE.md as the one line @AGENTS.md")]))
+    elif block.holds_text(claude):
+        merge = ("merge CLAUDE.md into AGENTS.md by hand, then leave CLAUDE.md as the one line @AGENTS.md; "
+                 "apply never merges two files that hold text")
+        causes.append((GAP, "CLAUDE.md is not the one line @AGENTS.md", [(YOU, merge)]))
     found = block.find(agents)
-    if not found:
-        return GAP, "baseline block missing in AGENTS.md"
     version = p.rules["version"]
-    if found[0] < version:
-        return WARNING, "baseline block is v%d, current is v%d" % (found[0], version)
-    if found[1] != block.render(p.rules, p.profile()):
-        return WARNING, "baseline block differs from the current rules"
+    if not found:
+        causes.append((GAP, "baseline block missing in AGENTS.md", [(APPLY, "add the baseline block to AGENTS.md")]))
+    elif found[0] < version:
+        causes.append((WARNING, "baseline block is v%d, current is v%d" % (found[0], version), [(APPLY, "rewrite the baseline block to v%d" % version)]))
+    elif found[1] != block.render(p.rules, p.profile()):
+        causes.append((WARNING, "baseline block differs from the current rules", [(APPLY, "rewrite the baseline block to the current rules")]))
     if block.has_placeholders(agents):
-        return WARNING, "starter placeholders remain in AGENTS.md"
-    return PASS, "AGENTS.md, one-line CLAUDE.md and current block v%d" % version
+        causes.append((WARNING, "starter placeholders remain in AGENTS.md", [(YOU, "replace each starter placeholder in AGENTS.md with the project's own text")]))
+    return _verdict(causes, "AGENTS.md, one-line CLAUDE.md and current block v%d" % version)
 
 
 # A path is a backticked word with a slash; globs, placeholders, home and absolute paths and URLs are not checked.
@@ -86,197 +107,16 @@ def _rule_file_small(p):
     if agents is None:
         return NOT_YET, "no rule file yet"
     words = len(agents.split())
+    most, warn = p.rules["rule_file_max_words"], p.rules["rule_file_warn_words"]
+    causes = []
+    if words > warn:
+        causes.append((GAP if words > most else WARNING, "AGENTS.md has %d words, over the %d-word %s" % (
+            words, most if words > most else warn, "ceiling" if words > most else "warning"),
+            [(YOU, "prune AGENTS.md to %d words or fewer: keep what almost every session needs" % warn)]))
     gone = missing_paths(p, agents)
-    if words > p.rules["rule_file_max_words"]:
-        return GAP, "AGENTS.md has %d words, over the %d-word ceiling; prune it" % (words, p.rules["rule_file_max_words"])
     if gone:
-        return GAP, "AGENTS.md names paths that do not exist: %s" % ", ".join(gone)
-    if words > p.rules["rule_file_warn_words"]:
-        return WARNING, "AGENTS.md has %d words, over the %d-word warning; prune it" % (words, p.rules["rule_file_warn_words"])
-    return PASS, "AGENTS.md has %d words and every path it names exists" % words
-
-
-ON_KEY_RE = re.compile(r"""^(?:on|"on"|'on')\s*:(.*)$""")
-
-
-def _uncomment(line):
-    return re.sub(r"(^|\s)#.*$", "", line).rstrip()
-
-
-def _flow_items(body):
-    """The top-level names in the inside of a [list] or {map}: an item's text before its first colon."""
-    names, depth, part = [], 0, ""
-    for ch in body + ",":
-        depth += (ch in "[{") - (ch in "]}")
-        if ch == "," and depth == 0:
-            names.append(part.split(":")[0].strip().strip("'\""))
-            part = ""
-        else:
-            part += ch
-    return [n for n in names if n]
-
-
-def _walk_on(text):
-    """The events under a workflow's top-level on: key, in its word, [list], {map} or block form, as (event, value,
-    children): value is the text after the event's own colon and children the deeper lines under it. None when unread."""
-    lines = text.splitlines()
-    start = next((i for i, l in enumerate(lines) if ON_KEY_RE.match(l)), None)
-    if start is None:
-        return None
-    inline = _uncomment(ON_KEY_RE.match(lines[start]).group(1)).strip()
-    if inline[:1] in ("[", "{"):
-        if inline[-1:] != {"[": "]", "{": "}"}[inline[0]]:
-            return None
-        # A {map} may carry filters in nested braces, which the reader does not parse.
-        value = "?" if inline[0] == "{" and any(k in inline for k in FILTER_KEYS + OTHER_FILTER_KEYS) else ""
-        return [(e, value, []) for e in _flow_items(inline[1:-1])] or None
-    if inline:
-        return [(inline.strip("'\""), "", [])]
-    found, indent = [], None
-    for line in lines[start + 1:]:
-        body = _uncomment(line)
-        if not body.strip():
-            continue
-        depth = len(body) - len(body.lstrip())
-        # YAML lets a list under a key start at the key's own column; any other column-0 line is the next key.
-        if depth == 0 and not (body.startswith("-") and indent in (None, 0)):
-            break
-        indent = depth if indent is None else indent
-        if depth < indent:
-            break
-        if depth == indent:
-            item = body.strip()
-            if item.startswith("-"):
-                found.append((item[1:].strip().strip("'\""), "", []))
-            else:
-                name, _, value = item.partition(":")
-                found.append((name.strip().strip("'\""), value.strip(), []))
-        elif found:
-            found[-1][2].append(body)
-    return found or None
-
-
-def _flow_values(text):
-    text = text.strip()
-    if text[:1] == "[":
-        text = text[1:text.rfind("]")] if "]" in text else text[1:]
-    return [v.strip().strip("'\"") for v in text.split(",") if v.strip().strip("'\"")]
-
-
-FILTER_KEYS = ("branches", "branches-ignore", "tags")
-# Filters that narrow a run further; the reader does not model them, so an event that has one is unread.
-OTHER_FILTER_KEYS = ("types", "paths", "paths-ignore")
-
-
-def _filters(children):
-    """The lines under one event as {key: patterns}; a key the reader does not model is "?"."""
-    found = {}
-    for i, line in enumerate(children):
-        key, _, rest = line.strip().partition(":")
-        if key in OTHER_FILTER_KEYS:
-            found["?"] = []
-        if key not in FILTER_KEYS:
-            continue
-        rest = _uncomment(rest).strip()
-        if rest:
-            found[key] = _flow_values(rest)
-            continue
-        depth, values = len(line) - len(line.lstrip()), []
-        for after in children[i + 1:]:
-            if len(after) - len(after.lstrip()) < depth or not after.strip().startswith("-"):
-                break
-            values.append(after.strip()[1:].strip().strip("'\""))
-        found[key] = values
-    return found
-
-
-def workflow_triggers(text):
-    """Each event under a workflow's on: key with its filters, or None when the events are unread. An event whose
-    filters are not fully read, such as a value on its own line or a paths filter, carries the key "?"."""
-    walked = _walk_on(text)
-    if walked is None:
-        return None
-    triggers = {}
-    for event, value, children in walked:
-        filters = _filters(children)
-        # GitHub reads ?, + and [] in a branch pattern as repetition and a character class; the reader models none.
-        if any(c in pattern for key in ("branches", "branches-ignore") for pattern in filters.get(key, []) for c in "?+["):
-            filters["?"] = []
-        if value == "?" or (value and value not in ("{}", "[]", "null", "~")):
-            filters["?"] = []
-        triggers[event] = filters
-    return triggers
-
-
-# The events that give a pull request checks of their own. pull_request_target runs the base branch's workflow,
-# so a workflow in the pushed commit is not what runs there and it is no pull request check here.
-PR_EVENTS = {"pull_request", "merge_group"}
-DEFAULT_BRANCHES = ("main", "master")
-# Branch names the hook accepts, one per type, kept equal to the type list in hooks/pre-push: a push filter gives pull requests checks only when it lets them all in.
-PROBE_BRANCHES = tuple(t + "/x" for t in ("feat", "fix", "chore", "test", "refactor", "docs", "perf", "ci", "build", "inf", "tmp"))
-
-
-def _glob(pattern):
-    """GitHub's branch pattern as a regular expression: ** is any characters and * stays inside one path part.
-    A pattern with ?, + or [ never gets here: workflow_triggers marks its event unread."""
-    out, i = "", 0
-    while i < len(pattern):
-        two = pattern[i:i + 2]
-        if two == "**":
-            out, i = out + ".*", i + 2
-        elif pattern[i] == "*":
-            out, i = out + "[^/]*", i + 1
-        else:
-            out, i = out + re.escape(pattern[i]), i + 1
-    return out
-
-
-def _matches(patterns, branch):
-    """GitHub's reading of a branch list: patterns in order, a ! pattern takes a match back out."""
-    included = False
-    for pattern in patterns:
-        negated = pattern.startswith("!")
-        if re.fullmatch(_glob(pattern.removeprefix("!")), branch):
-            included = not negated
-    return included
-
-
-def _lets_in(filters, branch):
-    """True when the branches or branches-ignore filter lets a push or pull request on branch through."""
-    if "branches" in filters:
-        return _matches(filters["branches"], branch)
-    if "branches-ignore" in filters:
-        return not _matches([p for p in filters["branches-ignore"] if not p.startswith("!")], branch)
-    return "tags" not in filters
-
-
-def runs_on_pull_requests(text):
-    """True when a pull request to the default branch gets this workflow's checks: it runs on a pull request or a
-    merge group that takes the default branch, or on a push that every other branch gets. False when it does not; None when its events or filters are unread."""
-    triggers = workflow_triggers(text)
-    if triggers is None:
-        return None
-    unread = False
-    for event, filters in triggers.items():
-        if "?" in filters:
-            unread = unread or event in PR_EVENTS | {"push", "pull_request_target"}
-        elif event in PR_EVENTS:
-            if any(_lets_in(filters, b) for b in DEFAULT_BRANCHES):
-                return True
-        elif event == "push" and all(_lets_in(filters, b) for b in PROBE_BRANCHES):
-            return True
-    return None if unread else False
-
-
-def runs_on_default_branch(text):
-    """True when a push to the default branch runs this workflow; None when its events or filters are unread."""
-    triggers = workflow_triggers(text)
-    if triggers is None:
-        return None
-    filters = triggers.get("push")
-    if filters is None:
-        return False
-    return None if "?" in filters else any(_lets_in(filters, b) for b in DEFAULT_BRANCHES)
+        causes.append((GAP, "AGENTS.md names paths that do not exist: %s" % ", ".join(gone), [(YOU, "correct or remove each path AGENTS.md names that does not exist")]))
+    return _verdict(causes, "AGENTS.md has %d words and every path it names exists" % words)
 
 
 WORKFLOW_RE = re.compile(r"^\.github/workflows/[^/]+\.ya?ml$")
@@ -346,7 +186,7 @@ def proof_owner(p):
     entries = test_entries(p)
     if not entries:
         return Proof("local", "the project names no test entry for the workflow to run", claimed=True)
-    lines = [_uncomment(l) for l in text.splitlines()]
+    lines = [uncomment(l) for l in text.splitlines()]
     if not any(runs_entry(line, entry) for entry in entries for line in lines):
         return Proof("local", "the claimed workflow %s does not run the test entry: %s" % (path, " or ".join(entries)), claimed=True)
     return Proof("ci", "%s runs the test entry on pull requests" % path, claimed=True, workflow=path,
@@ -388,7 +228,7 @@ def gate_problem(p):
     # no-mistakes points each run worktree's hooks at this folder, so .githooks never runs there.
     hook = hooks / "pre-push"
     if not hook.is_file():
-        return "the gate's hooks folder has no pre-push, so its run worktrees push unguarded; run baseline apply"
+        return "the gate's hooks folder has no pre-push, so its run worktrees push unguarded"
     if hook.read_text(encoding="utf-8") != (HOME / "templates" / "pre-push.shim").read_text(encoding="utf-8"):
         return "the gate's hooks folder holds a pre-push that is not the baseline shim"
     if not os.access(hook, os.X_OK):
@@ -396,10 +236,36 @@ def gate_problem(p):
     return None
 
 
+def _hook_fix(p, name, writes):
+    """Who clears a problem with one shared hook: apply, unless the project's own hook is there or the shim only lacks
+    the executable bit, which apply does not rewrite. writes says what apply does for the hook."""
+    hook = p.root / ".githooks" / name
+    text = hook.read_text(encoding="utf-8") if hook.is_file() else None
+    if text is not None and "baseline" not in text:
+        return YOU, "read the project's own .githooks/%s, then replace it with templates/%s.shim; apply never overwrites it" % (name, name)
+    if text is not None and text != (HOME / "templates" / (name + ".shim")).read_text(encoding="utf-8") and not os.access(hook, os.X_OK):
+        return YOU, "make .githooks/%s executable with chmod +x" % name
+    return APPLY, writes
+
+
+def _shim_fix(p):
+    return _hook_fix(p, "pre-push", "write the .githooks/pre-push shim and set core.hooksPath to .githooks")
+
+
+def _gate_fix(p):
+    hooks = gate_hooks(p)
+    hook = hooks / "pre-push"
+    if not hooks.is_dir():
+        return YOU, "repair the no-mistakes remote so it names a gate repository with a hooks folder, or remove it with git remote remove no-mistakes"
+    if hook.is_file() and "baseline" not in hook.read_text(encoding="utf-8"):
+        return YOU, "read the gate's own pre-push, then replace it with templates/pre-push.shim; apply never overwrites it"
+    return APPLY, "install the baseline shim as the gate's pre-push, executable"
+
+
 def _push_hook(p):
-    problem = shim_problem(p) or gate_problem(p)
-    if problem:
-        return GAP, problem
+    causes = [(GAP, problem, [fix(p)]) for problem, fix in ((shim_problem(p), _shim_fix), (gate_problem(p), _gate_fix)) if problem]
+    if causes:
+        return _verdict(causes, "")
     if gate_hooks(p) is not None:
         return PASS, ".githooks/pre-push set in this working copy and in the gate's hooks folder"
     return PASS, ".githooks/pre-push set in this working copy"
@@ -418,19 +284,19 @@ def _agent_no_push(p):
         # Copilot's hook sits in the computer's own settings, so a teammate who works another way is never blocked.
         found = guard.problem()
         if found:
-            return GAP, found
+            return GAP, found.removesuffix(": run baseline guard --write"), [(YOU, "run baseline guard --write")]
         return PASS, "Copilot preToolUse guard refuses --no-verify, force pushes and core.hooksPath changes"
     text = p.read(".claude/settings.json")
     if text is None:
-        return GAP, ".claude/settings.json missing"
+        return GAP, ".claude/settings.json missing", [(APPLY, "write .claude/settings.json with the deny rule for git push --no-verify")]
     try:
         deny = json.loads(text).get("permissions", {}).get("deny", [])
     except (ValueError, AttributeError):
-        return GAP, ".claude/settings.json is not valid JSON"
+        return GAP, ".claude/settings.json is not valid JSON", [(YOU, "repair .claude/settings.json so it is valid JSON; apply stops on a file it cannot read")]
     if OLD_PUSH_DENY in deny:
-        return GAP, "deny rule %s blocks every push; run apply to narrow it" % OLD_PUSH_DENY
+        return GAP, "deny rule %s blocks every push" % OLD_PUSH_DENY, [(APPLY, "narrow the deny rule to %s" % PUSH_DENY)]
     if PUSH_DENY not in deny:
-        return GAP, "no deny rule for git push --no-verify"
+        return GAP, "no deny rule for git push --no-verify", [(APPLY, "add the deny rule %s" % PUSH_DENY)]
     return PASS, "agent deny rule for git push --no-verify"
 
 
@@ -465,20 +331,33 @@ def _crew_push(p):
     files = [(name, text) for name, text in files if text is not None]
     if not files:
         return NOT_YET, "no rule file yet"
-    problems = []
+    causes = []
     found = block.find(p.read("AGENTS.md"))
     # No block at all is rule 1's gap; this rule asks only that a block there carries the line.
     if found and block.working_rules(p.rules, p.profile())[1] not in found[1]:
-        line = ("the stop-for-review line" if p.is_work() else "the crew push line, run baseline gate then git push origin <branch>")
-        problems.append("the baseline block does not carry %s: run baseline apply ." % line)
-    old = ["%s:%d" % (name, n) for name, text in files for n in gate_start_lines(text)]
-    if old:
-        problems.append("a line at %s starts a no-mistakes run or pushes to its remote: crew pushes run baseline gate, "
-                        "then git push origin <branch>; baseline apply . rewrites a no-mistakes run line, a push to the remote is yours to change" % ", ".join(old))
+        line = "the stop-for-review line" if p.is_work() else "the crew push line, run baseline gate then git push origin <branch>"
+        causes.append((GAP, "the baseline block does not carry %s" % line,
+                       [(APPLY, "rewrite the baseline block so it carries %s" % ("the stop-for-review line" if p.is_work() else "the crew push line"))]))
+    # Apply rewrites the one file that becomes AGENTS.md (the block replaced, then each run text): a line it leaves
+    # standing, such as a plain push, or any line of a CLAUDE.md that stays beside an AGENTS.md, is the owner's.
+    # A work apply writes the starter AGENTS.md and never touches CLAUDE.md, so only a personal project moves CLAUDE.md over.
+    source = "AGENTS.md" if p.read("AGENTS.md") is not None or p.is_work() else "CLAUDE.md"
+    replaced = set(block.replace(dict(files)[source], p.rules, p.profile()).splitlines()) if source in dict(files) else set()
+    old = {APPLY: [], YOU: []}
+    for name, text in files:
+        lines = text.splitlines()
+        for n in gate_start_lines(text):
+            line = lines[n - 1]
+            cleared = name == source and (line not in replaced or not gate_start_lines(block.crew_flow(line)))
+            old[APPLY if cleared else YOU].append("%s:%d" % (name, n))
+    for who, action in ((APPLY, "let apply rewrite each line: a run text to baseline gate, a stale baseline block whole"),
+                        (YOU, "change each line to run baseline gate, then git push origin <branch>")):
+        if old[who]:
+            causes.append((GAP, "a line at %s starts a no-mistakes run or pushes to its remote" % ", ".join(old[who]), [(who, action)]))
     if "gate_command" in p.profile():
-        problems.append(".baseline/profile.json gate_command is no longer read: remove it")
-    if problems:
-        return GAP, "; ".join(problems)
+        causes.append((GAP, ".baseline/profile.json still holds gate_command, which nothing reads", [(PROFILE, "remove gate_command from .baseline/profile.json")]))
+    if causes:
+        return _verdict(causes, "")
     if not found:
         return PASS, "no line starts a no-mistakes run; rule 1 asks for the baseline block that carries the baseline gate line"
     if p.is_work():
@@ -494,21 +373,35 @@ def env_ignored(p):
 
 
 def _no_secrets(p):
+    causes = []
     if not env_ignored(p):
-        return GAP, ".env is not ignored in .gitignore"
+        causes.append((GAP, ".env is not ignored in .gitignore", [(APPLY, "add .env to .gitignore")]))
     findings = scan.scan(p)
+    if not env_ignored(p):
+        # Ignoring .env, which apply writes, clears a finding that is an untracked file named .env.
+        findings = [f for f in findings if f[0].rsplit("/", 1)[-1] != ".env"
+                    or git(p.root, "ls-files", "--error-unmatch", "--", f[0], check=False).returncode == 0]
     if findings:
-        return GAP, "%d suspected secrets; run baseline scan" % len(findings)
-    return PASS, ".env ignored, scanner in the gate, nothing found"
+        remove = ("run baseline scan to list them; remove and rotate each secret and keep it in Infisical; "
+                  "a line that is not a secret takes baseline:allow-secret, which is the owner's call")
+        causes.append((GAP, "%d suspected secrets" % len(findings), [(YOU, remove)]))
+    return _verdict(causes, ".env ignored, scanner in the gate, nothing found")
 
 
 def _size_limit(p):
     long, problems, notes = size.measure(p)
+    # Apply writes the list once and afterwards only lowers or drops an entry, so only a stale entry or a missing list is its work.
+    stale = [n for n in notes if n.endswith(("update the list", "remove it from the list"))]
+    listless = not p.exists(size.LIST_FILE)
+    write = (APPLY, "write %s, listing the files past the warning line" % size.LIST_FILE)
+    causes = []
     if problems:
-        return GAP, "; ".join(problems)
-    if notes:
-        return WARNING, "; ".join(notes)
-    return PASS, "%d files over %d lines, none new or grown" % (len(long), p.rules["size_warn_line"])
+        causes.append((GAP, "; ".join(problems), [write if listless else (YOU, "split each file that is over the limit and not listed, or has grown")]))
+    if len(stale) < len(notes):
+        causes.append((WARNING, "; ".join(n for n in notes if n not in stale), [write if listless else (YOU, "split each file past the warning line")]))
+    if stale:
+        causes.append((WARNING, "; ".join(stale), [(APPLY, "update %s to the current line counts" % size.LIST_FILE)]))
+    return _verdict(causes, "%d files over %d lines, none new or grown" % (len(long), p.rules["size_warn_line"]))
 
 
 COMMIT_MSG_HOOK = ".githooks/commit-msg"
@@ -528,33 +421,41 @@ def commit_msg_problem(p):
 
 def _work_issue_first(p):
     found = block.find(p.read("AGENTS.md"))
-    if not (found and "Find the Jira issue first" in found[1]):
-        return GAP, "the Jira issue and branch rule is not in the baseline block"
+    causes = []
+    in_block = bool(found and "Find the Jira issue first" in found[1])
+    if not in_block:
+        causes.append((GAP, "the Jira issue and branch rule is not in the baseline block", [(APPLY, "rewrite the baseline block so it carries the Jira issue and branch rule")]))
     try:
         named = work.prefixes(p)
     except UsageError as error:
-        return GAP, str(error)
-    if named is None:
-        seen = work.seen_prefixes(p)
-        hint = "; the project's branches use %s" % ", ".join(seen) if seen else ""
-        return GAP, "the profile names no branch_prefixes: add them to .baseline/profile.json%s" % hint
-    problem = shim_problem(p) or commit_msg_problem(p)
-    if problem:
-        return GAP, "rule in the block, but the hooks would not check the Jira key: %s" % problem
-    return PASS, "rule in the block; the hooks check branches with prefixes %s and each commit message for a Jira key" % ", ".join(named)
+        named = None
+        causes.append((GAP, str(error), [(PROFILE, "make branch_prefixes in .baseline/profile.json a list of text prefixes")]))
+    else:
+        if named is None:
+            seen = work.seen_prefixes(p)
+            hint = "; the project's branches use %s" % ", ".join(seen) if seen else ""
+            causes.append((GAP, "the profile names no branch_prefixes", [(PROFILE, "add them to .baseline/profile.json%s" % hint)]))
+    lead = "rule in the block, but the hooks would not check the Jira key" if in_block else "the hooks would not check the Jira key"
+    for problem, fix in ((shim_problem(p), _shim_fix(p)),
+                         (commit_msg_problem(p), _hook_fix(p, "commit-msg", "write the .githooks/commit-msg shim, executable"))):
+        if problem:
+            first = not any(c[1].startswith(lead) for c in causes)
+            causes.append((GAP, "%s: %s" % (lead, problem) if first else problem, [fix]))
+    return _verdict(causes, "rule in the block; the hooks check branches with prefixes %s and each commit message for a Jira key" % ", ".join(named or []))
 
 
 def _issue_first(p):
     if p.is_work():
         return _work_issue_first(p)
     found = block.find(p.read("AGENTS.md"))
+    causes = []
     if not (found and "Find or create the issue first" in found[1]):
-        return GAP, "the issue and branch rule is not in the baseline block"
+        causes.append((GAP, "the issue and branch rule is not in the baseline block", [(APPLY, "rewrite the baseline block so it carries the issue and branch rule")]))
     # Only the shared baseline hook checks branch names, so the rule holds only where that hook runs.
     problem = shim_problem(p)
     if problem:
-        return GAP, "rule in the block, but no hook checks branch names: %s" % problem
-    return PASS, "rule in the block; branch names checked by the push hook"
+        causes.append((GAP, "no hook checks branch names: %s" % problem, [_shim_fix(p)]))
+    return _verdict(causes, "rule in the block; branch names checked by the push hook")
 
 
 def _gh(path, *extra):
@@ -586,7 +487,7 @@ def _github(p, enabled):
         return NOT_YET, "GitHub answered in a form baseline cannot read"
     delete_merged, private = (w == "true" for w in words)
     if not delete_merged:
-        return GAP, "delete merged branches is off; turn it on only after your click"
+        return GAP, "delete merged branches is off", [(YOU, "turn on delete merged branches in the GitHub project settings; only after your click")]
     if not private:
         text, problem = _gh("repos/%s/branches/main/protection" % slug, "--jq", ".url")
         if problem and "404" in problem:
@@ -613,10 +514,10 @@ def _main_ruleset(slug):
         return NOT_YET, "GitHub answered in a form baseline cannot read"
     types = {word for line in lines for word in line[len("rules:"):].split()}
     if not types:
-        return GAP, "public project: the main branch is not protected"
+        return GAP, "public project: the main branch is not protected", [(YOU, "protect the main branch in the GitHub project settings; only after your click")]
     missing = [setting for rule, setting in MAIN_GUARDS if rule not in types]
     if missing:
-        return GAP, "public project: the rules on the main branch do not %s" % " or ".join(missing)
+        return GAP, "public project: the rules on the main branch do not %s" % " or ".join(missing), [(YOU, "in the GitHub project settings, make the main branch's rules %s; only after your click" % " and ".join(missing))]
     return PASS, "delete merged branches is on; a ruleset protects the main branch"
 
 
@@ -625,9 +526,9 @@ def _work_secrets(p):
     if isinstance(store, str) and store.strip():
         return PASS, "secrets live in %s, named in the profile" % store.strip()
     if "secret_store" in p.profile():
-        return GAP, "secret_store in .baseline/profile.json must be the name of the team's secret store, as text"
+        return GAP, "secret_store in .baseline/profile.json must be the name of the team's secret store, as text", [(PROFILE, "make secret_store the name of the team's secret store, as text")]
     if p.profile().get("uses_secrets") or p.exists(".env.example"):
-        return GAP, "the project uses secrets but the profile names no secret_store: add the team's store to .baseline/profile.json"
+        return GAP, "the project uses secrets but the profile names no secret_store", [(PROFILE, "add the team's store to .baseline/profile.json")]
     return NOT_YET, "no secrets yet"
 
 
@@ -637,7 +538,7 @@ def _infisical(p):
     if p.exists(".infisical.yaml") or p.exists(".infisical.json"):
         return PASS, "Infisical project named"
     if p.profile().get("uses_secrets") or p.exists(".env.example"):
-        return GAP, "the project uses secrets but names no Infisical project"
+        return GAP, "the project uses secrets but names no Infisical project", [(YOU, "name the project's Infisical project: run infisical init, which writes .infisical.json")]
     return NOT_YET, "no secrets yet"
 
 
@@ -653,16 +554,16 @@ def _tests_lint(p):
         return NOT_YET, "no code yet"
     steps = p.profile().get("lint_steps")
     extra = p.profile().get("extra_tests")
+    causes = []
     if extra is not None and (not isinstance(extra, list) or len(extra_tests(p)) != len(extra)):
-        return GAP, "extra_tests in .baseline/profile.json must be a list of commands, each non-empty text"
+        causes.append((GAP, "extra_tests in .baseline/profile.json is not a list of commands, each non-empty text", [(PROFILE, "make extra_tests a list of commands, each non-empty text")]))
     # The pull request's checks run the whole suite there, so the gate needs lint only.
     ci = proof_owner(p).owner == "ci"
-    suite = ci or has_tests(p)
-    missing = [k for k, ok in (("test", suite), ("lint", isinstance(steps, dict) and steps)) if not ok]
-    if missing:
-        return GAP, "the profile names no %s command: add %s to .baseline/profile.json" % (
-            " or ".join(missing), " and ".join({"test": "test_command", "lint": "lint_steps"}[k] for k in missing))
-    return PASS, "the gate runs lint, and the project's ci runs the tests on pull requests" if ci else "the gate runs test and lint"
+    if not (ci or has_tests(p)):
+        causes.append((GAP, "the profile names no test command", [(PROFILE, "add test_command: the command that runs the project's tests, read from its files")]))
+    if not (isinstance(steps, dict) and steps):
+        causes.append((GAP, "the profile names no lint command", [(PROFILE, "add lint_steps: a step that runs each linter the project's files name")]))
+    return _verdict(causes, "the gate runs lint, and the project's ci runs the tests on pull requests" if ci else "the gate runs test and lint")
 
 
 def _changed_line_coverage(p):
@@ -673,28 +574,34 @@ def _changed_line_coverage(p):
         return NOT_YET, "no tests yet"
     file = p.profile().get("coverage_file")
     if not file:
-        return GAP, "the profile names no coverage file: add coverage_file to .baseline/profile.json, or none: <reason>"
+        return GAP, "the profile names no coverage file", [(PROFILE, "add coverage_file: the file the coverage tool writes, or none: <reason>")]
     if not isinstance(file, str):
-        return GAP, "coverage_file in .baseline/profile.json must be text"
+        return GAP, "coverage_file in .baseline/profile.json is not text", [(PROFILE, "make coverage_file text: a file path in the project, or none: <reason>")]
     if file.startswith("none"):
         return PASS, "changed-line coverage: %s" % file
     if PurePosixPath(file).is_absolute() or ".." in PurePosixPath(file).parts:
-        return GAP, "coverage_file in .baseline/profile.json must be a file path inside the project"
+        return GAP, "coverage_file in .baseline/profile.json must be a file path inside the project", [(PROFILE, "make coverage_file a file path inside the project")]
+    causes = []
     if not p.ignores(file):
-        return GAP, "git does not ignore %s: add it, and the coverage tool's data files, to .gitignore, or the gate refuses the next run" % file
+        causes.append((GAP, "git does not ignore %s, so the gate refuses the next run" % file,
+                       [(YOU, "add %s, and the coverage tool's data files, to .gitignore" % file)]))
     if proof.owner == "ci":
         if not proof.coverage_step:
-            return GAP, "the claimed workflow %s does not run %s after the test entry" % (proof.workflow, COVERAGE_ENTRY)
-        return PASS, "%s runs %s after the test entry and reads %s" % (proof.workflow, COVERAGE_ENTRY, file)
+            causes.append((GAP, "the claimed workflow %s does not run %s after the test entry" % (proof.workflow, COVERAGE_ENTRY),
+                           [(YOU, "add a step to %s that runs %s after the test entry" % (proof.workflow, COVERAGE_ENTRY))]))
+        return _verdict(causes, "%s runs %s after the test entry and reads %s" % (proof.workflow, COVERAGE_ENTRY, file))
     picker = p.profile().get("test_picker")
     if isinstance(picker, str) and picker.startswith("baseline tests"):
         command = p.profile().get("coverage_command")
         if not isinstance(command, str) or not command.strip():
-            return GAP, "the gate runs only the test picker, so coverage needs a full-suite run: add coverage_command to .baseline/profile.json, or none: <reason>"
-        if command.startswith("none"):
-            return PASS, "changed-line coverage: coverage_command is %s" % command
-        return PASS, "the gate runs coverage_command, a full-suite run, and reads %s" % file
-    return PASS, "the gate's test run writes %s and the gate reads it" % file
+            causes.append((GAP, "the gate runs only the test picker, so coverage needs a full-suite run",
+                           [(PROFILE, "add coverage_command: the full-suite run that writes %s, or none: <reason>" % file)]))
+        elif command.startswith("none"):
+            return _verdict(causes, "changed-line coverage: coverage_command is %s" % command)
+        else:
+            return _verdict(causes, "the gate runs coverage_command, a full-suite run, and reads %s" % file)
+        return _verdict(causes, "")
+    return _verdict(causes, "the gate's test run writes %s and the gate reads it" % file)
 
 
 def _lint_steps(p):
@@ -702,17 +609,17 @@ def _lint_steps(p):
         return NOT_YET, "no code yet"
     try:
         missing = lint.missing_linters(p)
+        named, _ = lint.read_list(p)
+        unlisted = [c for c in lint.checks_run(p) if c not in named]
     except UsageError as error:
-        return GAP, str(error)
+        return GAP, str(error), [(PROFILE, "correct .baseline/profile.json as the detail says")]
+    causes = []
     if missing:
-        return GAP, "no lint step runs a linter for %s" % ", ".join(
-            "%s (%s)" % (name, " or ".join(lint.LINTERS[name][1])) for name in missing)
-    named, _ = lint.read_list(p)
-    unlisted = [c for c in lint.checks_run(p) if c not in named]
+        causes.append((GAP, "no lint step runs a linter for %s" % ", ".join("%s (%s)" % (name, " or ".join(lint.LINTERS[name][1])) for name in missing),
+                       [(PROFILE, "add a lint step to lint_steps that runs %s" % " or ".join(lint.LINTERS[name][1])) for name in missing]))
     if unlisted:
-        return GAP, "%s not on %s yet: run baseline apply . to list today's findings" % (", ".join(unlisted), lint.LIST_FILE)
-    return PASS, "the gate runs baseline lint: %d steps and %d searches, today's findings listed" % (
-        len(lint.lint_steps(p)), len(lint.SEARCHES))
+        causes.append((GAP, "%s not on %s yet" % (", ".join(unlisted), lint.LIST_FILE), [(APPLY, "list today's lint findings in %s" % lint.LIST_FILE)]))
+    return _verdict(causes, "the gate runs baseline lint: %d steps and %d searches, today's findings listed" % (len(lint.lint_steps(p)), len(lint.SEARCHES)))
 
 
 def npm_folders(p):
@@ -733,7 +640,8 @@ def _install_scripts(p):
         if not (re.search(r"(?m)^\s*ignore-scripts\s*=\s*true", npmrc) or allowlist or bun):
             unguarded.append(base + "package.json")
     if unguarded:
-        return GAP, "%s lets every package run install scripts: set ignore-scripts=true in .npmrc, or list the allowed packages in pnpm's onlyBuiltDependencies" % ", ".join(unguarded)
+        return GAP, "%s lets every package run install scripts" % ", ".join(unguarded), [
+            (YOU, "set ignore-scripts=true in .npmrc, or list the allowed packages in pnpm's onlyBuiltDependencies")]
     return PASS, "install scripts run only for listed packages"
 
 
@@ -745,9 +653,9 @@ def _profile_name(p, key, label, needs_tests):
         return NOT_YET, "no code yet"
     value = p.profile().get(key)
     if not value:
-        return GAP, "the profile names no %s: add %s to .baseline/profile.json" % (label, key)
+        return GAP, "the profile names no %s" % label, [(PROFILE, "add %s: the %s's command, read from the project's files, or none: <reason>" % (key, label))]
     if not isinstance(value, str):
-        return GAP, "%s in .baseline/profile.json must be text" % key
+        return GAP, "%s in .baseline/profile.json is not text" % key, [(PROFILE, "make %s text: a command, or none: <reason>" % key)]
     return PASS, "%s: %s" % (label, value)
 
 
@@ -760,7 +668,8 @@ def _proof_owner(p):
     if proof.owner == "ci":
         return PASS, "proof owner: ci, %s" % proof.reason
     if proof.claimed:
-        return GAP, "the profile claims ci proof, but %s: the push hook asks for a gate record until the claim holds" % proof.reason
+        return GAP, "the profile claims ci proof, but %s" % proof.reason, [
+            (YOU, "change the claimed workflow so the claim holds, or set proof_owner to local in .baseline/profile.json; until then the push hook asks for a gate record")]
     return PASS, "proof owner: local, the push hook asks for a gate record for the pushed tree"
 
 
@@ -768,30 +677,34 @@ def _quick_check(p):
     if not p.code_files():
         return NOT_YET, "no code yet"
     if QUICK_CHECK not in (p.read("AGENTS.md") or ""):
-        return GAP, "AGENTS.md does not name the quick check: %s" % QUICK_CHECK
+        return GAP, "AGENTS.md does not name the quick check: %s" % QUICK_CHECK, [(APPLY, "rewrite the baseline block, which names %s" % QUICK_CHECK)]
     return PASS, "quick check: %s, named in AGENTS.md" % QUICK_CHECK
 
 
 def _test_picker(p):
-    status, detail = _profile_name(p, "test_picker", "test picker", True)
+    status, detail, *fixes = _profile_name(p, "test_picker", "test picker", True)
     if status == PASS and p.profile()["test_picker"].startswith("baseline tests"):
         found = picker.problems(p.profile())
         if found:
-            return GAP, found[0]
-    return status, detail
+            return GAP, "the profile's picker block cannot run", [(PROFILE, f) for f in found]
+    return (status, detail, *fixes)
 
 
 def _nightly_suite(p):
-    status, detail = _profile_name(p, "nightly_suite", "nightly suite", True)
+    status, detail, *fixes = _profile_name(p, "nightly_suite", "nightly suite", True)
+    if status != PASS or not p.profile()["nightly_suite"].startswith("none"):
+        return (status, detail, *fixes)
     picker = p.profile().get("test_picker")
     proof = proof_owner(p)
-    if status == PASS and p.profile()["nightly_suite"].startswith("none") and proof.owner == "ci":
+    skips = isinstance(picker, str) and not picker.startswith("none")
+    name = [(PROFILE, "name the full suite in nightly_suite")]
+    if proof.owner == "ci":
         if proof.main:
             return PASS, "nightly suite: the main branch run of %s" % proof.workflow
-        if isinstance(picker, str) and not picker.startswith("none"):
-            return GAP, "the test picker skips tests on each push, and %s does not run on pushes to main: it must, or the nightly suite must name the full suite" % proof.workflow
-    if status == PASS and p.profile()["nightly_suite"].startswith("none") and isinstance(picker, str) and not picker.startswith("none"):
-        return GAP, "the test picker skips tests on each push, so the nightly suite must run the full suite: name it"
+        if skips:
+            return GAP, "the test picker skips tests on each push, and %s does not run on pushes to main" % proof.workflow, name
+    if skips:
+        return GAP, "the test picker skips tests on each push, so the nightly suite must run the full suite", name
     return status, detail
 
 
@@ -803,20 +716,23 @@ def _test_split(p):
     if not has_tests(p):
         return NOT_YET, "no tests yet"
     profile = p.profile()
+    causes = []
     for key, label in (("unit_tests", "unit test command"), ("nightly_label", "nightly label")):
         if not profile.get(key):
-            return GAP, "the profile names no %s: add %s to .baseline/profile.json" % (label, key)
-        if not isinstance(profile[key], str):
-            return GAP, "%s in .baseline/profile.json must be text" % key
-    unit, label = profile["unit_tests"], profile["nightly_label"]
+            causes.append((GAP, "the profile names no %s" % label, [(PROFILE, "add %s: the %s, or none: <reason>" % (key, label))]))
+        elif not isinstance(profile[key], str):
+            causes.append((GAP, "%s in .baseline/profile.json is not text" % key, [(PROFILE, "make %s text" % key)]))
+    unit, label = profile.get("unit_tests"), profile.get("nightly_label")
     limit, most = profile.get("unit_time_limit"), p.rules["unit_time_limit_max"]
-    if not _is_none(unit):
+    if isinstance(unit, str) and unit and not _is_none(unit):
         if isinstance(limit, bool) or not isinstance(limit, (int, float)) or limit <= 0:
-            return GAP, "the profile names no unit time limit: add unit_time_limit, the seconds the unit command allows a test"
-        if limit > most:
-            return GAP, "the unit time limit is %g seconds, over the %d-second most; fake the slow part or label the test integration" % (limit, most)
-    if not _is_none(label) and _is_none(profile.get("nightly_suite")):
-        return GAP, "labeled tests run nightly, so the nightly suite must run them: name it"
+            causes.append((GAP, "the profile names no unit time limit", [(PROFILE, "add unit_time_limit: the seconds the unit command allows a test")]))
+        elif limit > most:
+            causes.append((GAP, "the unit time limit is %g seconds, over the %d-second most" % (limit, most), [(YOU, "fake the slow part of each slow unit test, or label it integration")]))
+    if isinstance(label, str) and label and not _is_none(label) and _is_none(profile.get("nightly_suite")):
+        causes.append((GAP, "labeled tests run nightly, so the nightly suite must run them", [(PROFILE, "name the suite that runs the labeled tests in nightly_suite")]))
+    if causes:
+        return _verdict(causes, "")
     if _is_none(unit):
         return PASS, "unit tests: %s; nightly label: %s" % (unit, label)
     return PASS, "unit tests: %s, %g s a test; nightly label: %s" % (unit, limit, label)
@@ -850,13 +766,11 @@ CHECKS = {
 
 
 def run(project, github=False):
-    """Return one (number, id, status, detail) per rule in the rule list."""
+    """Return one (number, id, status, detail, fixes) per rule in the rule list; fixes is a list of (who, action)."""
     results = []
     for number, rule in enumerate(project.rules["rules"], 1):
         rule_id = rule["id"]
-        if rule_id == "github-settings":
-            status, detail = _github(project, github)
-        else:
-            status, detail = CHECKS[rule_id](project)
-        results.append((number, rule_id, status, detail))
+        found = _github(project, github) if rule_id == "github-settings" else CHECKS[rule_id](project)
+        status, detail, *fixes = found
+        results.append((number, rule_id, status, detail, fixes[0] if fixes else []))
     return results

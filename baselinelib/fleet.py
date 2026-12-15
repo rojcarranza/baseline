@@ -3,7 +3,7 @@ import os
 import subprocess
 from pathlib import Path
 
-from . import checks
+from . import checks, report
 from .project import CommitProject, Project, UsageError, git, write_lf
 
 FETCH_SECONDS = 60
@@ -262,15 +262,17 @@ def check(out):
             out("ERROR    %-22s %s: %s" % (name, type(error).__name__, error))
             stray += 1
             continue
+        met, applying, percent = report.figure(results)
+        shown = "%d of %d (%d%%)" % (met, applying, percent)
         gaps = [r[1] for r in results if r[2] == checks.GAP]
         warnings = [r[1] for r in results if r[2] == checks.WARNING]
         if gaps:
             stray += 1
-            out("GAP      %-22s %s: %s" % (name, tag, ", ".join(gaps)))
+            out("GAP      %-22s %-14s %s: %s" % (name, shown, tag, ", ".join(gaps)))
         elif warnings:
-            out("WARNING  %-22s %s: %s" % (name, tag, ", ".join(warnings)))
+            out("WARNING  %-22s %-14s %s: %s" % (name, shown, tag, ", ".join(warnings)))
         else:
-            out("OK       %-22s %s" % (name, tag))
+            out("OK       %-22s %-14s %s" % (name, shown, tag))
     out("fleet: %d of %d projects out of step or not found" % (stray, len(folders)))
     out("next: %s" % ("start one baseline task for each project listed as GAP or ERROR; clone each MISSING one or take it off with baseline fleet remove <name>" if stray else "nothing to fix"))
     return 1 if stray else 0

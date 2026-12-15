@@ -1,6 +1,7 @@
 """Sample projects built as real git repositories, each with a bare remote that already holds main."""
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -66,6 +67,12 @@ def run(cwd, *args, env=None, stdin=subprocess.DEVNULL, input=None):
 
 def baseline(cwd, *args, env=None):
     return run(cwd, sys.executable, "-I", "-B", str(BASELINE), *args, env=env)
+
+
+def fix_lines(work, rule_id, *args, env=None):
+    """The fixes baseline compliance prints for one rule, each as who: action."""
+    out = baseline(work, "compliance", *args, env=env).stdout
+    return [m.group(1) for m in re.finditer(r"^FIX +\d+ %s +(.*)$" % re.escape(rule_id), out, re.MULTILINE)]
 
 
 def baseline_on_terminal(cwd, *args, columns, env=None):

@@ -13,7 +13,7 @@ from unittest import mock
 
 from baselinelib import block, coverage, doctor
 from baselinelib.project import Project, load_rules
-from tests.fixtures import ROOT, baseline, run
+from tests.fixtures import ROOT, baseline, fix_lines, run
 
 EXPECTED = Path(__file__).resolve().parent / "expected"
 BRANCH = "feature/PROJ-123-baseline-setup"
@@ -82,6 +82,19 @@ class WorkSandbox(unittest.TestCase):
 
 
 class WorkReports(WorkSandbox):
+    def test_compliance_prints_the_exact_report_before_and_after_apply(self):
+        """Intent: the compliance plan's report says who acts for each fix and counts an off rule in no figure; AGENTS.md
+        says a test states the exact report it expects. Both files are typed by hand from the work rule list."""
+        work = self.make()
+        before = self.baseline(work, "compliance")
+        self.assertEqual(before.stdout, (EXPECTED / "maven-work.compliance.txt").read_text())
+        self.assertEqual(before.returncode, 1)
+        self.baseline(work, "apply")
+        self.baseline(work, "guard", "--write")
+        after = self.baseline(work, "compliance")
+        self.assertEqual(after.stdout, (EXPECTED / "maven-work.after.compliance.txt").read_text())
+        self.assertEqual(after.returncode, 0)
+
     def test_the_sample_prints_its_exact_report_before_apply(self):
         work = self.make()
         result = self.baseline(work, "check")
@@ -136,7 +149,7 @@ class WorkReports(WorkSandbox):
         review = "nothing was staged or committed: review the changes on %s first\n" % BRANCH
         broken = ("needs you: lint step checkstyle exited 1 without naming a file and line, so its entries on .baseline-lint-known "
                   "stay as they were; fix it, then run apply again\n"
-                  "gap remains: lint-steps - step:checkstyle not on .baseline-lint-known yet: run baseline apply . to list today's findings\n")
+                  "gap remains: lint-steps - step:checkstyle not on .baseline-lint-known yet: list today's lint findings in .baseline-lint-known\n")
         self.assertEqual(self.baseline(work, "apply").stdout,
                          "nothing to do: every piece apply writes is already in place\n" + review + broken + commit)
         # The fixed step names its finding the way Checkstyle does, so this run writes the lint list alone.
@@ -207,6 +220,68 @@ class WorkReports(WorkSandbox):
         lines = self.baseline(work, "check").stdout.splitlines()
         self.assertIn("GAP       9 infisical        the project uses secrets but the profile names no secret_store: add the team's store to .baseline/profile.json", lines)
         self.assertIn("GAP       7 issue-first      the profile names no branch_prefixes: add them to .baseline/profile.json; the project's branches use bugfix, feature", lines)
+
+
+class WorkFixOwners(WorkSandbox):
+    """Intent: the compliance plan's fix rules: a fix names apply only when apply would clear the cause, a check reports
+    every cause it finds, and next names apply only while apply would write something."""
+
+    def applied(self, files=None, profile=None):
+        work = self.make(files=files, profile=profile)
+        self.baseline(work, "apply")
+        self.baseline(work, "guard", "--write")
+        return work
+
+    def last_line(self, work):
+        return self.baseline(work, "compliance").stdout.splitlines()[-1]
+
+    def test_a_commit_msg_hook_the_project_wrote_is_the_owners_and_next_does_not_send_apply(self):
+        work = self.applied()
+        (work / ".githooks" / "commit-msg").write_text("#!/bin/sh\nexit 0\n")
+        self.assertEqual(fix_lines(work, "issue-first"), [
+            "you: read the project's own .githooks/commit-msg, then replace it with templates/commit-msg.shim; apply never overwrites it"])
+        self.assertEqual(self.last_line(work), "next: the owner's items listed above need a decision or a change; apply and the profile cannot do them")
+
+    @unittest.skipIf(os.name == "nt", "Windows has no executable bit to remove")
+    def test_an_edited_baseline_commit_msg_hook_without_its_executable_bit_is_the_owners(self):
+        work = self.applied()
+        hook = work / ".githooks" / "commit-msg"
+        hook.write_text(hook.read_text() + "# edited by the team; still runs baseline\n")
+        hook.chmod(0o644)
+        self.assertEqual(fix_lines(work, "issue-first"), ["you: make .githooks/commit-msg executable with chmod +x"])
+
+    def test_a_work_apply_never_touches_claude_md_so_its_push_line_is_the_owners(self):
+        work = self.make(files={**FILES, "CLAUDE.md": "Run `no-mistakes axi run` for a crew push.\n"})
+        self.assertEqual(fix_lines(work, "crew-push"), ["you: change each line to run baseline gate, then git push origin <branch>"])
+
+    def test_a_stale_block_does_not_hide_the_leftover_placeholders(self):
+        work = self.applied()
+        agents = work / "AGENTS.md"
+        version = load_rules()["version"]
+        agents.write_text(agents.read_text().replace("baseline:start v%d" % version, "baseline:start v%d" % (version - 1)))
+        self.assertEqual(fix_lines(work, "one-rule-file"), [
+            "apply: rewrite the baseline block to v%d" % version,
+            "you: replace each starter placeholder in AGENTS.md with the project's own text"])
+
+    def test_a_missing_block_rule_does_not_hide_the_missing_prefixes_or_the_hooks(self):
+        profile = {k: v for k, v in PROFILE.items() if k != "branch_prefixes"}
+        work = self.make(profile=profile)
+        self.assertEqual(fix_lines(work, "issue-first"), [
+            "apply: rewrite the baseline block so it carries the Jira issue and branch rule",
+            "profile: add them to .baseline/profile.json",
+            "apply: write the .githooks/pre-push shim and set core.hooksPath to .githooks",
+            "apply: write the .githooks/commit-msg shim, executable"])
+
+    def test_next_names_the_branch_to_switch_to_before_apply_on_the_default_branch(self):
+        work = self.make(branch=None)
+        self.assertEqual(self.last_line(work), "next: switch to a branch named <prefix>/<JIRA-KEY>-<topic>, such as "
+                                               "feature/PROJ-123-baseline-setup, then run baseline apply . to write what it can, "
+                                               "then run baseline compliance . again")
+
+    def test_next_names_the_copilot_decision_before_apply_when_that_file_holds_text(self):
+        work = self.make(files={**FILES, ".github/copilot-instructions.md": "Use tabs.\n"})
+        self.assertEqual(self.last_line(work), "next: decide with the team where the rules live and move what stays into AGENTS.md, "
+                                               "then run baseline apply . to write what it can, then run baseline compliance . again")
 
 
 class WorkRuleList(WorkSandbox):

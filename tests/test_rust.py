@@ -101,7 +101,8 @@ def rust(test, profile=None, files=None):
 class LinterMap(base.Sandbox):
     def line(self, lint_steps):
         work = rust(self, {"test_command": NEXTEST, "lint_steps": lint_steps})
-        return base.Apply.check_line(work, "lint-steps")
+        # Only the missing-linter cause: the unlisted-findings cause beside it is owned by tests/test_lint.py.
+        return base.Apply.check_line(work, "lint-steps").split("; one-sentence")[0]
 
     def test_no_lint_step_is_a_gap_naming_both_tools(self):
         self.assertEqual(self.line({}), LINT_LINE)
@@ -116,7 +117,7 @@ class LinterMap(base.Sandbox):
         self.assertEqual(self.line({"fmt": "cargo fmt", "toml": "taplo fmt --check", "clippy": CLIPPY}), LINT_LINE)
         self.assertEqual(self.line({"fmt": FORMAT, "other": "cargo build", "clippy": "cargo clippy --deny warnings"}),
                          "GAP      16 lint-steps       one-sentence, test-asserts, test-sleep, test-process, ui-structure, test-retry, "
-                         "step:fmt, step:other, step:clippy not on .baseline-lint-known yet: run baseline apply . to list today's findings")
+                         "step:fmt, step:other, step:clippy not on .baseline-lint-known yet: list today's lint findings in .baseline-lint-known")
 
     def test_the_formatter_check_and_clippy_with_warnings_as_errors_count(self):
         for steps in ({"fmt": FORMAT, "clippy": CLIPPY},

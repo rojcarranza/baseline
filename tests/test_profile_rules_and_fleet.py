@@ -7,7 +7,7 @@ import sys
 
 from baselinelib.project import CommitProject, Project
 from tests import test_baseline as base
-from tests.fixtures import ROOT, SYSTEM_ENV, baseline, make, run
+from tests.fixtures import ROOT, SYSTEM_ENV, baseline, fix_lines, make, run
 
 
 class SizeWarningLine(base.Sandbox):
@@ -80,21 +80,25 @@ class QuickCheckNightlyAndFleet(base.Sandbox):
                          "PASS     11 quick-check      quick check: baseline gate, named in AGENTS.md")
         (work / "AGENTS.md").write_text((work / "AGENTS.md").read_text().replace("`baseline gate`", "the gate"))
         self.assertEqual(base.Apply.check_line(work, "quick-check"),
-                         "GAP      11 quick-check      AGENTS.md does not name the quick check: baseline gate")
+                         "GAP      11 quick-check      AGENTS.md does not name the quick check: baseline gate: rewrite the baseline block, which names baseline gate")
+        self.assertEqual(fix_lines(work, "quick-check"), ["apply: rewrite the baseline block, which names baseline gate"])
 
     def test_a_profile_value_that_is_not_text_is_a_gap(self):
         work = make(self.tmp, "go")
         self.profile(work, test_command="go test ./...", test_picker=["scripts/pick"])
         self.assertEqual(base.Apply.check_line(work, "test-picker"),
-                         "GAP      12 test-picker      test_picker in .baseline/profile.json must be text")
+                         "GAP      12 test-picker      test_picker in .baseline/profile.json is not text: make test_picker text: a command, or none: <reason>")
 
     def test_picker_and_nightly_suite_need_a_name_or_a_stated_reason_once_tests_exist(self):
         work = make(self.tmp, "go")
         self.profile(work, test_command="go test ./...")
         self.assertEqual(base.Apply.check_line(work, "nightly-suite"),
-                         "GAP      13 nightly-suite    the profile names no nightly suite: add nightly_suite to .baseline/profile.json")
+                         "GAP      13 nightly-suite    the profile names no nightly suite: add nightly_suite: the nightly suite's command, read from the project's files, or none: <reason>")
         self.assertEqual(base.Apply.check_line(work, "test-picker"),
-                         "GAP      12 test-picker      the profile names no test picker: add test_picker to .baseline/profile.json")
+                         "GAP      12 test-picker      the profile names no test picker: add test_picker: the test picker's command, read from the project's files, or none: <reason>")
+        self.assertEqual(len(fix_lines(work, "test-picker")), 1)
+        self.assertTrue(fix_lines(work, "test-picker")[0].startswith("profile: add test_picker"))
+        self.assertTrue(fix_lines(work, "nightly-suite")[0].startswith("profile: add nightly_suite"))
         self.profile(work, test_command="go test ./...", test_picker="none: the suite takes 3 seconds",
                      nightly_suite="scripts/nightly")
         self.assertEqual(base.Apply.check_line(work, "test-picker"), "PASS     12 test-picker      test picker: none: the suite takes 3 seconds")
@@ -105,7 +109,8 @@ class QuickCheckNightlyAndFleet(base.Sandbox):
         self.profile(work, test_command="go test ./...", test_picker="scripts/pick",
                      nightly_suite="none: later")
         self.assertEqual(base.Apply.check_line(work, "nightly-suite"),
-                         "GAP      13 nightly-suite    the test picker skips tests on each push, so the nightly suite must run the full suite: name it")
+                         "GAP      13 nightly-suite    the test picker skips tests on each push, so the nightly suite must run the full suite: name the full suite in nightly_suite")
+        self.assertEqual(fix_lines(work, "nightly-suite"), ["profile: name the full suite in nightly_suite"])
 
     def baseline_fleet(self, *args, listed=None, cwd=None):
         """Runs baseline fleet with HOME and XDG_CONFIG_HOME in the sandbox; listed is the watch list's text, written first."""
@@ -147,8 +152,8 @@ class QuickCheckNightlyAndFleet(base.Sandbox):
         alpha, beta, delta, gamma = self.projects()
         result = self.baseline_fleet(listed="".join("%s\n" % f for f in (alpha, beta, delta, gamma)))
         self.assertEqual(result.stdout, (
-            "WARNING  alpha                  %s: one-rule-file\n"
-            "GAP      beta                   %s: one-rule-file, push-hook, agent-no-push, no-secrets, issue-first, tests-lint, quick-check, lint-steps\n"
+            "WARNING  alpha                  8 of 9 (88%%)   %s: one-rule-file\n"
+            "GAP      beta                   2 of 10 (20%%)  %s: one-rule-file, push-hook, agent-no-push, no-secrets, issue-first, tests-lint, quick-check, lint-steps\n"
             "ERROR    delta                  UsageError: .baseline/profile.json is not valid JSON\n"
             "MISSING  gamma                  no git working copy at %s\n"
             "fleet: 3 of 4 projects out of step or not found\n"
@@ -293,13 +298,13 @@ class FleetReadsTheDefaultBranch(base.Sandbox):
 
     def test_a_clone_that_lags_origin_is_checked_at_origins_main_and_only_remote_refs_move(self):
         lag, no_head = self.clone("lag"), self.clone("no-head", hooks_path=False, head=False)
-        self.assertEqual(self.fleet(lag, no_head).stdout.splitlines()[0], "WARNING  lag                    %s: one-rule-file" % self.applied)
+        self.assertEqual(self.fleet(lag, no_head).stdout.splitlines()[0], "WARNING  lag                    8 of 9 (88%%)   %s: one-rule-file" % self.applied)
         main = self.push_big_file_to_main()
         before = (self.state(lag), self.state(no_head))
         result = self.fleet(lag, no_head)
         self.assertEqual(result.stdout, (
-            "GAP      lag                    %(main)s: size-limit, tests-lint, lint-steps\n"
-            "GAP      no-head                %(main)s: push-hook, size-limit, issue-first, tests-lint, lint-steps\n"
+            "GAP      lag                    8 of 12 (66%%)  %(main)s: size-limit, tests-lint, lint-steps\n"
+            "GAP      no-head                6 of 12 (50%%)  %(main)s: push-hook, size-limit, issue-first, tests-lint, lint-steps\n"
             "fleet: 2 of 2 projects out of step or not found\n"
             "next: start one baseline task for each project listed as GAP or ERROR; "
             "clone each MISSING one or take it off with baseline fleet remove <name>\n") % {"main": main})
@@ -317,7 +322,7 @@ class FleetReadsTheDefaultBranch(base.Sandbox):
         self.remote.rename(gone)
         result = self.fleet(lag)
         self.assertEqual(result.stdout.splitlines()[0], (
-            "WARNING  lag                    %s (not fetched: '%s' does not appear to be a git repository; "
+            "WARNING  lag                    8 of 9 (88%%)   %s (not fetched: '%s' does not appear to be a git repository; "
             "last fetched origin/main): one-rule-file") % (self.applied, self.remote))
         self.assertEqual(result.returncode, 0)
 
@@ -331,7 +336,7 @@ class FleetReadsTheDefaultBranch(base.Sandbox):
         (work / "big.py").write_text("x = 1\n" * 1001)
         result = self.fleet(work)
         self.assertEqual(result.stdout, (
-            "GAP      local                  folder as it is (no origin remote): one-rule-file, push-hook, agent-no-push, no-secrets, size-limit, "
+            "GAP      local                  1 of 10 (10%)  folder as it is (no origin remote): one-rule-file, push-hook, agent-no-push, no-secrets, size-limit, "
             "issue-first, tests-lint, quick-check, lint-steps\n"
             "fleet: 1 of 1 projects out of step or not found\n"
             "next: start one baseline task for each project listed as GAP or ERROR; "

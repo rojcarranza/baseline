@@ -12,7 +12,7 @@ import shutil
 from pathlib import Path
 
 from tests import test_baseline as base
-from tests.fixtures import SYSTEM_ENV, baseline, make, run
+from tests.fixtures import SYSTEM_ENV, baseline, fix_lines, make, run
 
 HEADER = ("# Lint findings when each check was first listed: check, tab, path, tab, findings.\n"
           "# A count may shrink but not grow. A check named alone had no findings then.\n")
@@ -115,8 +115,8 @@ class ListedFindings(base.Sandbox):
         result = baseline(work, "lint")
         self.assertIn("fail: step:shellcheck is not on the list yet and has 1 findings; fix them, "
                       "or run baseline apply . to list today's", result.stdout)
-        self.assertEqual(self.check_line(work), "GAP      16 lint-steps       step:shellcheck not on .baseline-lint-known yet: "
-                                                "run baseline apply . to list today's findings")
+        self.assertEqual(self.check_line(work), "GAP      16 lint-steps       step:shellcheck not on .baseline-lint-known yet: list today's lint findings in .baseline-lint-known")
+        self.assertEqual(fix_lines(work, "lint-steps"), ["apply: list today's lint findings in .baseline-lint-known"])
 
     @staticmethod
     def check_line(work):
@@ -176,8 +176,7 @@ class MissingLinter(base.Sandbox):
         self.assertEqual([l for l in result.stdout.splitlines() if "shellcheck" in l], [
             ("needs you: lint step shellcheck exited 127 without naming a file and line, "
              "so its entries on .baseline-lint-known stay as they were; fix it, then run apply again"),
-            ("gap remains: lint-steps - step:shellcheck not on .baseline-lint-known yet: "
-             "run baseline apply . to list today's findings")])
+            "gap remains: lint-steps - step:shellcheck not on .baseline-lint-known yet: list today's lint findings in .baseline-lint-known"])
         self.assertEqual((work / ".baseline-lint-known").read_text(),
                          HEADER + "one-sentence\ntest-asserts\ntest-process\ntest-retry\ntest-sleep\nui-structure\n")
 
@@ -278,7 +277,7 @@ class Rules(base.Sandbox):
     def test_a_language_with_no_linter_step_is_a_gap_until_one_is_named(self):
         work = set_up(self, {})
         self.assertEqual(base.Apply.check_line(work, "lint-steps"),
-                         "GAP      16 lint-steps       no lint step runs a linter for go (golangci-lint)")
+                         "GAP      16 lint-steps       no lint step runs a linter for go (golangci-lint): add a lint step to lint_steps that runs golangci-lint")
         # A stand-in that runs on every computer: apply lists only a step that ran, and golangci-lint is not
         # installed everywhere. The language check reads only that the step's command names golangci-lint.
         commit(work, {".baseline/profile.json": json.dumps({"test_command": "go test ./...", "lint_steps": {"go": "echo golangci-lint run"}})})
@@ -292,12 +291,14 @@ class Rules(base.Sandbox):
         parent.mkdir()
         work = make(parent, "docs")
         commit(work, files)
+        self.work = work
         return base.Apply.check_line(work, "install-scripts")
 
     def test_npm_packages_without_an_install_script_allowlist_are_a_gap(self):
         self.assertEqual(self.install_line({"worker/package.json": "{\"name\": \"worker\"}\n"}),
-                         "GAP      17 install-scripts  worker/package.json lets every package run install scripts: "
-                         "set ignore-scripts=true in .npmrc, or list the allowed packages in pnpm's onlyBuiltDependencies")
+                         "GAP      17 install-scripts  worker/package.json lets every package run install scripts: set ignore-scripts=true in .npmrc, or list the allowed packages in pnpm's onlyBuiltDependencies")
+        self.assertEqual(fix_lines(self.work, "install-scripts"),
+                         ["you: set ignore-scripts=true in .npmrc, or list the allowed packages in pnpm's onlyBuiltDependencies"])
 
     def test_ignore_scripts_or_a_pnpm_allowlist_passes(self):
         for files in ({"package.json": "{}\n", ".npmrc": "ignore-scripts=true\n"},
@@ -336,7 +337,7 @@ class GeneratedFolders(base.Sandbox):
         return work
 
     def test_the_language_check_counts_no_javascript_in_a_generated_folder(self):
-        for named, want in ((False, "GAP      16 lint-steps       no lint step runs a linter for javascript (eslint or biome)"),
+        for named, want in ((False, "GAP      16 lint-steps       no lint step runs a linter for javascript (eslint or biome): add a lint step to lint_steps that runs eslint or biome"),
                             (True, "PASS     16 lint-steps       the gate runs baseline lint: 1 steps and 6 searches, today's findings listed")):
             with self.subTest(named=named):
                 work = self.exported(named, {**EXPORT, **BUNDLE}, dict(self.STEPS))
@@ -429,7 +430,7 @@ class JavaAndMaven(base.Sandbox):
     def test_java_code_needs_a_java_linter_step(self):
         work = set_up(self, {"src/main/java/com/acme/App.java": "package com.acme;\nclass App {}\n"})
         self.assertEqual(base.Apply.check_line(work, "lint-steps"),
-                         "GAP      16 lint-steps       no lint step runs a linter for go (golangci-lint), java (checkstyle or spotbugs or pmd or spotless or errorprone)")
+                         "GAP      16 lint-steps       no lint step runs a linter for go (golangci-lint), java (checkstyle or spotbugs or pmd or spotless or errorprone): add a lint step to lint_steps that runs golangci-lint; add a lint step to lint_steps that runs checkstyle or spotbugs or pmd or spotless or errorprone")
 
 
 # What ruff 0.17.7 printed for `ruff check .` on RUFF_SAMPLE, in its default format.

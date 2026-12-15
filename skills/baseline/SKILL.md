@@ -131,11 +131,21 @@ Read before you change anything.
 
 ### 5. Check
 
-1. Run the check command on the project.
-2. Read every line. A line is pass, gap, warning or not yet.
-3. A **gap** needs a fix. A **warning** is read and reported. A **not yet** is a reminder for later: it is correct on day 0.
-4. If there are no gaps, report that and stop. Do not apply anything.
-5. The check never changes the working copy, so you can run it as often as you like.
+1. Run the compliance command on the project.
+   It prints one line per rule, then one fix for each cause, then how compliant the project is as N of M rules and a percent, then the first step.
+2. Read every line. A line is pass, gap, warning or not yet (a work project also has off lines), and each gap or warning has at least one fix.
+3. A fix says who acts.
+   **apply**: the apply command writes it.
+   **profile**: a fact for the profile, which you read from the project's files.
+   **you**: the owner's decision or a change to the project's code or files.
+4. A **gap** needs its fixes.
+   A **warning** keeps the project below 100%, so it has fixes too.
+   A **not yet** is a reminder for later and is never counted: it is correct on day 0.
+   An **off** line, in a work project, is a rule its profile turns off and is never counted either.
+5. Note the figure for the pull request text, which gives it before and after.
+6. If nothing is left to do, report that and stop. Do not apply anything.
+7. The compliance and check commands never change the working copy and run no lint or test.
+   Run them as often as you like.
 
 ### 6. Apply
 
@@ -153,7 +163,9 @@ Then:
 
 1. Run the apply command. It commits the fixed pieces on the branch you are on; from the default branch or a detached head it first creates `chore/baseline-setup`, and stops if that branch exists. It writes the list of today's lint findings, the size list, the hook and the rule file pieces. It never pushes and writes no gate settings file.
 2. Read what it printed. Every line that starts with "needs you" is a stop point: tell the owner.
-3. Run the check command again. Remaining gaps are yours to explain, not to hide.
+3. Run the compliance command again and note the new figure.
+   Its next step now names the profile facts, then the owner's items: follow it in that order.
+   Remaining gaps are yours to explain, not to hide.
 4. Run the apply command a second time. It must report that there is nothing to do. If it changes anything, stop and tell the owner.
 
 ### 7. Tailor
@@ -200,12 +212,13 @@ CLAUDE.md holds one line: `@AGENTS.md`.
 
 Checklist before the pull request:
 
-- [ ] The check command ends with no gap, or each remaining gap is named for the owner with the reason.
+- [ ] The compliance command ends with no gap, or each remaining gap is named for the owner with the reason.
 - [ ] No placeholder remains in AGENTS.md.
 - [ ] Nothing in a rule file changed except the baseline block, the placeholders, the moved rules, the move of CLAUDE.md and the push lines the owner agreed to.
 - [ ] No code file was split, edited or reformatted.
 - [ ] The project's own gate passes on the branch.
-- [ ] The pull request text says which pieces were added, which warnings remain and what is left for the owner.
+- [ ] The pull request text gives the compliance figure before and after.
+- [ ] The pull request text says which pieces were added, which warnings remain and what is left for the owner, each as a fix from the report.
 - [ ] Nothing was pushed by you. The owner pushes through the gate.
 
 Report in this order: what you found, what the program wrote, what you wrote, what needs the owner.

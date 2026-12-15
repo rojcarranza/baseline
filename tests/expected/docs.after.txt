@@ -1,4 +1,4 @@
-WARNING   1 one-rule-file    starter placeholders remain in AGENTS.md
+WARNING   1 one-rule-file    starter placeholders remain in AGENTS.md: replace each starter placeholder in AGENTS.md with the project's own text
 PASS      2 rule-file-small  AGENTS.md has 173 words and every path it names exists
 PASS      3 push-hook        .githooks/pre-push set in this working copy
 PASS      4 agent-no-push    agent deny rule for git push --no-verify
