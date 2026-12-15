@@ -182,6 +182,22 @@ The program has written the fixed pieces. You now write the pieces that depend o
    The program rewrites a no-mistakes run text to `baseline gate`; offer the owner the same words for a plain push.
    Words around it that no longer hold, such as "then PR" or "never origin", change with it, and only with their yes.
 4. **The block.** Leave the baseline block as the program wrote it.
+5. **README.**
+   When the project has no README, or the owner asks you to tidy one, read `templates/README.md` and `docs/readme-rules.md` in the baseline copy, the folder that holds the program's `bin` folder.
+   With no README, start from the template. With one, restructure it to the template and move reference text to linked pages in `docs/`. Text is moved and linked, never deleted.
+   Fill the template from what you read in the project. Where you cannot tell what the project is for or what problem it solves, ask the owner; never invent a benefit or a number.
+   Keep to the budgets:
+   - an opening sentence of 25 words or fewer
+   - 150 words or fewer above Install
+   - the first command within 60 lines
+   - 5 to 8 sections
+   - under 1,200 words
+   - 0 to 3 badges
+   - one sentence per line
+
+   Delete the template's closing comment and every placeholder.
+   Otherwise leave the README alone: baseline checks none.
+
 
 The starter rule file is the output template:
 

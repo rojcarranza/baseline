@@ -69,7 +69,7 @@ flowchart TB
 | Per-computer | `baselinelib/doctor.py`, `fleet.py`, `gated.py` | Tools present or missing, the weekly audit and its watch list (it fetches each project's default branch and checks that commit, reading the clone only for its own setup), the push guard's check list. In a work project, doctor lists git, Python, the hook path, the guard and the linters only. |
 | README rules | `baselinelib/readme.py` | Keeps the README's seven working rules equal to the rules file. |
 | Rules | `rules/rules.json`, `rules/test-rules.md` | The 21 rules, the seven working rules, the tool list, the gated projects, and the test rules. |
-| Hook | `hooks/pre-push`, `hooks/commit-msg`, `templates/` | The shared hooks, their one-line project shims and the starter `AGENTS.md`. |
+| Hook | `hooks/pre-push`, `hooks/commit-msg`, `templates/` | The shared hooks, their one-line project shims and the starter `AGENTS.md` and the starter `README.md`. |
 | Tests | `tests/` | Sample projects and the exact report each must print. |
 
 ## 3. Flows
