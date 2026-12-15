@@ -281,7 +281,7 @@ OLD_PUSH_DENY = "Bash(git push:*)"
 
 def _agent_no_push(p):
     if p.is_work():
-        # Copilot's hook sits in the computer's own settings, so a teammate who works another way is never blocked.
+        # Copilot's hook sits in the computer's own Copilot folder, so a teammate who works another way is never blocked.
         found = guard.problem()
         if found:
             return GAP, found.removesuffix(": run baseline guard --write"), [(YOU, "run baseline guard --write")]
