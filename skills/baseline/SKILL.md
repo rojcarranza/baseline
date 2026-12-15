@@ -212,7 +212,7 @@ Report in this order: what you found, what the program wrote, what you wrote, wh
 
 ## The profile
 
-Write `.baseline/profile.json`. The program reads it. Leave out any key you cannot fill from a file.
+Write `.baseline/profile.json`. The program reads it. Leave out any key you cannot fill from a file, or in a work project from what the work steps name.
 
 ```json
 {
