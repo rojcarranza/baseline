@@ -272,7 +272,9 @@ The gate fails when this list and that file differ.
 4. **It adds.** On a new branch, never pushed: `AGENTS.md` with the baseline block, a one-line `CLAUDE.md`, `.githooks/pre-push`, a deny rule that keeps the agent from skipping the push hook with `git push --no-verify` in any position (the blanket `Bash(git push:*)` it wrote before is removed; a project's own entries stay), `.env` in `.gitignore`, the list of code files already over 900 lines and the list of today's lint findings. A project's own `CLAUDE.md` moves into `AGENTS.md` with its history kept. Outside the branch, it sets the hook folder in the working copy and, where a `no-mistakes` remote names a gate repository with a hooks folder, puts the hook's shim there too.
    It writes no gate settings file, and it never changes one a project already holds.
 5. **It asks you** only for what is yours: a command it cannot find, two rule files that both hold text, a hook the project wrote (in `.githooks` or the gate's hooks folder), a suspected secret.
-6. **It starts a README from the template.** When the project has no README, or you ask it to tidy one, the skill starts from `templates/README.md` and keeps to the budgets in [docs/readme-rules.md](docs/readme-rules.md): an opening sentence of 25 words or fewer, 150 words or fewer above Install, the first command within 60 lines, 5 to 8 sections, under 1,200 words, 0 to 3 badges and one sentence per line. It adds no rule and no check.
+6. **It starts a README from the template.** When the project has no README, or you ask it to tidy one, the skill starts from `templates/README.md` and keeps to the budgets in [docs/readme-rules.md](docs/readme-rules.md).
+   The budgets: an opening sentence of 25 words or fewer, 150 words or fewer above Install, the first command within 60 lines, 5 to 8 sections, under 1,200 words, 0 to 3 badges and one sentence per line.
+   It adds no rule and no check.
 
 ## No gate settings file
 

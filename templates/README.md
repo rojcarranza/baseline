@@ -58,8 +58,10 @@ Budgets, from 60 popular READMEs measured in December 2026:
 - Everything above Install: 150 words or fewer.
 - First command: within the first 60 lines.
 - Sections: 5 to 8. One extra section is fine when the project needs it, such as How it works in 5 sentences, or Security.
-- Whole README: under 1,200 words of prose. Past that, move reference text to docs/ and link it.
+- Whole README: under 1,200 words of prose.
+  Past that, move reference text to docs/ and link it.
 - Badges: 0 to 3, only for a live fact such as version, build or license.
-- One sentence per line. No table of contents: GitHub builds one from the headings.
+- One sentence per line.
+  No table of contents: GitHub builds one from the headings.
 Delete this comment in the real README.
 -->
