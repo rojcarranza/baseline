@@ -414,9 +414,13 @@ class PackageScripts(base.Sandbox):
                 ("npm lint", {"package.json": package({"lint": "eslint .", "test": "node --test"})}, NO_LINTER),
                 ("npm --prefix web run lint", web, PASSES),
                 ("cd web && npm run lint", web, PASSES),
-                # A run across a workspace's packages is not followed, and the root script naming itself ends the reading.
-                ("pnpm lint", {"package.json": package({"lint": "pnpm -r lint"}),
-                               "packages/web/package.json": package({"lint": "eslint ."})}, NO_LINTER),
+                # A run in a workspace's packages is not followed, so the root's script of the same name does not count.
+                ("npm run lint -w web", {"package.json": package({"lint": "eslint ."}),
+                                         "web/package.json": package({"lint": "tsc --noEmit"})}, NO_LINTER),
+                ("pnpm -r lint", {"package.json": package({"lint": "eslint ."}),
+                                  "packages/web/package.json": package({"lint": "tsc --noEmit"})}, NO_LINTER),
+                # Two scripts that run each other end the reading.
+                ("npm run lint", {"package.json": package({"lint": "npm run check", "check": "npm run lint"})}, NO_LINTER),
                 # A step sh cannot read, and a package.json npm cannot read, count no linter, and the check still prints its report.
                 ("npm run lint -- --rule 'no-console: off", {"package.json": package({"lint": "eslint ."})}, NO_LINTER),
                 ("npm run lint", {"package.json": "{\n  \"scripts\": {\"lint\": \"eslint .\",}\n}\n"}, NO_LINTER)):

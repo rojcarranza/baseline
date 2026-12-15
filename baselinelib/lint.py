@@ -62,6 +62,10 @@ PACKAGE_RUNNERS = ("npm", "pnpm", "yarn", "bun")
 RUN_WORDS = ("run", "run-script")
 # Options that run the script from another folder's package.json: npm's --prefix and -C, pnpm's -C and --dir, yarn's and bun's --cwd.
 FOLDER_OPTIONS = ("--prefix", "-C", "--dir", "--cwd")
+# Options that run the script in a workspace's packages, which the check does not follow: npm's -w, --workspace and
+# --workspaces, pnpm's -r and --filter, bun's --filter. pnpm's -w runs it in the workspace root, yet stops the reading too,
+# as npm's -w names another package.
+WORKSPACE_OPTIONS = ("-w", "--workspace", "-ws", "--workspaces", "-r", "--recursive", "-F", "--filter")
 RUST_FORMAT = re.compile(r"\bcargo(?:\s+\+\S+)?\s+fmt\b[^&;|]*--check\b")
 RUST_CLIPPY = re.compile(r"\bcargo(?:\s+\+\S+)?\s+clippy\b[^&;|]*(?:-D\s*warnings\b|--deny\s+warnings\b)")
 
@@ -139,6 +143,8 @@ def _script_run(folder, command):
         if word == "--":
             break
         option, equals, value = word.partition("=")
+        if option in WORKSPACE_OPTIONS:
+            return None
         if option in FOLDER_OPTIONS:
             folder = _moved(folder, value if equals else next(words, ""))
         elif not word.startswith("-"):
