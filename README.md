@@ -196,8 +196,10 @@ Use agent mode and run every command in this terminal; Copilot CLI is not availa
 2. Read ~/.baseline/skills/baseline/SKILL.md and follow it from top to bottom, using its work steps. It is the whole contract, and its stop list wins over anything below.
 3. This is a work project: it lives on Bitbucket, builds on Bamboo and tracks work in Jira. Say so in .baseline/profile.json as the skill's work steps describe, and show me what you read before you write it.
 4. The Jira key for this setup is PROJ-123. Never create or switch branches: if the current branch carries no key, stop and tell me.
-5. Never commit, push or open a pull request. Stop and ask me to review the changes first. Never use --no-verify, force a push or change core.hooksPath. Never edit Bamboo Specs or Bitbucket settings. Never install a tool, print a secret or open a website.
-6. Ask me before you write any value you could not read from a file in this repository.
+5. Read each profile value from this repository's files, and branch_prefixes and default_branch from its remote branches, as the work steps say. Ask me before you write any value you could not read there.
+6. `baseline apply` sets core.hooksPath to .githooks, which turns on the hook that refuses a commit without the key: keep that setting. Never unset or change core.hooksPath yourself, never use --no-verify and never force a push.
+7. Stop for my review only after every work step, filling the AGENTS.md placeholders included. Never commit, push or open a pull request: I review the changes and commit them by hand.
+8. Never edit Bamboo Specs or Bitbucket settings. Never install a tool, print a secret or open a website.
 Finish with what you found, what the program wrote, what you wrote, and what is left for me.
 ```
 
