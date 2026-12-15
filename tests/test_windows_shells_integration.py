@@ -173,8 +173,8 @@ class DoctorSystem(Sandbox):
 
     def test_the_command_the_readme_puts_on_path_is_present(self):
         # Intent: in Git Bash, doctor said baseline was missing from PATH while command -v found it, because Windows
-        # Python finds a command only with an extension such as .exe and the command has none. The README's install
-        # lines clone the project into ~/.baseline and put its bin folder on PATH.
+        # Python finds a command only with an extension such as .exe and the command has none. The install lines in
+        # docs/work.md and docs/install.md clone the project into ~/.baseline and put its bin folder on PATH.
         folder = self.tmp / ".baseline" / "bin"
         folder.mkdir(parents=True)
         shutil.copy2(BASELINE, folder / "baseline")

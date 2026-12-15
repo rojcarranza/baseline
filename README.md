@@ -5,8 +5,13 @@ A skill and a check program that give every personal project one standard setup.
 ```
 $ baseline check .
 GAP       1 one-rule-file    AGENTS.md missing
+...
 GAP       3 push-hook        .githooks/pre-push missing
+GAP       4 agent-no-push    .claude/settings.json missing
 GAP       5 no-secrets       .env is not ignored in .gitignore
+...
+GAP       7 issue-first      the issue and branch rule is not in the baseline block
+...
 summary: 2 pass, 5 gap, 0 warning, 14 not yet
 $ baseline apply .
 ```

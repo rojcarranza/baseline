@@ -3,7 +3,7 @@
 Which of the project's checks proves a push: the local gate or the project's own workflow.
 
 Every project has one proof owner, named in `.baseline/profile.json` as `proof_owner`.
-`local` is the default: the push hook asks for a gate record for the pushed tree, as above.
+`local` is the default: the push hook asks for a gate record for the pushed tree (see [Pushes and the gate](pushes.md)).
 `ci:<workflow file>`, such as `ci:.github/workflows/ci.yml`, says the project's own workflow runs the gate on every pull request.
 The hook then asks for no record.
 One reader, `baseline proof-owner`, decides, and the hook, `baseline check`, `baseline apply`, `baseline gate` and rules 10 and 13 all ask it.

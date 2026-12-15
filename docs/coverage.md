@@ -1,6 +1,6 @@
 # Changed-line coverage
 
-Rule 21: every line a change adds or edits is run by a test, deleted or marked.
+How the program finds the lines a change adds or edits that no test runs, and how to mark one that cannot run.
 
 Rule 21 asks that every line a change adds or edits is run by a test, deleted, or marked.
 A whole-project percentage is not the rule: 100% or 90% of everything punishes old code the change never touched.
