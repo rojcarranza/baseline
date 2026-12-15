@@ -34,6 +34,15 @@ ARROW = re.compile(r"^-->\s+")
 # is set or the called function is defined, often in another file. The note is part of the finding above it,
 # as the short format shows by leaving it out, so it is never counted.
 NOTES = ("note:", "help:", "info:")
+# ESLint's default format, stylish, names a file alone on a line, as its absolute path, and under it each finding as
+# "line:col  severity  message  rule", up to a blank line. Only ESLint's two severities count: once listed, a
+# counted line lets its failing step pass, so a line that only looks alike, such as a time under a file name, must not.
+STYLISH_ROW = re.compile(r"^(\d+):(\d+)\s+((?:error|warning)\s.*)")
+# shellcheck's default format, tty, writes "In path line N:", the line itself, which may be empty, and under it
+# one caret line per finding, such as "^-- SC2086 (info): message". The caret counts a tab as eight columns
+# where the one-line format counts one, so the place is shown without a column.
+SHELLCHECK_PLACE = re.compile(r"^In (.+) line (\d+):$")
+SHELLCHECK_ROW = re.compile(r"^\^-*\^? (SC\d+ .*)")
 LINTERS = {
     "swift": ((".swift",), ("swift-format", "swiftlint")),
     "python": ((".py",), ("ruff",)),
@@ -423,28 +432,60 @@ def run_steps(project):
         if result.returncode == 0:
             continue
         output = (result.stdout + result.stderr).splitlines()
-        # A finding shows the line from its project-relative path on: Maven's level and absolute path
-        # in front would push the file and line past the 120-character cut.
-        located, above = [], ""
-        for line in output:
-            text = LEVEL.sub("", line.strip())
-            arrow = ARROW.match(text)
-            if arrow:
-                text = text[arrow.end():]
-            for prefix in (project.root.as_posix() + "/", str(project.root) + "/", str(project.root) + os.sep):
-                text = text.removeprefix(prefix)
-            m = LOCATION.match(text)
-            # A Windows tool writes backslashes; the project's files are listed with slashes.
-            path = m.group(1).replace("\\", "/") if m else None
-            if path in files and not (arrow and above.startswith(NOTES)):
-                what = path + text[m.end(1):] + (": " + above if arrow and above else "")
-                located.append((STEP + name, path, int(m.group(2)), what[:120]))
-            above = line.strip()
+        located = _located(project, STEP + name, output, files)
         if located:
             found += located
         else:
             broken.append((name, result.returncode, output[-10:]))
     return found, broken
+
+
+def _from_top(project, text):
+    """The text with the project's absolute path taken off its start, so a path a tool writes in full reads from the project's top."""
+    for prefix in (project.root.as_posix() + "/", str(project.root) + "/", str(project.root) + os.sep):
+        text = text.removeprefix(prefix)
+    return text
+
+
+def _project_path(project, path):
+    """A path as a tool wrote it, in full, from ./ or with a Windows tool's backslashes, as the project lists its files."""
+    return _from_top(project, path).replace("\\", "/").removeprefix("./")
+
+
+def _located(project, check, output, files):
+    """The findings a step's output places in a project file, each shown in one line from its path on:
+    Maven's level and absolute path in front would push the file and line past the 120-character cut."""
+    located, above, header, place = [], "", None, None
+    for line in output:
+        text = LEVEL.sub("", line.strip())
+        arrow = ARROW.match(text)
+        if arrow:
+            text = text[arrow.end():]
+        text = _from_top(project, text)
+        row, caret = STYLISH_ROW.match(text), SHELLCHECK_ROW.match(text)
+        if header and row:
+            what = "%s:%s:%s: %s" % (header, row.group(1), row.group(2), re.sub(r"\s{2,}", "  ", row.group(3)))
+            located.append((check, header, int(row.group(1)), what[:120]))
+        elif place and caret:
+            located.append((check, place[0], place[1], ("%s:%d: %s" % (place[0], place[1], caret.group(1)))[:120]))
+        else:
+            m = LOCATION.match(text)
+            path = _project_path(project, m.group(1)) if m else None
+            if path in files and not (arrow and above.startswith(NOTES)):
+                what = path + text[m.end(1):] + (": " + above if arrow and above else "")
+                located.append((check, path, int(m.group(2)), what[:120]))
+        alone = _project_path(project, text)
+        if alone in files:
+            header = alone
+        elif not text:
+            header = None
+        start = SHELLCHECK_PLACE.match(text)
+        if start:
+            # Findings in a file outside the project, such as one a script sources or a build writes, are not counted.
+            path = _project_path(project, start.group(1))
+            place = (path, int(start.group(2))) if path in files else None
+        above = line.strip()
+    return located
 
 
 def checks_run(project, broken=()):
