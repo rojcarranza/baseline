@@ -1,9 +1,10 @@
 """guard: the Copilot preToolUse guard of a work computer, kept in the user's Copilot folder so no teammate is blocked.
 
 The guard has a hook file of its own, hooks/baseline-guard.json in the Copilot folder (~/.copilot, or COPILOT_HOME when
-that is set). VS Code's Copilot session target reads that folder, and so does its Local target, which never reads the
-inline hooks of settings.json where earlier versions put the guard. The Copilot target reads both and runs every hook it
-finds, so the guard leaves settings.json. The guard program itself stays in this baseline copy.
+that is set). VS Code's Copilot session target reads that folder. Its Local target reads only ~/.copilot/hooks, never
+COPILOT_HOME, and never reads the inline hooks of settings.json where earlier versions put the guard. The Copilot target
+reads both and runs every hook it finds, so the guard leaves settings.json. The guard program itself stays in this
+baseline copy.
 """
 import json
 import os
