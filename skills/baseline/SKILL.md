@@ -29,7 +29,7 @@ Follow this file top to bottom.
 ## Host requirement
 
 - A git working copy, with its top folder as the project.
-- The `baseline` program on the PATH. The owner installs it once per computer with the install script in the baseline project; at work, by hand from the README.
+- The `baseline` program on the PATH. The owner installs it once per computer with the install script in the baseline project; at work, by hand from docs/work.md in the baseline project.
 - Python 3 for the program. It adds no packages.
 
 If `baseline` is not found, **stop** and tell the owner.
