@@ -416,28 +416,44 @@ class PushHook(WorkSandbox):
         self.assertIn("must be named <type>/<topic>", result.stderr)
 
 
+# The guard entry for this checkout, typed from the commands an earlier version wrote into settings.json and
+# a Windows test computer still held: one for bash with forward slashes, one for PowerShell that keeps exit 2.
+GUARD_SCRIPT = ROOT / "hooks" / "copilot-guard.py"
+GUARD_ENTRY = {
+    "type": "command",
+    "bash": '"$(command -v python3 || command -v python)" "%s"' % GUARD_SCRIPT.as_posix(),
+    "powershell": '$global:LASTEXITCODE = 1; python "%s"; exit $LASTEXITCODE' % GUARD_SCRIPT,
+    "timeoutSec": 10,
+}
+# Copilot's hook format, which VS Code's Local session target reads from the same folder.
+GUARD_HOOK_FILE = {"version": 1, "hooks": {"preToolUse": [GUARD_ENTRY]}}
+
+
 class CopilotGuardInstall(WorkSandbox):
+    """Intent source: BASE-138, a bug fix. In Git Bash, VS Code's Local session target is the one whose terminal runs Git
+    Bash, and it never read the guard from Copilot's settings.json, so its chat ran with no guard. It reads
+    ~/.copilot/hooks, which the Copilot target reads too, and the Copilot target runs every copy it finds."""
+
     def settings(self):
         return json.loads((self.copilot / "settings.json").read_text())
 
-    def test_write_adds_the_hook_once_and_keeps_the_other_settings(self):
+    def hook_file(self):
+        return json.loads((self.copilot / "hooks" / "baseline-guard.json").read_text())
+
+    def test_write_puts_the_guard_in_its_hook_file_and_moves_it_out_of_settings(self):
         work = self.make()
         self.copilot.mkdir()
+        mine = {"type": "command", "bash": "echo mine"}
         (self.copilot / "settings.json").write_text(json.dumps({
-            "theme": "dark", "hooks": {"PreToolUse": [{"type": "command", "bash": "echo mine"}], "SessionStart": []}}))
+            "theme": "dark", "hooks": {"PreToolUse": [mine, GUARD_ENTRY], "SessionStart": []}}))
         self.assertEqual(self.baseline(work, "guard").returncode, 1)
         self.assertEqual(self.baseline(work, "guard", "--write").returncode, 0)
-        data = self.settings()
-        self.assertEqual((data["theme"], data["hooks"]["SessionStart"]), ("dark", []))
-        self.assertEqual(len(data["hooks"]["PreToolUse"]), 2)
-        self.assertEqual(data["hooks"]["PreToolUse"][0], {"type": "command", "bash": "echo mine"})
-        entry = data["hooks"]["PreToolUse"][1]
-        self.assertIn(str(ROOT / "hooks" / "copilot-guard.py").replace(os.sep, "/"), entry["bash"])
-        self.assertTrue(entry["powershell"].startswith("$global:LASTEXITCODE = 1; python "))
-        self.assertTrue(entry["powershell"].endswith("; exit $LASTEXITCODE"))
-        before = (self.copilot / "settings.json").read_text()
+        self.assertEqual(self.hook_file(), GUARD_HOOK_FILE)
+        self.assertEqual(self.settings(), {"theme": "dark", "hooks": {"PreToolUse": [mine], "SessionStart": []}})
+        files = [self.copilot / "settings.json", self.copilot / "hooks" / "baseline-guard.json"]
+        before = [f.read_bytes() for f in files]
         self.assertEqual(self.baseline(work, "guard", "--write").returncode, 0)
-        self.assertEqual((self.copilot / "settings.json").read_text(), before)
+        self.assertEqual([f.read_bytes() for f in files], before)
         self.assertEqual(self.baseline(work, "guard").returncode, 0)
 
     def test_a_settings_file_that_is_not_json_is_left_alone(self):
@@ -447,18 +463,36 @@ class CopilotGuardInstall(WorkSandbox):
         result = self.baseline(work, "guard", "--write")
         self.assertEqual(result.returncode, 2)
         self.assertEqual((self.copilot / "settings.json").read_text(), "{not json")
+        self.assertFalse((self.copilot / "hooks").exists())
 
     def test_rule_four_and_doctor_follow_the_guard(self):
         work = self.make()
-        gap = "GAP       4 agent-no-push    no PreToolUse hook runs copilot-guard.py in Copilot's settings.json: run baseline guard --write"
+        gap = "GAP       4 agent-no-push    Copilot's hooks folder has no baseline-guard.json: run baseline guard --write"
         self.assertIn(gap, self.baseline(work, "check").stdout.splitlines())
         doctor = self.baseline(work, "doctor")
-        self.assertIn("missing  copilot guard", doctor.stdout)
+        self.assertIn("missing  copilot guard        Copilot's hooks folder has no baseline-guard.json: run baseline guard --write",
+                      doctor.stdout.splitlines())
         self.assertEqual(doctor.returncode, 1)
         self.baseline(work, "guard", "--write")
         self.assertIn("PASS      4 agent-no-push    Copilot preToolUse guard refuses --no-verify, force pushes and core.hooksPath changes",
                       self.baseline(work, "check").stdout.splitlines())
-        self.assertIn("present  copilot guard", self.baseline(work, "doctor").stdout)
+        self.assertIn("present  copilot guard        %s" % (self.copilot / "hooks" / "baseline-guard.json"),
+                      self.baseline(work, "doctor").stdout.splitlines())
+
+    def test_an_inline_guard_left_in_settings_is_a_gap_until_write_removes_it(self):
+        """A computer set up by an earlier version keeps the guard in settings.json, where the Copilot target runs it a
+        second time and VS Code flags it as the deprecated Local hook format."""
+        work = self.make()
+        (self.copilot / "hooks").mkdir(parents=True)
+        (self.copilot / "hooks" / "baseline-guard.json").write_text(json.dumps(GUARD_HOOK_FILE))
+        (self.copilot / "settings.json").write_text(json.dumps({"theme": "dark", "hooks": {"PreToolUse": [GUARD_ENTRY]}}))
+        gap = ("GAP       4 agent-no-push    Copilot's settings.json still holds the inline guard an earlier version wrote, "
+               "so it runs twice: run baseline guard --write")
+        self.assertIn(gap, self.baseline(work, "check").stdout.splitlines())
+        self.assertEqual(self.baseline(work, "guard", "--write").returncode, 0)
+        self.assertEqual(self.settings(), {"theme": "dark"})
+        self.assertIn("PASS      4 agent-no-push    Copilot preToolUse guard refuses --no-verify, force pushes and core.hooksPath changes",
+                      self.baseline(work, "check").stdout.splitlines())
 
 
 class WorkDoctor(WorkSandbox):

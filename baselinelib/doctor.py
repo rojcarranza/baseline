@@ -150,13 +150,14 @@ def work_pieces(project):
     """What a work computer needs, as (name, found detail or None, how a missing one is set up): git, Python, the
     project's hook path, the Copilot guard and the program each lint step runs. The personal tools are not asked for."""
     hooks = git(project.root, "config", "--local", "core.hooksPath", check=False).stdout.strip()
+    guard_problem = guard.problem()
     steps = project.profile().get("lint_steps")
     commands = [c.split()[0] for c in steps.values() if isinstance(c, str) and c.split()] if isinstance(steps, dict) else []
     rows = [
         ("git", shutil.which("git"), BY_HAND),
         ("python 3.9 or newer", sys.executable if sys.version_info >= (3, 9) else None, BY_HAND),
         ("hook path", ".githooks" if hooks == ".githooks" else None, HOOK_PATH),
-        ("copilot guard", str(guard.settings_path()) if guard.problem() is None else None, BY_HAND),
+        ("copilot guard", str(guard.hook_path()) if guard_problem is None else None, guard_problem),
     ]
     return rows + [("linter " + name, shutil.which(name), BY_HAND) for name in dict.fromkeys(commands)]
 

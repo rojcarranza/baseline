@@ -65,7 +65,7 @@ flowchart TB
 | Test picker | `baselinelib/picker.py` | Runs only the tests a change reaches. |
 | Coverage | `baselinelib/coverage.py` | Reads LCOV, a Go cover profile or JaCoCo XML, counts the lines a change adds or edits against the default branch, and lists the untested ones. The gate runs it after the full test run; a ci workflow runs it after the test entry. |
 | Install | `install.sh` | Clones or updates the copy in `~/.baseline` over HTTPS, links the command and the skill, and adds or removes a daily refresh with the system's scheduler. Runs on macOS, Linux, WSL and Git Bash, and asks no questions. |
-| Work projects | `baselinelib/work.py`, `guard.py`, `hooks/copilot-guard.py`, `hooks/commit-msg` | A profile's `work` fact turns on the work versions of rules 1, 4, 7, 8, 9, 14, 15, 19 and 21. `work.py` holds the Jira key rule for branches and commit subjects; `guard.py` puts the Copilot `preToolUse` guard in the computer's Copilot settings; the guard also refuses every agent `git commit`, `git push`, `git merge`, `git pull`, `git rebase`, `git revert`, `git cherry-pick` and `git am` where the folder's profile says work. |
+| Work projects | `baselinelib/work.py`, `guard.py`, `hooks/copilot-guard.py`, `hooks/commit-msg` | A profile's `work` fact turns on the work versions of rules 1, 4, 7, 8, 9, 14, 15, 19 and 21. `work.py` holds the Jira key rule for branches and commit subjects; `guard.py` puts the Copilot `preToolUse` guard in its own hook file in the computer's Copilot folder, which VS Code's Copilot session target reads, and its Local target too unless `COPILOT_HOME` moves the folder; the guard also refuses every agent `git commit`, `git push`, `git merge`, `git pull`, `git rebase`, `git revert`, `git cherry-pick` and `git am` where the folder's profile says work. |
 | Per-computer | `baselinelib/doctor.py`, `fleet.py`, `gated.py` | Tools present or missing, the weekly audit and its watch list (it fetches each project's default branch and checks that commit, reading the clone only for its own setup), the push guard's check list. In a work project, doctor lists git, Python, the hook path, the guard and the linters only. |
 | README rules | `baselinelib/readme.py` | Keeps the README's seven working rules equal to the rules file. |
 | Rules | `rules/rules.json`, `rules/test-rules.md` | The 21 rules, the seven working rules, the tool list, the gated projects, and the test rules. |
@@ -126,7 +126,7 @@ Nothing here commits or pushes for the owner: `apply` leaves its files uncommitt
 
 ```mermaid
 flowchart TD
-    agent[Copilot agent tool call] --> guard{guard in the computer's<br/>Copilot settings}
+    agent[Copilot agent tool call] --> guard{guard in the computer's<br/>Copilot hooks folder}
     guard -->|--no-verify, force push, core.hooksPath, alias,<br/>commit, push, merge, pull, rebase,<br/>revert, cherry-pick, am| deny[denied, exit 2]
     guard -->|any other command| run[the command runs]
     commit[git commit] --> msg{subject starts<br/>with a Jira key?}
@@ -187,7 +187,7 @@ This section will hold one diagram per state machine when one exists.
 - **One rule file, `AGENTS.md`, with a `CLAUDE.md` pointer.**
   One file then serves every coding agent.
 - **A work project's checks run where baseline is installed.**
-  Each computer keeps its own copy, the project commits only short shims, and the Copilot guard sits in the computer's Copilot settings, so a teammate without baseline is never blocked.
+  Each computer keeps its own copy, the project commits only short shims, and the Copilot guard sits in the computer's Copilot folder, so a teammate without baseline is never blocked.
 - **One copy per computer.**
   Projects keep short files that point to it, so one change reaches every project.
   `install.sh` in this project puts the copy in place and keeps it current, so installing baseline needs no other project.

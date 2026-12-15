@@ -1,7 +1,7 @@
 GAP       1 one-rule-file    AGENTS.md missing
 NOT YET   2 rule-file-small  no rule file yet
 GAP       3 push-hook        .githooks/pre-push missing
-GAP       4 agent-no-push    no PreToolUse hook runs copilot-guard.py in Copilot's settings.json
+GAP       4 agent-no-push    Copilot's hooks folder has no baseline-guard.json
 GAP       5 no-secrets       .env is not ignored in .gitignore
 PASS      6 size-limit       0 files over 900 lines, none new or grown
 GAP       7 issue-first      the Jira issue and branch rule is not in the baseline block; the hooks would not check the Jira key: .githooks/pre-push missing; .githooks/commit-msg missing
