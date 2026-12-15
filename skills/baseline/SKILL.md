@@ -184,8 +184,12 @@ The program has written the fixed pieces. You now write the pieces that depend o
 4. **The block.** Leave the baseline block as the program wrote it.
 5. **README.**
    When the project has no README, or the owner asks you to tidy one, read `templates/README.md` and `docs/readme-rules.md` in the baseline copy, the folder that holds the program's `bin` folder.
-   With no README, start from the template. With one, restructure it to the template and move reference text to linked pages in `docs/`. Text is moved and linked, never deleted.
-   Fill the template from what you read in the project. Where you cannot tell what the project is for or what problem it solves, ask the owner; never invent a benefit or a number.
+   With no README, start from the template.
+   With one, restructure it to the template and move reference text to linked pages in `docs/`.
+   Text is moved and linked, never deleted.
+   Fill the template from what you read in the project.
+   Where you cannot tell what the project is for or what problem it solves, ask the owner.
+   Never invent a benefit or a number.
    Keep to the budgets:
    - an opening sentence of 25 words or fewer
    - 150 words or fewer above Install
@@ -229,7 +233,7 @@ CLAUDE.md holds one line: `@AGENTS.md`.
 Checklist before the pull request:
 
 - [ ] The compliance command ends with no gap, or each remaining gap is named for the owner with the reason.
-- [ ] No placeholder remains in AGENTS.md.
+- [ ] No placeholder remains in AGENTS.md or in a README you wrote.
 - [ ] Nothing in a rule file changed except the baseline block, the placeholders, the moved rules, the move of CLAUDE.md and the push lines the owner agreed to.
 - [ ] No code file was split, edited or reformatted.
 - [ ] The project's own gate passes on the branch.
@@ -358,4 +362,5 @@ Report in this order: what you found, what the program wrote, what you wrote, wh
   Say what you found and let the owner decide; the program stops by itself.
 - A work project's profile needs a fact only the team knows, such as the secret store.
   Ask; never guess it.
+- A README you are writing needs a fact you cannot read, such as what the project is for or what problem it solves.
 - A step needs a GitHub setting, a new project, an install or a push.

@@ -1,7 +1,7 @@
 # README rules
 
 Twelve rules for a project's README, with the budgets they set.
-They come from measuring the READMEs of 60 popular public projects in December 2026 and from five published guides and four studies.
+They come from measuring the READMEs of 60 popular public projects in December 2026 and from three published guides, four studies and one survey.
 The sample was chosen by reputation, so the rules describe what popular READMEs share, not what makes a project popular.
 `templates/README.md` is the structure that follows them; copy it, fill it in and delete its closing comment.
 
@@ -24,7 +24,7 @@ One extra section is fine when the project needs it, such as How it works in 5 s
 1. Open with one sentence saying what it is and who it is for, 25 words or fewer.
    43 of 60 do; the median first paragraph is 11 words.
 2. Show it before explaining it: a screenshot, a demo or a short terminal transcript.
-   50 of 60 put a picture above the first heading.
+   50 of 60 put an image above the first heading, logos included.
 3. State the problem and the benefits above Install, in 150 words or fewer.
    50 of 60 reach their first heading within 150 words.
    A study of 393 repositories found purpose is what READMEs most often lack.
