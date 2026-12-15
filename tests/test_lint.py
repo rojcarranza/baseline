@@ -386,7 +386,8 @@ APP_JS = "export function greet(name) {\n  return \"hi \" + name;\n}\n"
 LISTED = HEADER + "".join(c + "\n" for c in ("one-sentence", "test-asserts", "test-sleep", "test-process", "ui-structure",
                                              "test-retry", "step:lint"))
 PASSES = "PASS     16 lint-steps       the gate runs baseline lint: 1 steps and 6 searches, today's findings listed"
-NO_LINTER = "GAP      16 lint-steps       no lint step runs a linter for javascript (eslint or biome)"
+NO_LINTER = ("GAP      16 lint-steps       no lint step runs a linter for javascript (eslint or biome): "
+             "add a lint step to lint_steps that runs eslint or biome")
 
 
 class PackageScripts(base.Sandbox):
