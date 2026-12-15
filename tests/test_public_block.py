@@ -12,7 +12,7 @@ from unittest import mock
 
 from baselinelib.project import Project, UsageError
 from tests import test_baseline as base
-from tests.fixtures import baseline, make, run
+from tests.fixtures import baseline, fix_lines, make, run
 from tests.test_lint import commit
 
 SECRETS = "- Secrets live in Infisical. Never commit one or put one on a command line.\n"
@@ -68,7 +68,10 @@ class Block(base.Sandbox):
         run(work, "git", "merge", "-q", "chore/baseline-setup")
         (work / ".baseline" / "profile.json").write_text(json.dumps({"public": True}))
         self.assertEqual(base.Apply.check_line(work, "one-rule-file"),
-                         "WARNING   1 one-rule-file    baseline block differs from the current rules")
+                         "WARNING   1 one-rule-file    baseline block differs from the current rules; "
+                         "starter placeholders remain in AGENTS.md: rewrite the baseline block to the current rules; replace each starter placeholder in AGENTS.md with the project's own text")
+        self.assertEqual(fix_lines(work, "one-rule-file")[-1],
+                         "you: replace each starter placeholder in AGENTS.md with the project's own text")
 
     def test_the_block_variants_name_lines_that_are_working_rules(self):
         from baselinelib.project import load_rules
@@ -97,7 +100,7 @@ class ChecksFile(base.Sandbox):
         self.assertEqual(base.Apply.check_line(work, "tests-lint"), "PASS     10 tests-lint       the gate runs test and lint")
         self.assertEqual(base.Apply.check_line(work, "lint-steps"),
                          "GAP      16 lint-steps       one-sentence, test-asserts, test-sleep, test-process, ui-structure, test-retry, "
-                         "step:format, step:lint not on .baseline-lint-known yet: run baseline apply . to list today's findings")
+                         "step:format, step:lint not on .baseline-lint-known yet: list today's lint findings in .baseline-lint-known")
 
     def test_a_second_copy_of_the_commands_in_the_profile_is_refused(self):
         result = baseline(self.project({"test_command": "cargo test"}), "check")

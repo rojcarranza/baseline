@@ -1,4 +1,4 @@
-"""Command line: check, apply, gate, lint, coverage, doctor, guard, commit-msg, push-check, fleet, gated, scan, size, tests, readme. It never asks a question and never reads stdin."""
+"""Command line: check, compliance, apply, gate, lint, coverage, doctor, guard, commit-msg, push-check, fleet, gated, scan, size, tests, readme. It never asks a question and never reads stdin."""
 import os
 import sys
 from pathlib import Path
@@ -30,6 +30,10 @@ usage: baseline <command> [project]
 commands:
   check [--github] [project]  one line per rule: pass, gap, warning or not yet; in a terminal, grouped by status with
                               long messages wrapped; exit 1 when a gap exists; changes nothing
+  compliance [--github] [project]
+                              how far the project is from every rule that applies: one line per rule, then each fix
+                              (apply writes it, the profile needs a fact, or you decide), the figure as N of M and a
+                              percent, and the first step; runs no lint or test and changes nothing; exit 1 when a gap exists
   apply [project]             write and commit the missing pieces on the current branch, or on a new chore/baseline-setup from the default branch or a detached head; never pushes; a second run changes nothing
   gate [project]              the one run before a push: refuses uncommitted changes, then runs lint and the test entry on the committed tree, lists every failure, and on a pass writes a record for the tree that the push hook reads; a second run at the same tree passes at once
   lint [--fix] [project]      run every lint step in the profile and the baseline's searches, size and scan included; list every failure; exit 1 when a finding is new or a list grew; --fix splits doc lines with more than one sentence in each doc that fails
@@ -62,7 +66,7 @@ SUMMARY = (
     "rule file: rules true everywhere stay in your personal rule file; project-only rules and the upkeep note stay in AGENTS.md",
 )
 
-ALLOWED_FLAGS = {"check": {"--github"}, "readme": {"--write"}, "lint": {"--fix"}, "tests": {"--list"}, "guard": {"--write"}}
+ALLOWED_FLAGS = {"check": {"--github"}, "compliance": {"--github"}, "readme": {"--write"}, "lint": {"--fix"}, "tests": {"--list"}, "guard": {"--write"}}
 
 
 def _split(args):
@@ -71,15 +75,18 @@ def _split(args):
     return flags, rest
 
 
-def _check(project, github, out):
+def _check(project, github, out, compliance=False):
     results = checks.run(project, github)
     gaps = [r for r in results if r[2] == checks.GAP]
-    next_step = "run baseline apply . to write the missing pieces" if gaps else "nothing to fix"
+    if compliance:
+        next_text = report.next_step(results, [step for step, _ in apply.work_refusals(project)] if project.is_work() else [])
+    else:
+        next_text = "run baseline apply . to write the missing pieces" if gaps else "nothing to fix"
     # A caller that passes its own out reads lines, as a pipe does; only print to a terminal gets the grouped view.
     if out is print and report.is_terminal(sys.stdout):
-        lines = report.grouped(results, next_step, report.terminal_width(), report.takes_color(os.environ))
+        lines = report.grouped(results, next_text, report.terminal_width(), report.takes_color(os.environ), compliance)
     else:
-        lines = report.plain(results, next_step)
+        lines = report.plain(results, next_text, compliance)
     for line in lines:
         out(line)
     return 1 if gaps else 0
@@ -138,19 +145,19 @@ def main(argv, out=print):
             proof = checks.proof_owner(project)
             out("%s %s" % (proof.owner, proof.reason))
             return 0
-        if command in ("", "check", "apply", "gate", "lint", "coverage", "scan", "size", "tests"):
+        if command in ("", "check", "compliance", "apply", "gate", "lint", "coverage", "scan", "size", "tests"):
             path = positional[0] if positional else "."
             project = Project(path)
             if command == "":
                 results = checks.run(project)
-                out("baseline state of %s: %s" % (project.root.name, report.tally(results)))
+                out("baseline state of %s: %s; %s" % (project.root.name, report.figure_text(results), report.tally(results)))
                 for line in SUMMARY:
                     out(line)
                 out("readme: " + README_LINK)
-                out("next: run baseline check . for the full report")
+                out("next: run baseline compliance . for what is missing and what to do")
                 return 0
-            if command == "check":
-                return _check(project, "--github" in flags, out)
+            if command in ("check", "compliance"):
+                return _check(project, "--github" in flags, out, command == "compliance")
             if command == "apply":
                 return apply.run(project, out)
             if command == "gate":

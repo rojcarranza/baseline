@@ -1,0 +1,35 @@
+GAP       1 one-rule-file    AGENTS.md missing
+NOT YET   2 rule-file-small  no rule file yet
+GAP       3 push-hook        .githooks/pre-push missing
+GAP       4 agent-no-push    .claude/settings.json missing
+GAP       5 no-secrets       .env is not ignored in .gitignore
+PASS      6 size-limit       0 files over 900 lines, none new or grown
+GAP       7 issue-first      the issue and branch rule is not in the baseline block; no hook checks branch names: .githooks/pre-push missing
+NOT YET   8 github-settings  read only when asked: check --github
+NOT YET   9 infisical        no secrets yet
+GAP      10 tests-lint       the profile names no test command; the profile names no lint command
+GAP      11 quick-check      AGENTS.md does not name the quick check: baseline gate
+NOT YET  12 test-picker      no tests yet
+NOT YET  13 nightly-suite    no tests yet
+NOT YET  14 vision           no VISION.md; vision works after about 30 merges
+NOT YET  15 backpass         no backpass settings; add them after 2 agent sessions
+GAP      16 lint-steps       no lint step runs a linter for python (ruff); one-sentence, test-asserts, test-sleep, test-process, ui-structure, test-retry not on .baseline-lint-known yet
+NOT YET  17 install-scripts  no npm packages
+NOT YET  18 test-split       no tests yet
+PASS     19 crew-push        no line starts a no-mistakes run; rule 1 asks for the baseline block that carries the baseline gate line
+PASS     20 proof-owner      proof owner: local, the push hook asks for a gate record for the pushed tree
+NOT YET  21 line-coverage    no tests yet
+FIX       1 one-rule-file    apply: write AGENTS.md with the baseline block and CLAUDE.md as the one line @AGENTS.md, moving rules held in CLAUDE.md into AGENTS.md
+FIX       3 push-hook        apply: write the .githooks/pre-push shim and set core.hooksPath to .githooks
+FIX       4 agent-no-push    apply: write .claude/settings.json with the deny rule for git push --no-verify
+FIX       5 no-secrets       apply: add .env to .gitignore
+FIX       7 issue-first      apply: rewrite the baseline block so it carries the issue and branch rule
+FIX       7 issue-first      apply: write the .githooks/pre-push shim and set core.hooksPath to .githooks
+FIX      10 tests-lint       profile: add test_command: the command that runs the project's tests, read from its files
+FIX      10 tests-lint       profile: add lint_steps: a step that runs each linter the project's files name
+FIX      11 quick-check      apply: rewrite the baseline block, which names baseline gate
+FIX      16 lint-steps       profile: add a lint step to lint_steps that runs ruff
+FIX      16 lint-steps       apply: list today's lint findings in .baseline-lint-known
+compliance: 3 of 11 rules met (27%)
+summary: 3 pass, 8 gap, 0 warning, 10 not yet
+next: run baseline apply . to write what it can, then run baseline compliance . again

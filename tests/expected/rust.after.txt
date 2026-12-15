@@ -1,4 +1,4 @@
-WARNING   1 one-rule-file    starter placeholders remain in AGENTS.md
+WARNING   1 one-rule-file    starter placeholders remain in AGENTS.md: replace each starter placeholder in AGENTS.md with the project's own text
 PASS      2 rule-file-small  AGENTS.md has 173 words and every path it names exists
 PASS      3 push-hook        .githooks/pre-push set in this working copy
 PASS      4 agent-no-push    agent deny rule for git push --no-verify
@@ -7,13 +7,13 @@ PASS      6 size-limit       0 files over 900 lines, none new or grown
 PASS      7 issue-first      rule in the block; branch names checked by the push hook
 NOT YET   8 github-settings  read only when asked: check --github
 NOT YET   9 infisical        no secrets yet
-GAP      10 tests-lint       the profile names no test or lint command: add test_command and lint_steps to .baseline/profile.json
+GAP      10 tests-lint       the profile names no test command; the profile names no lint command: add test_command: the command that runs the project's tests, read from its files; add lint_steps: a step that runs each linter the project's files name
 PASS     11 quick-check      quick check: baseline gate, named in AGENTS.md
 NOT YET  12 test-picker      no tests yet
 NOT YET  13 nightly-suite    no tests yet
 NOT YET  14 vision           no VISION.md; vision works after about 30 merges
 NOT YET  15 backpass         no backpass settings; add them after 2 agent sessions
-GAP      16 lint-steps       no lint step runs a linter for rust (cargo fmt --check and cargo clippy -D warnings)
+GAP      16 lint-steps       no lint step runs a linter for rust (cargo fmt --check and cargo clippy -D warnings): add a lint step to lint_steps that runs cargo fmt --check and cargo clippy -D warnings
 NOT YET  17 install-scripts  no npm packages
 NOT YET  18 test-split       no tests yet
 PASS     19 crew-push        the rule file runs baseline gate, then git push origin <branch>, and no line starts a no-mistakes run

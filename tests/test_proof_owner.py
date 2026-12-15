@@ -8,13 +8,13 @@ Each expected line is typed by hand.
 """
 import json
 
-from baselinelib.checks import (
+from baselinelib.workflow import (
     runs_on_default_branch,
     runs_on_pull_requests,
     workflow_triggers,
 )
 from tests import test_baseline as base
-from tests.fixtures import ROOT, baseline, make, run
+from tests.fixtures import ROOT, baseline, fix_lines, make, run
 
 TEST = "python3 -m unittest discover -s tests -t ."
 FILE = ".github/workflows/ci.yml"
@@ -192,15 +192,15 @@ class Check(Projects):
     def test_a_ci_claim_the_files_do_not_back_is_a_gap(self):
         self.assertEqual(self.line(self.project(CLAIM), "proof-owner"),
                          "GAP      20 proof-owner      the profile claims ci proof, but the claimed workflow "
-                         ".github/workflows/ci.yml is not in the project: the push hook asks for a gate record until the claim holds")
+                         ".github/workflows/ci.yml is not in the project: change the claimed workflow so the claim holds, or set proof_owner to local in .baseline/profile.json; until then the push hook asks for a gate record")
+        self.assertEqual(fix_lines(self.project(CLAIM), "proof-owner")[0][:4], "you:")
         self.assertEqual(self.line(self.project(CLAIM, ON_MAIN_PUSH), "proof-owner"),
                          "GAP      20 proof-owner      the profile claims ci proof, but the claimed workflow "
                          ".github/workflows/ci.yml gives a pull request no checks: it does not run on pull requests, or only on "
-                         "pushes to main: the push hook asks for a gate record until the claim holds")
+                         "pushes to main: change the claimed workflow so the claim holds, or set proof_owner to local in .baseline/profile.json; until then the push hook asks for a gate record")
         self.assertEqual(self.line(self.project(CLAIM, ON_PR_NO_TESTS), "proof-owner"),
                          "GAP      20 proof-owner      the profile claims ci proof, but the claimed workflow "
-                         ".github/workflows/ci.yml does not run the test entry: python3 -m unittest discover -s tests -t .: "
-                         "the push hook asks for a gate record until the claim holds")
+                         ".github/workflows/ci.yml does not run the test entry: python3 -m unittest discover -s tests -t .: change the claimed workflow so the claim holds, or set proof_owner to local in .baseline/profile.json; until then the push hook asks for a gate record")
 
     def test_rule_13_counts_the_main_branch_run_as_the_nightly_suite(self):
         extra = {"test_picker": "make picked", "nightly_suite": "none: the main branch run is the full suite"}
@@ -208,16 +208,16 @@ class Check(Projects):
                          "PASS     13 nightly-suite    nightly suite: the main branch run of .github/workflows/ci.yml")
         self.assertEqual(self.line(self.project(CLAIM, ON_PR, extra), "nightly-suite"),
                          "GAP      13 nightly-suite    the test picker skips tests on each push, and .github/workflows/ci.yml does not "
-                         "run on pushes to main: it must, or the nightly suite must name the full suite")
+                         "run on pushes to main: name the full suite in nightly_suite")
         self.assertEqual(self.line(self.project(None, None, extra), "nightly-suite"),
                          "GAP      13 nightly-suite    the test picker skips tests on each push, so the nightly suite must run the "
-                         "full suite: name it")
+                         "full suite: name the full suite in nightly_suite")
 
     def test_rule_10_asks_a_ci_project_for_lint_only(self):
         lint = {"lint_steps": {"compile": "true"}}
         for claim, workflow, extra, want in (
                 (None, None, {**lint, "test_command": ""},
-                 "GAP      10 tests-lint       the profile names no test command: add test_command to .baseline/profile.json"),
+                 "GAP      10 tests-lint       the profile names no test command: add test_command: the command that runs the project's tests, read from its files"),
                 (None, None, lint, "PASS     10 tests-lint       the gate runs test and lint"),
                 (CLAIM, ON_PR, lint, "PASS     10 tests-lint       the gate runs lint, and the project's ci runs the tests on pull requests")):
             self.assertEqual(self.line(self.project(claim, workflow, extra), "tests-lint"), want)
@@ -230,9 +230,9 @@ class ExtraTestsCheck(Projects):
         self.assertEqual(line(self.project(None, None, {**lint, "test_command": "", "extra_tests": ["scripts/guards.sh"]})),
                          "PASS     10 tests-lint       the gate runs test and lint")
         self.assertEqual(line(self.project(None, None, {**lint, "extra_tests": "scripts/guards.sh"})),
-                         "GAP      10 tests-lint       extra_tests in .baseline/profile.json must be a list of commands, each non-empty text")
+                         "GAP      10 tests-lint       extra_tests in .baseline/profile.json is not a list of commands, each non-empty text: make extra_tests a list of commands, each non-empty text")
         self.assertEqual(line(self.project(None, None, {**lint, "extra_tests": ["ok", ""]})),
-                         "GAP      10 tests-lint       extra_tests in .baseline/profile.json must be a list of commands, each non-empty text")
+                         "GAP      10 tests-lint       extra_tests in .baseline/profile.json is not a list of commands, each non-empty text: make extra_tests a list of commands, each non-empty text")
 
 
 class GateTestEntry(Projects):

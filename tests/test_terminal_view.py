@@ -15,6 +15,7 @@ from tests import test_baseline as base
 from tests.fixtures import baseline, baseline_on_terminal, make, run
 
 EXPECTED = base.EXPECTED / "terminal.check.txt"
+COMPLIANCE = base.EXPECTED / "terminal.compliance.txt"
 ESCAPE = re.compile("\x1b\\[[0-9;]*m")
 
 
@@ -38,6 +39,19 @@ class TerminalView(base.Sandbox):
                 shown, status = baseline_on_terminal(work, "check", columns=80, env=env)
                 self.assertEqual(shown, EXPECTED.read_text())
                 self.assertEqual(status, 1)
+
+    def test_compliance_shows_each_fix_under_its_row_and_the_figure_before_the_summary(self):
+        shown, status = baseline_on_terminal(self.sample(), "compliance", columns=80, env={"NO_COLOR": "1", "TERM": "xterm-256color"})
+        self.assertEqual(shown, COMPLIANCE.read_text())
+        self.assertEqual(status, 1)
+
+    def test_a_window_of_one_column_still_prints_the_report_and_breaks_the_next_step_at_words(self):
+        """Intent: review finding F20, a window that reports no width must not make the view raise."""
+        results = [(1, "one-rule-file", "gap", "AGENTS.md missing", [("apply", "write AGENTS.md")])]
+        lines = report.grouped(results, "run baseline apply . to write what it can, then run baseline compliance . again", 1, False, True)
+        self.assertEqual(lines[lines.index("summary: 0 pass, 1 gap, 0 warning, 0 not yet") + 1:], [
+            "next: run baseline", "      apply . to", "      write what it", "      can, then run", "      baseline",
+            "      compliance .", "      again"])
 
     def test_a_color_terminal_colors_each_group_and_sets_the_summary_and_next_step_apart(self):
         shown, status = baseline_on_terminal(self.sample(), "check", columns=80, env={"TERM": "xterm-256color"})

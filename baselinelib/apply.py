@@ -1,25 +1,13 @@
 """apply: write the missing pieces, commit them on a task branch and stop before pushing. A second run changes nothing."""
 import json
 import os
-import re
 import stat
 import subprocess
 
-from . import block, checks, lint, size, work
+from . import block, checks, lint, report, size, work
 from .project import HOME, UsageError, git, write_lf
 
 BRANCH = "chore/baseline-setup"
-
-
-# The two ways a rule file line once started the gate for a crew push: a gate run with its options, and a push to the gate
-# with skip options. Inside or outside a code span, the match ends before the span's closing backtick or a trailing comment.
-OLD_CREW = re.compile(r"no-mistakes axi run(?:[ \t]+--[a-z-]+(?:(?:=|[ \t]+)[^\s`#-][^\s`#]*)?)*"
-                      r"|git push -o no-mistakes\.skip=[a-z,]+ no-mistakes <branch>")
-
-
-def crew_flow(text):
-    """Rewrite each text that starts the no-mistakes crew flow to the one command crew pushes run now."""
-    return OLD_CREW.sub("baseline gate", text)
 
 
 def _starter(p):
@@ -34,7 +22,7 @@ def _work_rule_files(p, notes):
     claude = (p.read("CLAUDE.md") or "").strip()
     if claude and claude != "@AGENTS.md":
         notes.append("CLAUDE.md holds text; move what the team wants for every agent into AGENTS.md by hand")
-    new = _starter(p) if agents is None else crew_flow(block.replace(agents, p.rules, p.profile()))
+    new = _starter(p) if agents is None else block.crew_flow(block.replace(agents, p.rules, p.profile()))
     return {} if new == agents else {"AGENTS.md": new}
 
 
@@ -44,18 +32,18 @@ def _rule_files(p, notes):
     agents, claude = p.read("AGENTS.md"), p.read("CLAUDE.md")
     out = {}
     pointer = claude is not None and claude.strip() == "@AGENTS.md"
-    if agents is None and claude and not pointer:
+    if agents is None and block.holds_text(claude):
         # CLAUDE.md content becomes AGENTS.md; the block goes in unless it is there already.
         agents = claude
     elif agents is None:
         out["AGENTS.md"] = _starter(p)
         agents = None
     if agents is not None:
-        new = crew_flow(block.replace(agents, p.rules, p.profile()))
+        new = block.crew_flow(block.replace(agents, p.rules, p.profile()))
         if new != p.read("AGENTS.md"):
             out["AGENTS.md"] = new
     if not pointer:
-        if claude and p.read("AGENTS.md") is not None:
+        if block.holds_text(claude) and p.read("AGENTS.md") is not None:
             notes.append("CLAUDE.md and AGENTS.md both hold text; merge CLAUDE.md into AGENTS.md by hand")
         else:
             out["CLAUDE.md"] = "@AGENTS.md\n"
@@ -230,28 +218,33 @@ def _uncommitted(p, paths):
     return sorted({entry[3:] for entry in out.split("\0") if entry})
 
 
-def _keyed_branch(p):
-    """The branch a work apply writes on, which must already carry a Jira key: apply never creates or commits one."""
+def work_refusals(p):
+    """What stops a work apply before it writes, as (step, message): the step is what to do first, the message is what
+    apply says. compliance reads it too, so its next never names apply while apply would write nothing."""
+    refusals = []
+    if checks.copilot_instructions_text(p):
+        refusals.append(("decide with the team where the rules live and move what stays into AGENTS.md",
+                         "%s holds text: decide with the team where the rules live, move what stays into AGENTS.md, "
+                         "then run apply again; nothing was written" % checks.COPILOT_INSTRUCTIONS))
     current = git(p.root, "symbolic-ref", "--quiet", "--short", "HEAD", check=False).stdout.strip()
+    step = "switch to a branch named <prefix>/<JIRA-KEY>-<topic>, such as feature/PROJ-123-baseline-setup"
     if not current or current == _default_branch(p):
-        raise UsageError("a work project's setup goes on its own branch, and %s is not one: switch to a branch named "
-                         "<prefix>/<JIRA-KEY>-<topic>, such as feature/PROJ-123-baseline-setup, then run apply again; nothing was written"
-                         % (current or "a detached head"))
-    key = work.key_in(current)
-    if key is None:
-        raise UsageError("branch %s carries no Jira key: switch to a branch named <prefix>/<JIRA-KEY>-<topic>, such as "
-                         "feature/PROJ-123-baseline-setup, then run apply again; nothing was written" % current)
-    return current, key
+        refusals.append((step, "a work project's setup goes on its own branch, and %s is not one: %s, then run apply again; "
+                               "nothing was written" % (current or "a detached head", step)))
+    elif work.key_in(current) is None:
+        refusals.append((step, "branch %s carries no Jira key: %s, then run apply again; nothing was written" % (current, step)))
+    return refusals
 
 
 def _run_work(p, out):
     """A work project is reviewed by its owner before anything is committed: apply writes the pieces, stages and
     commits nothing, and each run prints the command that commits every piece still uncommitted, with a message
     that starts with the key the branch carries."""
-    if checks.copilot_instructions_text(p):
-        raise UsageError("%s holds text: decide with the team where the rules live, move what stays into AGENTS.md, "
-                         "then run apply again; nothing was written" % checks.COPILOT_INSTRUCTIONS)
-    branch, key = _keyed_branch(p)
+    refusals = work_refusals(p)
+    if refusals:
+        raise UsageError(refusals[0][1])
+    branch = git(p.root, "symbolic-ref", "--short", "HEAD").stdout.strip()
+    key = work.key_in(branch)
     changes, notes = plan(p)
     hooks_set = git(p.root, "config", "--local", "core.hooksPath", check=False).stdout.strip() == ".githooks"
     for rel, text in sorted(changes.items()):
@@ -274,8 +267,8 @@ def _run_work(p, out):
     for note in notes:
         out("needs you: " + note)
     gaps = [r for r in checks.run(p) if r[2] == checks.GAP]
-    for number, rule_id, _, detail in gaps:
-        out("gap remains: %s - %s" % (rule_id, detail))
+    for gap in gaps:
+        out("gap remains: %s - %s" % (gap[1], report.line_detail(gap, False)))
     if pieces:
         # Git for Windows clones with core.fileMode=false, which stages a hook as 100644 and so skips it elsewhere.
         out("next: after your review, run: git add -- %s && git add --chmod=+x %s && git commit -m \"%s\""
@@ -309,8 +302,7 @@ def run(p, out):
         out("set core.hooksPath to .githooks in this working copy; no files changed")
     else:
         branch = _work_branch(p)
-        if "AGENTS.md" in changes and p.read("AGENTS.md") is None and p.exists("CLAUDE.md") \
-                and p.read("CLAUDE.md").strip() != "@AGENTS.md":
+        if "AGENTS.md" in changes and p.read("AGENTS.md") is None and block.holds_text(p.read("CLAUDE.md")):
             # A separate rename commit lets history follow CLAUDE.md into AGENTS.md.
             git(p.root, "mv", "CLAUDE.md", "AGENTS.md")
             commit(p, "chore: move CLAUDE.md to AGENTS.md")
@@ -334,8 +326,8 @@ def run(p, out):
     for note in notes:
         out("needs you: " + note)
     gaps = [r for r in checks.run(p) if r[2] == checks.GAP]
-    for number, rule_id, _, detail in gaps:
-        out("gap remains: %s - %s" % (rule_id, detail))
+    for gap in gaps:
+        out("gap remains: %s - %s" % (gap[1], report.line_detail(gap, False)))
     if gaps or notes:
         out("next: fix what is listed, commit it, then run: baseline check .")
     else:

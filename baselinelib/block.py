@@ -65,5 +65,21 @@ def replace(text, rules, profile=None):
     return text.rstrip("\n") + "\n" + new
 
 
+def holds_text(claude):
+    """True when CLAUDE.md holds anything besides the one line @AGENTS.md; a missing or blank file holds none."""
+    return claude is not None and claude.strip() not in ("", "@AGENTS.md")
+
+
 def has_placeholders(text):
     return bool(re.search(r"<(Project name|One paragraph|folder>|how to run|how to test|Rules that are)", text))
+
+
+# The two ways a rule file line once started the gate for a crew push: a gate run with its options, and a push to the gate
+# with skip options. Inside or outside a code span, the match ends before the span's closing backtick or a trailing comment.
+OLD_CREW = re.compile(r"no-mistakes axi run(?:[ \t]+--[a-z-]+(?:(?:=|[ \t]+)[^\s`#-][^\s`#]*)?)*"
+                      r"|git push -o no-mistakes\.skip=[a-z,]+ no-mistakes <branch>")
+
+
+def crew_flow(text):
+    """Rewrite each text that starts the no-mistakes crew flow to the one command crew pushes run now."""
+    return OLD_CREW.sub("baseline gate", text)

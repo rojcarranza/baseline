@@ -3,7 +3,7 @@
 one-sentence
 one-sentence	AGENTS.md	3
 one-sentence	README.md	9
-one-sentence	skills/baseline/SKILL.md	42
+one-sentence	skills/baseline/SKILL.md	38
 step:compile
 step:ruff
 step:ruff	baselinelib/apply.py	1
@@ -14,7 +14,6 @@ step:ruff	baselinelib/doctor.py	3
 step:ruff	baselinelib/fleet.py	1
 step:ruff	baselinelib/project.py	3
 step:ruff	baselinelib/readme.py	2
-step:ruff	tests/fixtures.py	1
 step:ruff	tests/test_baseline.py	7
 step:ruff	tests/test_profile_rules_and_fleet.py	1
 step:shellcheck

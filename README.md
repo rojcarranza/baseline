@@ -80,11 +80,19 @@ Or run the program directly:
 ```
 baseline
 baseline check .
+baseline compliance .
 baseline apply .
 ```
 
-With no command the program prints the project's state, a two-line summary of the rule file setup and the link to this page.
+With no command the program prints the project's state with its compliance figure, a two-line summary of the rule file setup and the link to this page.
 `baseline help` lists the current commands and options.
+
+### The compliance figure
+
+The figure is the rules met over the rules that apply, written `N of M (P%)` with the percent rounded down.
+A rule is met when it passes; a warning or a gap counts in M and not in N, and a rule not yet asked, or one a work project turns off, counts in neither.
+At 100% nothing is left to do: a warning counts against the figure like a gap.
+`baseline compliance` prints each rule, then one fix for each cause, who acts (`apply`, `profile` or `you`), and the figure.
 
 ## What it needs
 
@@ -201,7 +209,7 @@ Copilot Pro is needed only if that allowance runs out.
 ```mermaid
 flowchart LR
     read["Read the project<br/>languages, tests, lint,<br/>rule files, hooks, long files<br/>(the skill)"]
-    check["Check 20 rules<br/>pass, gap, warning or not yet<br/>(the program)"]
+    check["Report 21 rules<br/>baseline compliance: the figure,<br/>a fix for each cause<br/>(the program)"]
     fix["Tailor the fix<br/>gate commands, project facts,<br/>long file list<br/>(skill + program)"]
     pr["One pull request<br/>through the gate<br/>(you approve it)"]
     read --> check --> fix --> pr
@@ -485,8 +493,9 @@ To gate a project, add it under `gated_projects` with the commands its CI runs, 
 
 | Command | What it does |
 | --- | --- |
-| `baseline` | State of the project, the two-line rule file summary, this page's link |
-| `baseline check [project]` | One line per rule, grouped by status and wrapped to the window in a terminal. Exit 1 when a gap exists. Changes nothing |
+| `baseline` | State of the project with its compliance figure, the two-line rule file summary, this page's link |
+| `baseline check [project]` | One line per rule, ending with the words of each fix, grouped by status and wrapped to the window in a terminal. Exit 1 when a gap exists. Changes nothing |
+| `baseline compliance [project]` | How far the project is from every rule that applies, and what to do. Prints one line per rule, then one fix for each cause (`apply`: `baseline apply` writes it; `profile`: a fact for `.baseline/profile.json`, read from the project's files; `you`: the owner's decision or a change to the project), then the figure as N of M rules met and a percent rounded down, then the first step. Rules met are passes: a warning keeps the project below 100%, and a rule that is not yet applicable, or that a work project turns off, counts for nothing. Runs no lint or test and changes nothing. Exit 1 when a gap exists |
 | `baseline apply [project]` | Writes and commits missing pieces on the current branch, or on a new `chore/baseline-setup` from the default branch or a detached head. Never pushes. In a work project it commits nothing: it writes the pieces and prints the command that commits every piece still uncommitted |
 | `baseline gate [project]` | The one run before a push. Refuses uncommitted changes, runs lint then the test entry on the committed tree, lists every failure, and on a pass writes a record for the tree that the push hook reads. A second run at the same tree passes at once. Exit 1 on a refusal or a failure |
 | `baseline coverage [--base=<ref>] [project]` | Lists the lines the change adds or edits that no test runs, read from the profile's coverage file (see "Changed-line coverage"). Prints totals, never gates on them; when it cannot measure it prints a note and exits 0, as the gate does |
@@ -495,7 +504,7 @@ To gate a project, add it under `gated_projects` with the commands its CI runs, 
 | `baseline guard [--write]` | A work computer's Copilot `preToolUse` guard: says whether it is in place, and with `--write` adds it to the Copilot folder's `settings.json`, keeping every other setting |
 | `baseline commit-msg <file>` | The `commit-msg` hook's check: refuses a message whose first line does not start with a Jira key |
 | `baseline push-check --commit=<sha> --ref=<ref> --remote-sha=<sha> [project]` | The pre-push hook's question: `work` or `personal` on the first line, then, for a work project, each refused branch name or commit subject the push adds |
-| `baseline fleet [list \| add [folder]... \| remove <name or folder>...]` | Checks every project on this computer's watch list at its default branch as origin has it, one line each with the short commit it checked, for the weekly audit; an empty or absent list says how to add one and exits 0. `add` and `remove` change the list and `list` shows it (see "Choosing the projects baseline watches"). A project whose check fails to run shows as ERROR. Exit 1 when one is out of step, in error or not found |
+| `baseline fleet [list \| add [folder]... \| remove <name or folder>...]` | Checks every project on this computer's watch list at its default branch as origin has it, one line each with its compliance figure and the short commit it checked, for the weekly audit; an empty or absent list says how to add one and exits 0. `add` and `remove` change the list and `list` shows it (see "Choosing the projects baseline watches"). A project whose check fails to run shows as ERROR. Exit 1 when one is out of step, in error or not found |
 | `baseline gated [repo]` | The gated projects, or one project's push-guard checks as JSON lines. Exit 1 when it is not gated |
 | `baseline scan [project]` | The secret scanner. Never prints a value. A line that is not a secret takes the marker `baseline:allow-secret`; only you decide that |
 | `baseline size [project]` | The size check: a warning from 900 lines, a failure for a file over 1,000 lines that is new, or any listed file that grew |
@@ -551,7 +560,7 @@ The rules hold no watch list.
 - `baseline fleet list` prints each entry's name and folder, MISSING where the folder is gone, then the count.
 - `baseline fleet` fetches each listed project's default branch and checks that commit, never the folder as it is, so a clone that lags origin, or sits on a task branch, answers for main.
   The branch is the one `origin/HEAD` names, else the one the remote names, else `main` or `master`.
-  Each line carries the short commit it checked, such as `GAP      beta     1a2b3c4: push-hook, size-limit`.
+  Each line carries the compliance figure and the short commit it checked, such as `GAP      beta     2 of 10 (20%)  1a2b3c4: push-hook, size-limit`.
   The fetch moves only the branch's remote-tracking ref: no working copy file, local branch, tag, `FETCH_HEAD` or `origin/HEAD` changes, and it never waits for a password: git's own prompts are off and, on macOS, Linux and WSL, git and ssh run without a terminal.
   When the fetch fails, the line checks the last fetched branch and says why it was not fetched, for example `1a2b3c4 (not fetched: ... does not appear to be a git repository; last fetched origin/main)`.
   A folder with no origin, or none that names a branch, is checked as it is and the line says so.
