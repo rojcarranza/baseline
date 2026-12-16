@@ -29,7 +29,7 @@ Follow this file top to bottom.
 ## Host requirement
 
 - A git working copy, with its top folder as the project.
-- The `baseline` program on the PATH. The owner installs it once per computer with the install script in the baseline project; at work, by hand from the README.
+- The `baseline` program on the PATH. The owner installs it once per computer with the install script in the baseline project; at work, by hand from docs/work.md in the baseline project.
 - Python 3 for the program. It adds no packages.
 
 If `baseline` is not found, **stop** and tell the owner.
@@ -112,7 +112,7 @@ Read before you change anything.
    Add the coverage file and the coverage tool's data files, such as `.coverage`, to `.gitignore`: the gate refuses a working copy with untracked files, and rule 21 is a gap until git ignores the coverage file.
    Measure only where the full suite runs, never on the picker's subset.
    A project whose proof is `ci` runs `baseline coverage` as a workflow step after the test entry, with the full git history fetched; write that step, and the proof-owner reader confirms it as it confirms the test entry.
-   A runner has no baseline: an earlier step in the same workflow clones the public baseline repository, checks out one pinned full commit id of a baseline version, and adds its `bin` folder to the runner's path; the README shows the step.
+   A runner has no baseline: an earlier step in the same workflow clones the public baseline repository, checks out one pinned full commit id of a baseline version, and adds its `bin` folder to the runner's path; docs/coverage.md in the baseline project shows the step.
    Pin a commit, never the default branch, so the project's checks stay the same from run to run.
    A local project whose gate runs its full `test_command` has that run write the coverage file.
    A local project whose gate runs only the picker names `coverage_command`, a full-suite run that writes the file, or writes `none: <reason>` for `coverage_file` or `coverage_command`.
