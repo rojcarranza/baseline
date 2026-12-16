@@ -3,8 +3,11 @@
 A finding is (check, path, line, what). Today's findings sit in a list that may shrink but not grow,
 so a new check starts strict without a mass fix first.
 """
+import json
 import os
+import posixpath
 import re
+import shlex
 import subprocess
 from pathlib import Path
 
@@ -53,6 +56,16 @@ LINTERS = {
     # Rust has two linters and both count: a formatter that only checks, and clippy with every warning an error.
     "rust": ((".rs",), ("cargo fmt --check and cargo clippy -D warnings",)),
 }
+# A step may run its linter through a package script, such as npm run lint, so the linter is named only in package.json.
+PACKAGE_RUNNERS = ("npm", "pnpm", "yarn", "bun")
+# npm runs a script only after run; pnpm, yarn and bun also run one named as their first word, such as pnpm lint.
+RUN_WORDS = ("run", "run-script")
+# Options that run the script from another folder's package.json: npm's --prefix and -C, pnpm's -C and --dir, yarn's and bun's --cwd.
+FOLDER_OPTIONS = ("--prefix", "-C", "--dir", "--cwd")
+# Options that run the script in a workspace's packages, which the check does not follow: npm's -w, --workspace and
+# --workspaces, pnpm's -r and --filter, bun's --filter. pnpm's -w runs it in the workspace root, yet stops the reading too,
+# as npm's -w names another package.
+WORKSPACE_OPTIONS = ("-w", "--workspace", "-ws", "--workspaces", "-r", "--recursive", "-F", "--filter")
 RUST_FORMAT = re.compile(r"\bcargo(?:\s+\+\S+)?\s+fmt\b[^&;|]*--check\b")
 RUST_CLIPPY = re.compile(r"\bcargo(?:\s+\+\S+)?\s+clippy\b[^&;|]*(?:-D\s*warnings\b|--deny\s+warnings\b)")
 
@@ -74,10 +87,90 @@ def lint_steps(project):
 
 def missing_linters(project):
     """Languages with code but no lint step that runs one of their linters."""
-    commands = [c for _, c in lint_steps(project)]
+    commands = [text for _, c in lint_steps(project) for text in _step_commands(project, c)]
     suffixes = {Path(f).suffix for f in project.code_files()}
     return [name for name, (exts, tools) in LINTERS.items()
             if suffixes.intersection(exts) and not _runs_linter(name, tools, commands)]
+
+
+def _step_commands(project, command):
+    """The step's command and the command of each package script it runs, following a script that runs another by name.
+    Each is read alone, as a step is, so a linter's pattern never spans a script and the command that runs it."""
+    commands, seen, pending = [command], set(), [("", command)]
+    while pending:
+        folder, text = pending.pop()
+        for run in _scripts_run(folder, text):
+            if run in seen:
+                continue
+            seen.add(run)
+            script = _package_scripts(project, run[0]).get(run[1])
+            if isinstance(script, str):
+                commands.append(script)
+                pending.append((run[0], script))
+    return commands
+
+
+def _scripts_run(folder, text):
+    """(folder, script name) for each package script the command line runs, the folder from the project's top.
+    A cd moves the folder for the commands after it, as sh runs them; a folder outside the project reads no script."""
+    lexer = shlex.shlex(text, posix=True, punctuation_chars=True)
+    lexer.whitespace_split = True
+    try:
+        words = list(lexer)
+    except ValueError:
+        return []
+    runs, command = [], []
+    for word in words + [";"]:
+        if word.strip("();<>|&"):
+            command.append(word)
+            continue
+        while command and re.match(r"[A-Za-z_]\w*=", command[0]):
+            command.pop(0)
+        if command[:1] == ["cd"] and len(command) > 1:
+            folder = _moved(folder, command[1])
+        elif command[:1] and command[0] in PACKAGE_RUNNERS and folder is not None:
+            run = _script_run(folder, command)
+            if run:
+                runs.append(run)
+        command = []
+    return runs
+
+
+def _script_run(folder, command):
+    """(folder, script name) a package manager's command runs, or None."""
+    names, words = [], iter(command[1:])
+    for word in words:
+        if word == "--":
+            break
+        option, equals, value = word.partition("=")
+        if option in WORKSPACE_OPTIONS:
+            return None
+        if option in FOLDER_OPTIONS:
+            folder = _moved(folder, value if equals else next(words, ""))
+        elif not word.startswith("-"):
+            names.append(word)
+    if names[:1] and names[0] in RUN_WORDS:
+        names = names[1:]
+    elif command[0] == "npm":
+        names = []
+    return (folder, names[0]) if names and folder is not None else None
+
+
+def _moved(folder, path):
+    """The folder a relative path leads to from folder, as a path from the project's top, or None outside the project."""
+    if folder is None or not path or posixpath.isabs(path):
+        return None
+    moved = posixpath.normpath(posixpath.join(folder, path))
+    return None if moved == ".." or moved.startswith("../") else ("" if moved == "." else moved)
+
+
+def _package_scripts(project, folder):
+    """The scripts of the folder's package.json; an absent or unreadable one has none."""
+    try:
+        scripts = json.loads(project.read(posixpath.join(folder, "package.json")) or "{}").get("scripts")
+    except (ValueError, AttributeError):
+        return {}
+    return scripts if isinstance(scripts, dict) else {}
 
 
 # ---- which files are tests
