@@ -133,7 +133,7 @@ class WorkReports(WorkSandbox):
         self.assertEqual(self.status(work), state)
 
     def test_every_apply_names_every_uncommitted_piece_so_its_command_commits_the_whole_setup(self):
-        """Intent: issue #104, a bug fix. Following the README's "Use at work" steps after a second apply, the command a
+        """Intent: issue #104, a bug fix. Following the "Use at work" steps in docs/work.md after a second apply, the command a
         later run printed named only the files that run wrote; it left the earlier pieces uncommitted and the gate refused."""
         work = self.make(files={k: v for k, v in FILES.items() if k != ".baseline/profile.json"})
         # The skill writes the profile, uncommitted, before the first apply. Its lint step first exits 1 without naming

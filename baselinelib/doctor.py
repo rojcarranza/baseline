@@ -140,7 +140,7 @@ def work_project():
     return None
 
 
-BY_HAND = "set up by hand: see Use at work in the README"
+BY_HAND = "set up by hand: see docs/work.md in the baseline project"
 # Git keeps the hook path in each clone's own config, so every new clone starts without it. A new clone starts on the
 # default branch, where a work apply stops before it sets the path, so doctor names the git command instead.
 HOOK_PATH = "run once in this clone: git config core.hooksPath .githooks"

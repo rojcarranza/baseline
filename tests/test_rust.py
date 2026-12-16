@@ -163,7 +163,7 @@ class TestSearches(base.Sandbox):
         ])
 
     def test_a_nextest_retry_setting_is_refused_and_a_zero_count_is_not(self):
-        """Intent: README says test-retry refuses every retry setting; nextest is the runner roj plans."""
+        """Intent: docs/lint.md says test-retry refuses every retry setting; nextest is the runner roj plans."""
         two = self.findings({".config/nextest.toml": "[profile.default]\nretries = 2\n"})
         self.assertEqual(two, [
             "fail: test-retry .config/nextest.toml:2 retries = 2",

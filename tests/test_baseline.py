@@ -730,7 +730,7 @@ class SkillShape(unittest.TestCase):
         self.assertEqual(shown_lines, want)
 
     def test_skill_uses_no_em_dash(self):
-        for path in (ROOT / "skills" / "baseline" / "SKILL.md", ROOT / "README.md"):
+        for path in (ROOT / "skills" / "baseline" / "SKILL.md", ROOT / "README.md", ROOT / "CONTRIBUTING.md", *sorted((ROOT / "docs").glob("*.md"))):
             self.assertNotIn("—", path.read_text())
 
 
