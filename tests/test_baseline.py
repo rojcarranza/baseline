@@ -539,17 +539,16 @@ class Gated(Sandbox):
     The list lives in gated.json in the baseline folder of each computer; these projects are made-up names.
     """
 
-    GATED = {
-        "alpha": {"checks": [["python3", "-m", "unittest", "test_one"], ["python3", "tools/sync.py", "--check"]]},
-        "beta": {"checks": [["go", "vet", "./..."], ["sh", "-c", "go run ./tools/gendocs && git diff --exit-code docs"]]},
-        "gamma": {"checks": [["make", "lint", "test"]]},
-    }
-
     def setUp(self):
         super().setUp()
+        self.gated_projects = {
+            "alpha": {"checks": [["python3", "-m", "unittest", "test_one"], ["python3", "tools/sync.py", "--check"]]},
+            "beta": {"checks": [["go", "vet", "./..."], ["sh", "-c", "go run ./tools/gendocs && git diff --exit-code docs"]]},
+            "gamma": {"checks": [["make", "lint", "test"]]},
+        }
         self.home = self.tmp / "baseline-home"
         self.home.mkdir()
-        self.write(self.GATED)
+        self.write(self.gated_projects)
 
     def write(self, data):
         (self.home / "gated.json").write_text(data if isinstance(data, str) else json.dumps(data))
@@ -586,7 +585,7 @@ class Gated(Sandbox):
         self.assertEqual((result.returncode, result.stdout.splitlines()[0]), (2, "error: gated takes at most one repo name"))
 
     def test_a_check_written_as_one_string_is_refused_for_every_repo(self):
-        self.write({**self.GATED, "beta": {"checks": ["go vet ./..."]}})
+        self.write({**self.gated_projects, "beta": {"checks": ["go vet ./..."]}})
         for args in ((), ("gamma",)):
             with self.subTest(args=args):
                 result = self.gated(*args)
