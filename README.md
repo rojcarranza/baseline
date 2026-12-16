@@ -397,6 +397,8 @@ A step that exits without naming a file and line, such as a linter not installed
 Apply then keeps that step's listed findings as they were, and leaves a step not yet listed off the list until it runs.
 
 Each language needs a step that runs its linter: swift-format or swiftlint for Swift, ruff for Python, golangci-lint for Go, eslint or biome for JavaScript and TypeScript, checkstyle, spotbugs, pmd or spotless for Java, shellcheck for shell, and for Rust both `cargo fmt --check` and `cargo clippy` with warnings as errors (`-D warnings`).
+A step that runs a package script by name, such as `npm run lint`, `pnpm lint` or `npm --prefix web run lint`, counts the linter that script names in its package.json, and a script that runs another script by name counts that one's linter too.
+A run the check does not follow, such as one across a workspace's packages or through turbo or npm-run-all, counts only when the step names its linter itself, such as `npx eslint .`.
 A file generator gets a step that runs it and fails when its output differs from the committed files.
 Where the code has layers, a step checks their imports: golangci-lint's depguard for Go, package targets for Swift.
 
