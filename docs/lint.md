@@ -6,6 +6,7 @@ The gate's lint is one command, `baseline lint .`, so every step runs and every 
 The project's own lint commands live in the profile as named `lint_steps`, one command each.
 A step that fails is a finding when its output names a file and line, as compilers and linters do.
 The file and line may start the line, as in `path:line: message`, or sit on a line of their own under the message, as in ruff's default `--> path:line:col`, and both count the same.
+ESLint's default format names the file alone on a line with each finding's `line:col` under it, and shellcheck's default writes `In path line N:` with one `^--` line under it for each finding; both count as many findings as a one-line format, such as `shellcheck -f gcc` or ESLint's `unix` formatter, which ESLint 9 moved out of its core into the eslint-formatter-unix package.
 
 ```mermaid
 flowchart LR

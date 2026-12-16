@@ -48,8 +48,9 @@ Start the skill in the project's folder:
 Or run the program directly:
 
 ```
-baseline          # state of the project, the two-line rule file summary and a link to this page
+baseline          # state of the project with its compliance figure, the two-line rule file summary and a link to this page
 baseline check .  # one line per rule: pass, gap, warning or not yet
+baseline compliance .  # the rules met over the rules that apply, and one fix for each cause
 baseline apply .  # write the missing pieces on a branch, never pushed
 baseline gate     # the one run before a push: lint, then tests
 ```
@@ -106,6 +107,7 @@ The gate fails when this list and that file differ.
 - [The test picker](docs/test-picker.md) - which tests does a change run?
 - [Gated projects](docs/gated-projects.md) - which projects' checks does a push guard run?
 - [The watch list](docs/watch-list.md) - which projects does `baseline fleet` audit?
+- [README rules](docs/readme-rules.md) - how long should a README be, and what goes in it?
 - [Architecture](ARCHITECTURE.md) - how do the parts fit together?
 
 ## Contributing

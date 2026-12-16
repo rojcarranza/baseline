@@ -5,7 +5,7 @@ What the skill and the program do, in order, and what you get when you start the
 ```mermaid
 flowchart LR
     read["Read the project<br/>languages, tests, lint,<br/>rule files, hooks, long files<br/>(the skill)"]
-    check["Check 20 rules<br/>pass, gap, warning or not yet<br/>(the program)"]
+    check["Report 21 rules<br/>baseline compliance: the figure,<br/>a fix for each cause<br/>(the program)"]
     fix["Tailor the fix<br/>gate commands, project facts,<br/>long file list<br/>(skill + program)"]
     pr["One pull request<br/>through the gate<br/>(you approve it)"]
     read --> check --> fix --> pr
@@ -35,3 +35,6 @@ Each output names the next step.
    Outside the branch, it sets the hook folder in the working copy and, where a `no-mistakes` remote names a gate repository with a hooks folder, puts the hook's shim there too.
    It writes no gate settings file, and it never changes one a project already holds.
 5. **It asks you** only for what is yours: a command it cannot find, two rule files that both hold text, a hook the project wrote (in `.githooks` or the gate's hooks folder), a suspected secret.
+6. **It starts a README from the template:** when the project has no README, or you ask it to tidy one, the skill starts from `templates/README.md` and keeps to the budgets in [readme-rules.md](readme-rules.md).
+   The budgets: an opening sentence of 25 words or fewer, 150 words or fewer above Install, the first command within 60 lines, 5 to 8 sections, under 1,200 words, 0 to 3 badges and one sentence per line.
+   It adds no rule and no check.

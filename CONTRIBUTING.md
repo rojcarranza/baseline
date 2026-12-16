@@ -19,8 +19,9 @@ rules/test-rules.md        the test rules every project's rule file points to
 hooks/pre-push             the shared hook the project shims point to
 hooks/commit-msg           a work project's shared Jira-key hook
 hooks/copilot-guard.py     a work computer's Copilot preToolUse guard
-templates/                 the starter AGENTS.md and the hook shim
+templates/                 the starter AGENTS.md, the starter README and the hook shim
 docs/                      the guides the README links to
+docs/readme-rules.md       the twelve README rules and their budgets
 tests/                     sample projects and the report each one must print
 scripts/gate               the test entry the checks workflow runs: the project's own check and tests
 ARCHITECTURE.md            how the parts fit together, drawn in Mermaid
