@@ -232,11 +232,15 @@ def _push_hook(p):
 
 
 # --no-verify skips the push hook, so the agent may not pass it in any position; the hook decides every other push.
-# One entry with no spaces around the flag: a live Claude Code session let `git push origin x --no-verify` through
+# Git accepts any unambiguous prefix of a long option, so --no-veri skips the hook as well: the entry stops at --no-v,
+# the shortest prefix no other git push option shares, and the trailing * covers every longer one.
+# No spaces around the flag: a live Claude Code session let `git push origin x --no-verify` through
 # Bash(git push * --no-verify *), whose trailing " *" needs more text after the flag.
-PUSH_DENY = "Bash(git push *--no-verify*)"
-# The blanket entry apply wrote before; it refused the documented pushes in the owner's own Claude Code sessions.
+PUSH_DENY = "Bash(git push *--no-v*)"
+# Entries apply wrote before: the blanket one refused the documented pushes in the owner's own Claude Code sessions,
+# and the full-word one let the shortened forms through.
 OLD_PUSH_DENY = "Bash(git push:*)"
+FULL_WORD_PUSH_DENY = "Bash(git push *--no-verify*)"
 
 
 def _agent_no_push(p):
@@ -256,6 +260,8 @@ def _agent_no_push(p):
     if OLD_PUSH_DENY in deny:
         return GAP, "deny rule %s blocks every push" % OLD_PUSH_DENY, [(APPLY, "narrow the deny rule to %s" % PUSH_DENY)]
     if PUSH_DENY not in deny:
+        if FULL_WORD_PUSH_DENY in deny:
+            return GAP, "deny rule %s lets git's shortened forms such as --no-veri through" % FULL_WORD_PUSH_DENY, [(APPLY, "replace it with %s" % PUSH_DENY)]
         return GAP, "no deny rule for git push --no-verify", [(APPLY, "add the deny rule %s" % PUSH_DENY)]
     return PASS, "agent deny rule for git push --no-verify"
 
