@@ -41,7 +41,7 @@ commands:
                               list the lines the change adds or edits that no test runs, from the coverage file the profile names; a ci workflow runs it after the test entry; prints totals and never gates on them; a note and exit 0 when it cannot measure
   fleet [list | add [folder]... | remove <name or folder>...]
                               check every project on this computer's watch list; one line each; exit 1 when one is out of step or not found; add, remove and list change or show the list
-  doctor                      list the eleven tools and the per-computer pieces as present or missing; installs nothing
+  doctor                      list the ten tools and the per-computer pieces as present or missing; installs nothing
   gated [repo]                the gated projects, one per line; with a repo name, its push-guard checks, one JSON list of words per line; exit 1 when it is not gated
   scan [project]              the secret scanner; exit 1 when it finds a suspected secret; never prints the value
   size [project]              the size check: warns from 900 lines; exit 1 for a file over the limit that is new, or any listed file that grew

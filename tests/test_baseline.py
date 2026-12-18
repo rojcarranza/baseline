@@ -476,27 +476,27 @@ class Doctor(Sandbox):
             env={"HOME": str(home), "USERPROFILE": str(home), "PATH": str(stubs), "BASELINE_HOME": str(home / ".baseline"),
                  **SYSTEM_ENV})
 
-    def test_lists_eleven_tools_and_pieces_and_installs_nothing(self):
+    def test_lists_ten_tools_and_pieces_and_installs_nothing(self):
         home = self.tmp / "home"
         home.mkdir()
-        stubs = self.stub_path(["no-mistakes", "gh-axi", "git", "python3"])
+        stubs = self.stub_path(["gh-axi", "git", "python3"])
         before = sorted(p.name for p in self.tmp.rglob("*"))
         result = self.doctor(home, stubs)
         lines = result.stdout.splitlines()
-        tools = [l.split()[:2] for l in lines[:11]]
+        tools = [l.split()[:2] for l in lines[:10]]
         self.assertEqual(tools, [
-            ["present", "no-mistakes"], ["missing", "backpass"], ["missing", "kun"], ["missing", "lavish-axi"],
+            ["missing", "backpass"], ["missing", "kun"], ["missing", "lavish-axi"],
             ["missing", "quota-axi"], ["missing", "chrome-devtools-axi"], ["present", "gh-axi"],
             ["missing", "vision"], ["missing", "treehouse"], ["missing", "tasks-axi"], ["missing", "cargo-llvm-cov"]])
-        self.assertEqual([l.split()[0] for l in lines[11:17]],
+        self.assertEqual([l.split()[0] for l in lines[10:16]],
                          ["missing", "missing", "missing", "missing", "missing", "present"])
-        self.assertEqual([l.split()[1] for l in lines[11:17]],
+        self.assertEqual([l.split()[1] for l in lines[10:16]],
                          ["baseline", "baseline", "personal", "git", "infisical", "python"])
         # Intent: baseline installs without the owner's dotfiles, so doctor sends a missing copy or command
         # to the project's own install script and claims no other tool.
-        self.assertEqual(lines[11], "missing  baseline copy        run install.sh from the baseline project's README")
-        self.assertEqual(lines[12], "missing  baseline on PATH     run install.sh from the baseline project's README")
-        self.assertEqual(lines[1], "missing  backpass             not installed by baseline")
+        self.assertEqual(lines[10], "missing  baseline copy        run install.sh from the baseline project's README")
+        self.assertEqual(lines[11], "missing  baseline on PATH     run install.sh from the baseline project's README")
+        self.assertEqual(lines[0], "missing  backpass             not installed by baseline")
         self.assertEqual(lines[-1], "next: add the 14 missing items")
         self.assertEqual(result.returncode, 1)
         self.assertEqual(sorted(p.name for p in self.tmp.rglob("*")), before)
@@ -510,9 +510,9 @@ class Doctor(Sandbox):
         (home / ".claude" / "skills" / "vision").mkdir()
         stubs = self.stub_path(["vision", "git"])
         lines = self.doctor(home, stubs).stdout.splitlines()
-        self.assertEqual(lines[2], "present  kun                  %s" % (home / ".claude" / "skills" / "kun"))
-        self.assertEqual(lines[7], "missing  vision               a skill in ~/.claude/skills, not installed by baseline")
-        self.assertEqual(lines[-1], "next: add the 15 missing items")
+        self.assertEqual(lines[1], "present  kun                  %s" % (home / ".claude" / "skills" / "kun"))
+        self.assertEqual(lines[6], "missing  vision               a skill in ~/.claude/skills, not installed by baseline")
+        self.assertEqual(lines[-1], "next: add the 14 missing items")
 
 
 class Gated(Sandbox):
@@ -615,14 +615,13 @@ class Hook(Sandbox):
         return subprocess.run(["sh", str(ROOT / "hooks" / "pre-push"), remote, "url"], input=lines, capture_output=True, text=True,
                               cwd=self.tmp, env=fixtures.clean_environ())
 
-    def test_the_gate_remote_is_allowed(self):
-        self.assertEqual(self.hook("no-mistakes", ("refs/heads/fix/a", "refs/heads/fix/a")).returncode, 0)
-
-    def test_branch_names_follow_type_slash_topic(self):
-        self.assertEqual(self.hook("no-mistakes", ("refs/heads/inf/build-baseline-87c8",) * 2).returncode, 0)
-        bad = self.hook("no-mistakes", ("refs/heads/my-branch",) * 2)
-        self.assertEqual(bad.returncode, 1)
-        self.assertIn("must be named <type>/<topic>", bad.stderr)
+    def test_no_second_tool_remote_is_allowed(self):
+        """Intent: BASE-46 part one-gate and the owner's direction that no-mistakes is never run: its remote is any other remote."""
+        result = self.hook("no-mistakes", ("refs/heads/fix/a", "refs/heads/fix/a"))
+        self.assertEqual((result.returncode, result.stderr), (1, (
+            "baseline: push to 'no-mistakes' refused: a branch goes through the gate, then to origin.\n"
+            "baseline: run the gate first: baseline gate\n"
+            "baseline: then push the same commit: git push origin <branch>\n")))
 
     def test_another_remote_is_refused_with_the_crew_flow(self):
         """Intent: issue #67 and BASE-46 part one-gate. The refusal names the crew flow's two steps, baseline gate and a push to origin."""
@@ -658,9 +657,6 @@ class Hook(Sandbox):
         env = {"BASELINE_HOME": str(self.tmp / "none")}
         direct = run(work, "git", "push", "origin", "HEAD:refs/heads/fix/a", env=env)
         self.assertIn("push of 'fix/a' to origin refused: no gate record for tree", direct.stderr)
-        run(work, "git", "remote", "add", "no-mistakes", str(remote))
-        gated = run(work, "git", "push", "no-mistakes", "HEAD:refs/heads/fix/a", env=env)
-        self.assertEqual(gated.returncode, 0, gated.stderr)
 
     def test_shim_fails_closed_when_the_baseline_copy_is_missing(self):
         work = make(self.tmp, "docs")
