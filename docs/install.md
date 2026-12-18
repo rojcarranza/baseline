@@ -64,11 +64,11 @@ They are `~/.baseline`, `baseline` in `~/.local/bin` or in `~/bin` in Git Bash, 
   Plain PowerShell and `cmd` are not supported.
 - The `baseline` command on your PATH and a copy of this project in `~/.baseline`, or the folder named by `BASELINE_HOME`.
   The install script sets up both (see [Install](#install)).
-- `baseline doctor` lists the eleven tools and the per-computer pieces as present or missing, names the Python and the shell it found, and warns about a WSL working copy on a Windows drive and about a lint tool that is a Windows program.
+- `baseline doctor` lists the ten tools and the per-computer pieces as present or missing, names the Python and the shell it found, and warns about a WSL working copy on a Windows drive and about a lint tool that is a Windows program.
   It installs nothing.
-  kun and vision are skills with no command, so doctor counts each one as present when `~/.claude/skills/<name>/SKILL.md` exists; the other nine are commands on your PATH.
+  kun and vision are skills with no command, so doctor counts each one as present when `~/.claude/skills/<name>/SKILL.md` exists; the other eight are commands on your PATH.
 
-The eleven tools are no-mistakes, backpass, kun, lavish-axi, quota-axi, chrome-devtools-axi, gh-axi, vision, treehouse, tasks-axi and cargo-llvm-cov.
+The ten tools are backpass, kun, lavish-axi, quota-axi, chrome-devtools-axi, gh-axi, vision, treehouse, tasks-axi and cargo-llvm-cov.
 Nine of them only need to be on the computer.
 backpass and vision also leave a file in a project, once the project can use it.
 

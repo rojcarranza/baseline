@@ -81,7 +81,7 @@
     "form": "report",
     "min_changed_percent": 100
   },
-  "tools": ["no-mistakes", "backpass", "kun", "lavish-axi", "quota-axi", "chrome-devtools-axi", "gh-axi", "vision", "treehouse", "tasks-axi", "cargo-llvm-cov"],
+  "tools": ["backpass", "kun", "lavish-axi", "quota-axi", "chrome-devtools-axi", "gh-axi", "vision", "treehouse", "tasks-axi", "cargo-llvm-cov"],
   "skill_tools": ["kun", "vision"],
   "gated_projects": {
     "agent-skills-work": {"checks": [
