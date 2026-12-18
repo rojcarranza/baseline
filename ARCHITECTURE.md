@@ -99,18 +99,11 @@ sequenceDiagram
 
 ```mermaid
 flowchart TD
-    push[git push] --> agent{NO_MISTAKES_GATE set?}
-    agent -->|yes| refuse
-    agent -->|no| where{in a gate<br/>run worktree?}
-    where -->|yes, push to a URL| step[the gate's push step<br/>reaches the project]
-    where -->|yes, to a named remote| refuse
-    where -->|no| remote{which remote?}
+    push[git push] --> remote{which remote?}
     remote -->|other| refuse[refused]
-    remote -->|no-mistakes| name{branch named<br/>type/topic?}
-    remote -->|origin| name
+    remote -->|origin| name{branch named<br/>type/topic?}
     name -->|no| refuse
-    name -->|yes, no-mistakes| gate[the owner's gate runs]
-    name -->|yes, origin| skip{tmp/ branch, or commit<br/>already on the default branch?}
+    name -->|yes| skip{tmp/ branch, or commit<br/>already on the default branch?}
     skip -->|yes| origin
     skip -->|no| owner{baseline proof-owner<br/>on the pushed commit: ci?}
     owner -->|yes| origin

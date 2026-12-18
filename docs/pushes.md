@@ -7,7 +7,6 @@ How a push reaches origin: the gate, its record, and the pushes the hook lets th
 `baseline gate` takes its lint from `baseline lint` and its tests from the profile, so no settings file for another tool is part of the standard.
 `baseline apply` writes none and `baseline check` reads none: the report is the same with a `.no-mistakes.yaml` in the project and without one.
 A settings file a project already holds stays as it is.
-The tool itself is an optional second opinion outside the app: run it by hand when you want an AI review of a change, and the hook still lets that push reach its remote.
 
 ## Pushes to origin
 
@@ -19,14 +18,13 @@ Where the profile names a `coverage_file` and the gate runs the full suite, a co
 Extra tests are for checks the picker and the test command do not reach, such as guard scripts; they always run, ci project included.
 A project whose ci owns the proof runs the picker and the extra tests, never `test_command`.
 It does not rebase and needs no intent file.
-The gate runs nothing of no-mistakes.
+The gate and the hook run and name no other tool.
 
 On a pass it writes a record named for the checked tree in the clone's shared git folder, under `baseline/gate-records`, so every linked worktree of the clone sees it.
 A second run at a tree with a record passes at once, and a commit that leaves the tree alone, such as a reworded message or a rebase onto the same files, keeps it.
 Every run appends one line to `baseline/gate.log` there: the time, the tree, the result (`pass`, `pass-recorded`, `fail` or `refused-dirty`) and the seconds each step took.
 The first run in a clone turns the push hook on, `core.hooksPath` set to `.githooks`, when the shim is there and the setting is unset.
 
-The shared hook lets a push reach the gate's remote, `no-mistakes`, as before: the owner's own pushes there only have their branch name checked.
 It lets a branch reach `origin` when its tip's tree has a record.
 Three pushes to `origin` need no record: a `tmp/<words>` branch, which the app pushes only to request checks, a commit of a project whose ci owns the proof (see [Who owns the proof](proof-owner.md)), and a commit already on origin's default branch, such as the dry run a task makes before its first edit (git runs the hook on `--dry-run`).
 Any other push to `origin` is refused, as is any other remote.
@@ -36,13 +34,6 @@ The baseline block's rule line says it: run `baseline gate`, then `git push orig
 `baseline check` shows a line that still starts a no-mistakes run or pushes to its remote as a gap on rule 19, with its file and line; apply leaves a plain push as written, because the words around it, such as "then PR" or "never origin", must change with it.
 A `gate_command` in the profile is no longer read, and rule 19 shows it as a gap.
 The quick check (rule 11) is the same run: the rule file names `baseline gate`.
-
-## Pushes from the gate
-
-The gate's run worktrees take their hooks from the gate's own hooks folder, not from `.githooks`, so `baseline apply` puts the shim there too.
-In a run worktree the shared hook lets only the gate's push step push: it pushes to the project's URL, never to a named remote.
-Every other push from a run worktree is refused, and so is any push while `NO_MISTAKES_GATE` is set, which the gate sets for each agent it starts.
-The push-hook rule shows a gap while the gate's hooks folder has no shim.
 
 ## Pushes from a shared clone
 

@@ -208,34 +208,6 @@ def shim_problem(p):
     return None
 
 
-def gate_hooks(p):
-    """The hooks folder of the gate behind the no-mistakes remote, or None when that remote is missing or not a local path."""
-    url = git(p.root, "config", "--get", "remote.no-mistakes.url", check=False).stdout.strip()
-    url = url.removeprefix("file://")
-    # A gate is a repository on this computer; a URL or host:path form names no folder apply can write to.
-    if not url or "://" in url or (":" in url.split("/")[0] and not os.path.isabs(url)):
-        return None
-    return (p.root / url).resolve() / "hooks"
-
-
-def gate_problem(p):
-    """Why the gate's run worktrees would push without the shared hook, or None when they would not."""
-    hooks = gate_hooks(p)
-    if hooks is None:
-        return None
-    if not hooks.is_dir():
-        return "the no-mistakes remote names no gate repository with a hooks folder"
-    # no-mistakes points each run worktree's hooks at this folder, so .githooks never runs there.
-    hook = hooks / "pre-push"
-    if not hook.is_file():
-        return "the gate's hooks folder has no pre-push, so its run worktrees push unguarded"
-    if hook.read_text(encoding="utf-8") != (HOME / "templates" / "pre-push.shim").read_text(encoding="utf-8"):
-        return "the gate's hooks folder holds a pre-push that is not the baseline shim"
-    if not os.access(hook, os.X_OK):
-        return "the gate's pre-push is not executable"
-    return None
-
-
 def _hook_fix(p, name, writes):
     """Who clears a problem with one shared hook: apply, unless the project's own hook is there or the shim only lacks
     the executable bit, which apply does not rewrite. writes says what apply does for the hook."""
@@ -252,22 +224,10 @@ def _shim_fix(p):
     return _hook_fix(p, "pre-push", "write the .githooks/pre-push shim and set core.hooksPath to .githooks")
 
 
-def _gate_fix(p):
-    hooks = gate_hooks(p)
-    hook = hooks / "pre-push"
-    if not hooks.is_dir():
-        return YOU, "repair the no-mistakes remote so it names a gate repository with a hooks folder, or remove it with git remote remove no-mistakes"
-    if hook.is_file() and "baseline" not in hook.read_text(encoding="utf-8"):
-        return YOU, "read the gate's own pre-push, then replace it with templates/pre-push.shim; apply never overwrites it"
-    return APPLY, "install the baseline shim as the gate's pre-push, executable"
-
-
 def _push_hook(p):
-    causes = [(GAP, problem, [fix(p)]) for problem, fix in ((shim_problem(p), _shim_fix), (gate_problem(p), _gate_fix)) if problem]
-    if causes:
-        return _verdict(causes, "")
-    if gate_hooks(p) is not None:
-        return PASS, ".githooks/pre-push set in this working copy and in the gate's hooks folder"
+    problem = shim_problem(p)
+    if problem:
+        return _verdict([(GAP, problem, [_shim_fix(p)])], "")
     return PASS, ".githooks/pre-push set in this working copy"
 
 
