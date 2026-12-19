@@ -31,6 +31,9 @@ SHARED = (
 TEST_FOLDERS = {"tests", "test", "__tests__", "spec", "specs", "testdata", "fixtures", "__fixtures__", "__mocks__", "e2e"}
 PLACEHOLDERS = ("{files}", "{dirs}", "{modules}", "{only}", "{classes}", "{tests}")
 EDITED_ROUNDS = 3
+# A change that edits more test files than this runs them apart in this many groups, not one run each: every run
+# pays the runner's full setup, so one run per file made a wide test edit cost hours.
+MAX_ALONE_RUNS = 10
 # Windows Python has no SIGHUP, no process groups and no /bin/sh, so runs there take their own path.
 WINDOWS = os.name == "nt"
 
@@ -272,9 +275,25 @@ def plan(project, settings, base):
         runs.append((label, fill(root, settings["run"], [t for t, _ in picked])))
     for number in range(2, EDITED_ROUNDS + 1) if edited else ():
         runs.append(("round %d of %d, edited tests" % (number, EDITED_ROUNDS), fill(root, settings["run"], edited)))
-    for test in edited:
-        runs.append(("alone, " + test, fill(root, settings["run"], [test])))
+    if len(edited) <= MAX_ALONE_RUNS:
+        for test in edited:
+            runs.append(("alone, " + test, fill(root, settings["run"], [test])))
+    else:
+        lines.append("tests: %d edited tests run apart in %d groups, not one by one" % (len(edited), MAX_ALONE_RUNS))
+        for number, group in enumerate(_groups(edited, MAX_ALONE_RUNS), 1):
+            runs.append(("apart, group %d of %d" % (number, MAX_ALONE_RUNS), fill(root, settings["run"], group)))
     return lines, runs
+
+
+def _groups(items, count):
+    """Split items, in order, into count runs of near-equal size (the first ones one longer)."""
+    size, extra = divmod(len(items), count)
+    groups, start = [], 0
+    for number in range(count):
+        end = start + size + (1 if number < extra else 0)
+        groups.append(items[start:end])
+        start = end
+    return groups
 
 
 def execute(root, runs, budget, out):
