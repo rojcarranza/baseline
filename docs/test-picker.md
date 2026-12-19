@@ -10,6 +10,7 @@ It reads the `picker` block from that default branch, so a change cannot loosen 
 A broken `picker` block on the branch still stops the branch's own run, so it never reaches the default branch.
 
 - **Edited tests** run three times in all, then each one alone once, so a test never leans on another test's setup.
+  A change that edits more than 10 test files runs them apart in 10 groups of near-equal size instead, so one wide test edit costs 13 runs, not one per file.
 - **Tests that read a changed file** run once.
   A test reads a file when its text names the file's path, its file name, or its name without the extension as a whole word.
   A Go test also reads every file of its own package, and a Java test named like a class (`OrderServiceTest`, `OrderServiceIT`) reads that class.
