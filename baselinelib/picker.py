@@ -271,29 +271,19 @@ def plan(project, settings, base):
     else:
         lines.append("tests: picked %d of %d test files" % (len(picked), total))
         lines += ["  %s: %s" % pair for pair in picked]
-        label = "round 1 of %d, edited and reading tests" % EDITED_ROUNDS if edited else "once"
+        wide = len(edited) > MAX_ALONE_RUNS
+        label = "round 1 of %d, edited and reading tests" % EDITED_ROUNDS if edited and not wide else "once"
         runs.append((label, fill(root, settings["run"], [t for t, _ in picked])))
+    if edited and len(edited) > MAX_ALONE_RUNS:
+        # A wide test edit runs once: the repeat rounds and the apart groups each reran the whole picked
+        # set and cost hours of gate time without reaching a test the first run had not.
+        lines.append("tests: %d edited tests (more than %d) run once together, with no repeat rounds or apart runs" % (len(edited), MAX_ALONE_RUNS))
+        return lines, runs
     for number in range(2, EDITED_ROUNDS + 1) if edited else ():
         runs.append(("round %d of %d, edited tests" % (number, EDITED_ROUNDS), fill(root, settings["run"], edited)))
-    if len(edited) <= MAX_ALONE_RUNS:
-        for test in edited:
-            runs.append(("alone, " + test, fill(root, settings["run"], [test])))
-    else:
-        lines.append("tests: %d edited tests run apart in %d groups, not one by one" % (len(edited), MAX_ALONE_RUNS))
-        for number, group in enumerate(_groups(edited, MAX_ALONE_RUNS), 1):
-            runs.append(("apart, group %d of %d" % (number, MAX_ALONE_RUNS), fill(root, settings["run"], group)))
+    for test in edited:
+        runs.append(("alone, " + test, fill(root, settings["run"], [test])))
     return lines, runs
-
-
-def _groups(items, count):
-    """Split items, in order, into count runs of near-equal size (the first ones one longer)."""
-    size, extra = divmod(len(items), count)
-    groups, start = [], 0
-    for number in range(count):
-        end = start + size + (1 if number < extra else 0)
-        groups.append(items[start:end])
-        start = end
-    return groups
 
 
 def execute(root, runs, budget, out):
