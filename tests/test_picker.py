@@ -188,31 +188,28 @@ class EditedTestRounds(Picker):
         self.assertIn("tests: 5 runs passed in ", result.stdout)
         self.assertEqual(result.returncode, 0)
 
-    def test_a_wide_test_edit_runs_apart_in_ten_groups_not_one_run_per_file(self):
+    def test_a_wide_test_edit_runs_the_picked_tests_once(self):
         # The case that cost hours: a change edited 164 of 175 test files and got 167 runs. Twelve files show the same cap.
-        names = ["t%02d" % n for n in range(12)]
-        files = {"tests/test_%s.py" % n: "import unittest\n\n\nclass T(unittest.TestCase):\n    def test_ok(self):\n        pass\n"
-                 for n in names}
+        out = self.wide_plan(12)
+        everything = " ".join("tests.test_t%02d" % n for n in range(12))
+        self.assertEqual([l for l in out if l.startswith(("tests: 12 edited", "would run"))], [
+            "tests: 12 edited tests (more than 10) run once together, with no repeat rounds or apart runs",
+            "would run once: python3 -m unittest " + everything])
+
+    def test_ten_edited_tests_still_run_three_rounds_then_each_alone(self):
+        out = self.wide_plan(10)
+        everything = " ".join("tests.test_t%02d" % n for n in range(10))
+        self.assertEqual([l for l in out if l.startswith("would run")],
+                         ["would run round %d of 3, %s: python3 -m unittest %s" % (n, "edited and reading tests" if n == 1 else "edited tests", everything)
+                          for n in (1, 2, 3)]
+                         + ["would run alone, tests/test_t%02d.py: python3 -m unittest tests.test_t%02d" % (n, n) for n in range(10)])
+
+    def wide_plan(self, count):
+        files = {"tests/test_t%02d.py" % n: "import unittest\n\n\nclass T(unittest.TestCase):\n    def test_ok(self):\n        pass\n"
+                 for n in range(count)}
         work = self.project({**PYTHON, **files}, PYTHON_PICKER)
         self.change(work, {path: text + "\n" for path, text in files.items()})
-        out = baseline(work, "tests", "--list").stdout.splitlines()
-        everything = " ".join("tests.test_" + n for n in names)
-        self.assertEqual([l for l in out if "apart" in l or l.startswith("would run round")], [
-            "tests: 12 edited tests run apart in 10 groups, not one by one",
-            "would run round 1 of 3, edited and reading tests: python3 -m unittest " + everything,
-            "would run round 2 of 3, edited tests: python3 -m unittest " + everything,
-            "would run round 3 of 3, edited tests: python3 -m unittest " + everything,
-            "would run apart, group 1 of 10: python3 -m unittest tests.test_t00 tests.test_t01",
-            "would run apart, group 2 of 10: python3 -m unittest tests.test_t02 tests.test_t03",
-            "would run apart, group 3 of 10: python3 -m unittest tests.test_t04",
-            "would run apart, group 4 of 10: python3 -m unittest tests.test_t05",
-            "would run apart, group 5 of 10: python3 -m unittest tests.test_t06",
-            "would run apart, group 6 of 10: python3 -m unittest tests.test_t07",
-            "would run apart, group 7 of 10: python3 -m unittest tests.test_t08",
-            "would run apart, group 8 of 10: python3 -m unittest tests.test_t09",
-            "would run apart, group 9 of 10: python3 -m unittest tests.test_t10",
-            "would run apart, group 10 of 10: python3 -m unittest tests.test_t11"])
-        self.assertEqual(len([l for l in out if l.startswith("would run")]), 13)
+        return baseline(work, "tests", "--list").stdout.splitlines()
 
     def test_a_failed_round_stops_the_rest_with_no_retry(self):
         work = self.project(PYTHON, PYTHON_PICKER)
