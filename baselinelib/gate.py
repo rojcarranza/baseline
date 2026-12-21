@@ -5,11 +5,10 @@ of a clone sees it, a rebase or an amend that leaves the tree alone keeps it, an
 tree passes at once. hooks/pre-push reads the same folder: keep RECORDS equal to the path it checks.
 """
 import os
-import subprocess
 import time
 from pathlib import Path
 
-from . import checks, coverage, lint
+from . import checks, coverage, gatelock, lint
 from .project import HOME, UsageError, git
 
 RECORDS = "baseline/gate-records"
@@ -82,8 +81,7 @@ def _cover(p, started):
     refuses = coverage.form(p) == "refuse"
     lines, problem = [], None
     if has_command:
-        result = subprocess.run(["sh", "-c", command], cwd=p.root, capture_output=True, text=True,
-                                stdin=subprocess.DEVNULL, env=_env(), check=False)
+        result = gatelock.shell(command, p.root, _env())
         if result.returncode != 0:
             problem = "`%s` exited %d" % (command, result.returncode)
             lines += (result.stdout + result.stderr).splitlines()[-TAIL:]
@@ -108,8 +106,7 @@ def _tests(p):
     env = _env()
     code, shown = 0, []
     for command in commands:
-        result = subprocess.run(["sh", "-c", command], cwd=p.root, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                                stdin=subprocess.DEVNULL, env=env, check=False)
+        result = gatelock.shell(command, p.root, env)
         if result.returncode != 0:
             code = 1
             tail = (result.stdout + result.stderr).splitlines()[-TAIL:]
@@ -131,43 +128,61 @@ def run(p, out):
         _write_log(common, tree, "pass-recorded", [])
         out("gate: passed at once: tree %s has a record from an earlier run" % tree)
         return 0
+    lock = gatelock.lock_path(p.root)
+    older = gatelock.take(lock)
+    if older is not None:
+        out("gate: stopped the older run (pid %d) in this working copy" % older)
     seconds, failed = [], []
-    wall = time.time()
-    steps = [("lint", _lint), ("tests", _tests), ("cover", lambda project: _cover(project, wall))]
-    for name, step in steps:
-        if name == "cover" and failed:
-            continue
-        started = time.monotonic()
-        result = step(p)
-        if result is None:
-            continue
-        code, lines = result
-        seconds.append((name, time.monotonic() - started))
-        status = "none" if code is None else "pass" if code == 0 else "FAIL"
-        out("%-6s %s (%.1f s)" % (name, status, seconds[-1][1]))
-        if code is None:
-            lines = ["  " + l for l in lines]
-        elif code != 0:
-            failed.append(name)
-            lines = ["  " + l for l in lines]
-        elif name == "cover":
-            lines = ["  " + l for l in lines]
-        else:
-            lines = []
-        for line in lines:
-            out(line)
-    # A step that rewrote a tracked file leaves a tree that never passed as committed, so no record names it.
-    changed = git(p.root, "status", "--porcelain", "--untracked-files=no").stdout.splitlines()
-    if changed and not failed:
-        failed.append("changed tracked files (%s)" % ", ".join(l[3:] for l in changed))
-    if failed:
-        _write_log(common, tree, "fail", seconds)
-        out("gate: failed: %s; no record written" % ", ".join(failed))
-        out("next: fix each failure, commit, then run baseline gate again")
+    try:
+        wall = time.time()
+        steps = [("lint", _lint), ("tests", _tests), ("cover", lambda project: _cover(project, wall))]
+        for name, step in steps:
+            if name == "cover" and failed:
+                continue
+            started = time.monotonic()
+            result = step(p)
+            if result is None:
+                continue
+            code, lines = result
+            seconds.append((name, time.monotonic() - started))
+            status = "none" if code is None else "pass" if code == 0 else "FAIL"
+            out("%-6s %s (%.1f s)" % (name, status, seconds[-1][1]))
+            if code is None:
+                lines = ["  " + l for l in lines]
+            elif code != 0:
+                failed.append(name)
+                lines = ["  " + l for l in lines]
+            elif name == "cover":
+                lines = ["  " + l for l in lines]
+            else:
+                lines = []
+            for line in lines:
+                out(line)
+        # A step that rewrote a tracked file leaves a tree that never passed as committed, so no record names it.
+        changed = git(p.root, "status", "--porcelain", "--untracked-files=no").stdout.splitlines()
+        if changed and not failed:
+            failed.append("changed tracked files (%s)" % ", ".join(l[3:] for l in changed))
+        if failed:
+            _write_log(common, tree, "fail", seconds)
+            out("gate: failed: %s; no record written" % ", ".join(failed))
+            out("next: fix each failure, commit, then run baseline gate again")
+            return 1
+        record.parent.mkdir(parents=True, exist_ok=True)
+        record.write_text("passed %s\n" % _stamp())
+        _write_log(common, tree, "pass", seconds)
+        out("gate: passed; record written for tree %s" % tree)
+        out("next: git push origin <branch>")
+        return 0
+    except gatelock.Stopped:
+        _write_log(common, tree, "stopped", seconds)
+        out("gate: stopped: a newer run or baseline gate --stop ended this run; no record written")
         return 1
-    record.parent.mkdir(parents=True, exist_ok=True)
-    record.write_text("passed %s\n" % _stamp())
-    _write_log(common, tree, "pass", seconds)
-    out("gate: passed; record written for tree %s" % tree)
-    out("next: git push origin <branch>")
+    finally:
+        gatelock.release(lock)
+
+
+def stop(p, out):
+    """baseline gate --stop: end the run in this working copy, and only this one."""
+    pid = gatelock.stop(gatelock.lock_path(p.root))
+    out("gate: stopped the run (pid %d) in this working copy" % pid if pid is not None else "gate: no run in this working copy")
     return 0

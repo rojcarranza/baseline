@@ -35,7 +35,7 @@ commands:
                               (apply writes it, the profile needs a fact, or you decide), the figure as N of M and a
                               percent, and the first step; runs no lint or test and changes nothing; exit 1 when a gap exists
   apply [project]             write and commit the missing pieces on the current branch, or on a new chore/baseline-setup from the default branch or a detached head; never pushes; a second run changes nothing
-  gate [project]              the one run before a push: refuses uncommitted changes, then runs lint and the test entry on the committed tree, lists every failure, and on a pass writes a record for the tree that the push hook reads; a second run at the same tree passes at once
+  gate [--stop] [project]     the one run before a push: refuses uncommitted changes, then runs lint and the test entry on the committed tree, lists every failure, and on a pass writes a record for the tree that the push hook reads; a second run at the same tree passes at once; one run per working copy, so a new run stops the older one there, and --stop stops that copy's run and nothing else
   lint [--fix] [project]      run every lint step in the profile and the baseline's searches, size and scan included; list every failure; exit 1 when a finding is new or a list grew; --fix splits doc lines with more than one sentence in each doc that fails
   coverage [--base=<ref>] [project]
                               list the lines the change adds or edits that no test runs, from the coverage file the profile names; a ci workflow runs it after the test entry; prints totals and never gates on them; a note and exit 0 when it cannot measure
@@ -69,7 +69,7 @@ SUMMARY = (
     "rule file: rules true everywhere stay in your personal rule file; project-only rules and the upkeep note stay in AGENTS.md",
 )
 
-ALLOWED_FLAGS = {"check": {"--github"}, "compliance": {"--github"}, "readme": {"--write"}, "lint": {"--fix"}, "tests": {"--list"}, "guard": {"--write"}}
+ALLOWED_FLAGS = {"check": {"--github"}, "compliance": {"--github"}, "readme": {"--write"}, "gate": {"--stop"}, "lint": {"--fix"}, "tests": {"--list"}, "guard": {"--write"}}
 
 
 def _split(args):
@@ -164,7 +164,7 @@ def main(argv, out=print):
             if command == "apply":
                 return apply.run(project, out)
             if command == "gate":
-                return gate.run(project, out)
+                return gate.stop(project, out) if "--stop" in flags else gate.run(project, out)
             if command == "lint":
                 return lint.run(project, out, "--fix" in flags)
             if command == "coverage":
