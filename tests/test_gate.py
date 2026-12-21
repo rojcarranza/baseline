@@ -7,10 +7,12 @@ clone that has the shim. The hook lets a branch reach origin when its tip's tree
 Every expected line is typed by hand from the rule list's wording.
 """
 import json
+import os
 import re
 import subprocess
 import sys
 import time
+import unittest
 from pathlib import Path
 
 from tests import test_baseline as base
@@ -179,6 +181,7 @@ class Gate(base.Sandbox):
         self.assertFalse((self.common_path(work) / "baseline" / "gate-records" / self.tree(work)).exists())
 
 
+@unittest.skipIf(os.name == "nt", "the gate lock needs ps and process groups, so Windows takes none")
 class GateLock(base.Sandbox):
     """Intent: one gate per working copy, so a new run stops the older one there, and `baseline gate --stop` stops only that copy's run."""
 
