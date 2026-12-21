@@ -7,11 +7,16 @@ clone that has the shim. The hook lets a branch reach origin when its tip's tree
 Every expected line is typed by hand from the rule list's wording.
 """
 import json
+import os
 import re
+import subprocess
+import sys
+import time
+import unittest
 from pathlib import Path
 
 from tests import test_baseline as base
-from tests.fixtures import ROOT, baseline, counted, make, run, suite_runs
+from tests.fixtures import ROOT, baseline, clean_environ, counted, make, run, suite_runs
 
 
 class Gate(base.Sandbox):
@@ -174,3 +179,72 @@ class Gate(base.Sandbox):
         self.assertEqual(result.returncode, 1)
         self.assertIn("gate: failed: changed tracked files (README.md); no record written", result.stdout.splitlines())
         self.assertFalse((self.common_path(work) / "baseline" / "gate-records" / self.tree(work)).exists())
+
+
+@unittest.skipIf(os.name == "nt", "the gate lock needs ps and process groups, so Windows takes none")
+class GateLock(base.Sandbox):
+    """Intent: one gate per working copy, so a new run stops the older one there, and `baseline gate --stop` stops only that copy's run."""
+
+    tree, common, common_path, log = Gate.tree, Gate.common, Gate.common_path, Gate.log
+    SLOW = "echo started >> %s; sleep %s"
+
+    def slow_copy(self, parent, seconds="60"):
+        work, _ = counted(parent)
+        marker = parent / "started"
+        profile = json.loads((work / ".baseline" / "profile.json").read_text())
+        profile["test_command"] = self.SLOW % (marker.as_posix(), seconds)
+        (work / ".baseline" / "profile.json").write_text(json.dumps(profile))
+        run(work, "git", "add", "-A")
+        run(work, "git", "commit", "-qm", "chore: slow tests")
+        return work, marker
+
+    def start(self, work, *args):
+        return subprocess.Popen([sys.executable, "-I", "-B", str(ROOT / "bin" / "baseline"), "gate", *args], cwd=work,  # baseline:allow-test-process: a run that must still be alive when the second command starts
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=clean_environ())  # baseline:allow-test-process: same run
+
+    def wait_for(self, marker, lines):
+        end = time.time() + 30
+        while time.time() < end:
+            if marker.exists() and len(marker.read_text().splitlines()) >= lines:
+                return
+            time.sleep(0.05)  # baseline:allow-test-sleep: polls for the test entry's first line
+        self.fail("the test entry did not start")
+
+    def test_a_new_run_stops_the_older_one_in_the_same_copy(self):
+        work, marker = self.slow_copy(self.tmp)
+        older = self.start(work)
+        self.wait_for(marker, 1)
+        newer = self.start(work)
+        stdout, _ = older.communicate(timeout=30)
+        self.assertEqual(older.returncode, 1)
+        self.assertEqual(stdout.splitlines()[-1],
+                         "gate: stopped: a newer run or baseline gate --stop ended this run; no record written")
+        self.wait_for(marker, 2)
+        self.assertIsNone(newer.poll())
+        self.assertEqual(baseline(work, "gate", "--stop").stdout, "gate: stopped the run (pid %d) in this working copy\n" % newer.pid)
+        newer.communicate(timeout=30)
+        self.assertFalse((self.common_path(work) / "baseline" / "gate-records" / self.tree(work)).exists())
+        self.assertIn("result=stopped", self.log(work)[0])
+
+    def test_stop_ends_only_the_run_in_its_own_copy(self):
+        work, marker = self.slow_copy(self.tmp)
+        other = self.tmp / "second"
+        run(work, "git", "worktree", "add", "-q", "-b", "inf/second", str(other), "chore/baseline-setup")
+        first, second = self.start(work), self.start(other)
+        self.wait_for(marker, 2)
+        self.assertEqual(baseline(other, "gate", "--stop").returncode, 0)
+        second.communicate(timeout=30)
+        self.assertIsNone(first.poll())
+        self.assertEqual(baseline(other, "gate", "--stop").stdout, "gate: no run in this working copy\n")
+        baseline(work, "gate", "--stop")
+        first.communicate(timeout=30)
+        self.assertEqual((first.returncode, second.returncode), (1, 1))
+
+    def test_stop_ends_the_tests_the_run_started(self):
+        work, marker = self.slow_copy(self.tmp, "61.7")
+        run_ = self.start(work)
+        self.wait_for(marker, 1)
+        baseline(work, "gate", "--stop")
+        run_.communicate(timeout=30)
+        probe = run(work, "pgrep", "-f", "sleep 61.7")
+        self.assertEqual(probe.stdout.strip(), "")
