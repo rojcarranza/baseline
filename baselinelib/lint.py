@@ -8,10 +8,9 @@ import os
 import posixpath
 import re
 import shlex
-import subprocess
 from pathlib import Path
 
-from . import scan, size
+from . import gatelock, scan, size
 from .project import UsageError, write_lf
 
 LIST_FILE = ".baseline-lint-known"
@@ -520,8 +519,7 @@ def run_steps(project):
     files = set(project.files())
     found, broken = [], []
     for name, command in lint_steps(project):
-        result = subprocess.run(["sh", "-c", command], cwd=project.root, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                                stdin=subprocess.DEVNULL, check=False)
+        result = gatelock.shell(command, project.root)
         if result.returncode == 0:
             continue
         output = (result.stdout + result.stderr).splitlines()
