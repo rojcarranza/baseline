@@ -1,19 +1,19 @@
 """gated: the projects whose push guard runs checks before a push, and each one's checks, from this computer's gated.json.
 
-The list is the owner's own, so it lives in the baseline folder on each computer and never in the public rules.
-The push guards in both dotfiles projects read this instead of keeping their own list,
+The list is the owner's own, so it lives in the baseline config folder on each computer, beside the watch list, and never in the public rules.
+A push guard can ask for it here instead of keeping its own list,
 so the output is for a program: names one per line, or one JSON list of words per line.
 """
 import json
 
-from .doctor import baseline_home
+from .fleet import config_dir
 
 FILE = "gated.json"
 
 
 def load():
     """The object in gated.json, {name: {"checks": [...]}}, or {} when the file is absent; a ValueError names a file that is not valid JSON."""
-    path = baseline_home() / FILE
+    path = config_dir() / FILE
     if not path.is_file():
         return {}
     try:
@@ -43,7 +43,7 @@ def run(repo, out):
         gated = projects(load())
     except ValueError as error:
         out("error: %s: %s" % (FILE, error))
-        out("next: fix %s in %s; no push guard can read it until then" % (FILE, baseline_home()))
+        out("next: fix %s in %s; no push guard can read it until then" % (FILE, config_dir()))
         return 2
     if repo is None:
         for name in sorted(gated):
@@ -51,7 +51,7 @@ def run(repo, out):
         return 0
     if repo not in gated:
         out("%s is not a gated project; gated: %s" % (repo, ", ".join(sorted(gated))))
-        out("next: a project gets push checks from an entry in %s" % (baseline_home() / FILE))
+        out("next: a project gets push checks from an entry in %s" % (config_dir() / FILE))
         return 1
     for argv in gated[repo]:
         out(json.dumps(argv))

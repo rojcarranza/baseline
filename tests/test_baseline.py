@@ -536,7 +536,7 @@ class Doctor(Sandbox):
 class Gated(Sandbox):
     """Intent: the push guards read the gated projects and their checks from baseline, and the public rules name no project.
 
-    The list lives in gated.json in the baseline folder of each computer; these projects are made-up names.
+    The list lives in gated.json in the baseline config folder of each computer, beside the watch list; these projects are made-up names.
     """
 
     def setUp(self):
@@ -546,15 +546,16 @@ class Gated(Sandbox):
             "beta": {"checks": [["go", "vet", "./..."], ["sh", "-c", "go run ./tools/gendocs && git diff --exit-code docs"]]},
             "gamma": {"checks": [["make", "lint", "test"]]},
         }
-        self.home = self.tmp / "baseline-home"
-        self.home.mkdir()
+        self.config = self.tmp / "config"
+        self.home = self.config / "baseline"
+        self.home.mkdir(parents=True)
         self.write(self.gated_projects)
 
     def write(self, data):
         (self.home / "gated.json").write_text(data if isinstance(data, str) else json.dumps(data))
 
     def gated(self, *args):
-        return baseline(self.tmp, "gated", *args, env={"BASELINE_HOME": str(self.home)})
+        return baseline(self.tmp, "gated", *args, env={"XDG_CONFIG_HOME": str(self.config)})
 
     def test_the_public_rules_name_no_gated_project(self):
         self.assertNotIn("gated_projects", load_rules())

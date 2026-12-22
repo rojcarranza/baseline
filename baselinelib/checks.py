@@ -232,8 +232,9 @@ def _push_hook(p):
 
 
 # --no-verify skips the push hook, so the agent may not pass it in any position; the hook decides every other push.
-# Git accepts any unambiguous prefix of a long option, so --no-veri skips the hook as well: the entry stops at --no-v,
-# the shortest prefix no other git push option shares, and the trailing * covers every longer one.
+# Git accepts any unambiguous prefix of a long option, so --no-veri skips the hook as well: the entry stops at --no-v
+# and the trailing * covers every longer one. Git rejects --no-v, --no-ve and --no-ver as ambiguous with --no-verbose
+# (--no-veri is the shortest form it takes), so the entry errs broad and also refuses git push --no-verbose.
 # No spaces around the flag: a live Claude Code session let `git push origin x --no-verify` through
 # Bash(git push * --no-verify *), whose trailing " *" needs more text after the flag.
 PUSH_DENY = "Bash(git push *--no-v*)"
