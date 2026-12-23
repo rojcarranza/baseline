@@ -30,7 +30,7 @@ Each output names the next step.
    Not yet means the rule applies later, such as a vision file after about 30 merged pull requests.
    In a terminal the rows are grouped by status, gaps last and just above the summary, with a long message wrapped under its own row; through a pipe, as an agent reads it, each rule keeps its one line.
 4. **It adds.**
-   On a new branch, never pushed: `AGENTS.md` with the baseline block, a one-line `CLAUDE.md`, `.githooks/pre-push`, a deny rule that keeps the agent from skipping the push hook with `git push --no-verify` in any position (the blanket `Bash(git push:*)` it wrote before is removed; a project's own entries stay), `.env` in `.gitignore`, the list of code files already over 900 lines and the list of today's lint findings.
+   On a new branch, never pushed: `AGENTS.md` with the baseline block, a one-line `CLAUDE.md`, `.githooks/pre-push`, a deny rule that keeps the agent from skipping the push hook with `git push --no-verify` in any position, shortened forms such as `--no-veri` included (the blanket `Bash(git push:*)` and the full-word `Bash(git push *--no-verify*)` it wrote before are replaced; a project's own entries stay), `.env` in `.gitignore`, the list of code files already over 900 lines and the list of today's lint findings.
    A project's own `CLAUDE.md` moves into `AGENTS.md` with its history kept.
    Outside the branch, it sets the hook folder in the working copy.
    It writes no gate settings file, and it never changes one a project already holds.

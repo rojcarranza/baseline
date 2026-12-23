@@ -14,7 +14,7 @@ skills/baseline/SKILL.md   the agent's contract
 bin/baseline               the program's entry point
 install.sh                 installs and updates the copy, the command, the skill and the daily refresh
 baselinelib/               checks, apply, lint, coverage, doctor, fleet, gated, scanner, size check, test picker
-rules/rules.json           the rule list, the seven working rules, the tool list, the gated projects
+rules/rules.json           the rule list, the seven working rules, the tool list
 rules/test-rules.md        the test rules every project's rule file points to
 hooks/pre-push             the shared hook the project shims point to
 hooks/commit-msg           a work project's shared Jira-key hook

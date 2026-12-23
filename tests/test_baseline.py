@@ -293,14 +293,32 @@ class Apply(Sandbox):
         run(work, "git", "add", "-A")
         run(work, "git", "commit", "-qm", "chore: agent settings")
         agent_no_push = lambda: next(l for l in baseline(work, "check").stdout.splitlines() if " agent-no-push " in l)
-        self.assertEqual(agent_no_push(), "GAP       4 agent-no-push    deny rule Bash(git push:*) blocks every push: narrow the deny rule to Bash(git push *--no-verify*)")
-        self.assertEqual(fix_lines(work, "agent-no-push"), ["apply: narrow the deny rule to Bash(git push *--no-verify*)"])
+        self.assertEqual(agent_no_push(), "GAP       4 agent-no-push    deny rule Bash(git push:*) blocks every push: narrow the deny rule to Bash(git push *--no-v*)")
+        self.assertEqual(fix_lines(work, "agent-no-push"), ["apply: narrow the deny rule to Bash(git push *--no-v*)"])
         baseline(work, "apply")
         self.assertEqual(json.loads((work / ".claude" / "settings.json").read_text()), {"permissions": {
             "allow": ["Bash(ls:*)"],
-            "deny": ["Bash(git push origin:*)", "Bash(git push *--no-verify*)"]}})
+            "deny": ["Bash(git push origin:*)", "Bash(git push *--no-v*)"]}})
         self.assertEqual(agent_no_push(), "PASS      4 agent-no-push    agent deny rule for git push --no-verify")
         self.assertEqual(baseline(work, "apply").stdout.splitlines()[0], "nothing to do: every piece apply writes is already in place")
+
+    def test_apply_replaces_the_full_word_push_deny_that_let_shortened_flags_through(self):
+        """Intent: the captain asked that the deny rule also refuse git's shortened forms such as --no-veri.
+
+        An earlier apply wrote Bash(git push *--no-verify*); git accepts --no-veri, which that entry does not match.
+        """
+        work = make(self.tmp, "docs")
+        (work / ".claude").mkdir()
+        (work / ".claude" / "settings.json").write_text(json.dumps({"permissions": {
+            "deny": ["Bash(git push *--no-verify*)", "Bash(git push origin:*)"]}}))
+        run(work, "git", "add", "-A")
+        run(work, "git", "commit", "-qm", "chore: agent settings")
+        agent_no_push = lambda: next(l for l in baseline(work, "check").stdout.splitlines() if " agent-no-push " in l)
+        self.assertEqual(agent_no_push(), "GAP       4 agent-no-push    deny rule Bash(git push *--no-verify*) lets git's shortened forms such as --no-veri through: replace it with Bash(git push *--no-v*)")
+        baseline(work, "apply")
+        self.assertEqual(json.loads((work / ".claude" / "settings.json").read_text()), {"permissions": {
+            "deny": ["Bash(git push origin:*)", "Bash(git push *--no-v*)"]}})
+        self.assertTrue(agent_no_push().startswith("PASS"))
 
     def test_projects_own_pre_push_hook_is_never_replaced(self):
         work = make(self.tmp, "purity-armor")
@@ -516,50 +534,72 @@ class Doctor(Sandbox):
 
 
 class Gated(Sandbox):
-    """Intent: the push guards in both dotfiles projects read the gated projects and their checks from here.
+    """Intent: the push guards read the gated projects and their checks from baseline, and the public rules name no project.
 
-    The list was seeded from the guards' own lists: the four on the Mac and ai-account-switcher, which
-    only the Linux guard had. agent-skills-work no longer has test_idea_to_project, so its check names two files.
+    The list lives in gated.json in the baseline config folder of each computer, beside the watch list; these projects are made-up names.
     """
 
+    def setUp(self):
+        super().setUp()
+        self.gated_projects = {
+            "alpha": {"checks": [["python3", "-m", "unittest", "test_one"], ["python3", "tools/sync.py", "--check"]]},
+            "beta": {"checks": [["go", "vet", "./..."], ["sh", "-c", "go run ./tools/gendocs && git diff --exit-code docs"]]},
+            "gamma": {"checks": [["make", "lint", "test"]]},
+        }
+        self.config = self.tmp / "config"
+        self.home = self.config / "baseline"
+        self.home.mkdir(parents=True)
+        self.write(self.gated_projects)
+
+    def write(self, data):
+        (self.home / "gated.json").write_text(data if isinstance(data, str) else json.dumps(data))
+
+    def gated(self, *args):
+        return baseline(self.tmp, "gated", *args, env={"XDG_CONFIG_HOME": str(self.config)})
+
+    def test_the_public_rules_name_no_gated_project(self):
+        self.assertNotIn("gated_projects", load_rules())
+
     def test_names_the_gated_projects_one_per_line(self):
-        result = baseline(self.tmp, "gated")
-        self.assertEqual((result.returncode, result.stdout),
-                         (0, "agent-skills-work\nai-account-switcher\nbam\ncali\nworship-lineup\n"))
+        result = self.gated()
+        self.assertEqual((result.returncode, result.stdout), (0, "alpha\nbeta\ngamma\n"))
 
     def test_a_gated_repo_prints_each_check_as_one_json_list_of_words(self):
-        result = baseline(self.tmp, "gated", "agent-skills-work")
+        result = self.gated("alpha")
         self.assertEqual(result.returncode, 0)
         self.assertEqual([json.loads(line) for line in result.stdout.splitlines()], [
-            ["python3", "-m", "unittest", "test_install", "test_skills"],
-            ["python3", "tools/sync_shared.py", "--check"]])
+            ["python3", "-m", "unittest", "test_one"],
+            ["python3", "tools/sync.py", "--check"]])
 
     def test_a_shell_check_stays_one_word(self):
-        lines = baseline(self.tmp, "gated", "bam").stdout.splitlines()
-        self.assertEqual(json.loads(lines[2]), ["sh", "-c", "go run ./tools/gendocs && git diff --exit-code docs/cli"])
+        lines = self.gated("beta").stdout.splitlines()
+        self.assertEqual(json.loads(lines[1]), ["sh", "-c", "go run ./tools/gendocs && git diff --exit-code docs"])
 
     def test_a_repo_that_is_not_gated_exits_1_and_names_the_gated_ones(self):
-        result = baseline(self.tmp, "gated", "praiselineup")
+        result = self.gated("delta")
         self.assertEqual((result.returncode, result.stdout), (1, (
-            "praiselineup is not a gated project; gated: agent-skills-work, ai-account-switcher, bam, cali, worship-lineup\n"
-            "next: a project gets push checks from an entry under gated_projects in rules/rules.json\n")))
+            "delta is not a gated project; gated: alpha, beta, gamma\n"
+            "next: a project gets push checks from an entry in %s\n" % (self.home / "gated.json"))))
 
     def test_two_repo_names_are_a_usage_error(self):
-        result = baseline(self.tmp, "gated", "bam", "cali")
+        result = self.gated("alpha", "beta")
         self.assertEqual((result.returncode, result.stdout.splitlines()[0]), (2, "error: gated takes at most one repo name"))
 
     def test_a_check_written_as_one_string_is_refused_for_every_repo(self):
-        copy = self.tmp / "copy"
-        shutil.copytree(ROOT, copy, ignore=shutil.ignore_patterns(".git", "__pycache__"))
-        rules = json.loads((copy / "rules" / "rules.json").read_text())
-        rules["gated_projects"]["bam"]["checks"][0] = "go vet ./..."
-        (copy / "rules" / "rules.json").write_text(json.dumps(rules))
-        for args in (("gated",), ("gated", "cali")):
+        self.write({**self.gated_projects, "beta": {"checks": ["go vet ./..."]}})
+        for args in ((), ("gamma",)):
             with self.subTest(args=args):
-                result = run(self.tmp, sys.executable, "-I", "-B", str(copy / "bin" / "baseline"), *args)
+                result = self.gated(*args)
                 self.assertEqual((result.returncode, result.stdout), (2, (
-                    "error: rules/rules.json: gated project 'bam' needs checks: a list of commands, each a list of words\n"
-                    "next: fix gated_projects in rules/rules.json; no push guard can read it until then\n")))
+                    "error: gated.json: gated project 'beta' needs checks: a list of commands, each a list of words\n"
+                    "next: fix gated.json in %s; no push guard can read it until then\n" % self.home)))
+
+    def test_a_computer_with_no_gated_json_exits_2_with_the_file_to_write(self):
+        (self.home / "gated.json").unlink()
+        result = self.gated()
+        self.assertEqual((result.returncode, result.stdout), (2, (
+            "error: gated.json: no gated projects are listed\n"
+            "next: fix gated.json in %s; no push guard can read it until then\n" % self.home)))
 
 
 class NoCommand(Sandbox):

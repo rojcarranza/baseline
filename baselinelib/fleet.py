@@ -13,11 +13,16 @@ class Refused(Exception):
     """A request the list cannot honor; it is reported on its own line and exits 1, leaving the list as it was."""
 
 
-def list_file():
-    """The watch list: one project folder per line, kept per computer so the public rules name none of the owner's projects."""
+def config_dir():
+    """The folder for the owner's per-computer lists, kept outside the install's git copy so removing or moving that copy never takes a list with it."""
     base = os.environ.get("XDG_CONFIG_HOME")
     root = Path(base) if base and os.path.isabs(base) else Path.home() / ".config"
-    return root / "baseline" / "projects"
+    return root / "baseline"
+
+
+def list_file():
+    """The watch list: one project folder per line, kept per computer so the public rules name none of the owner's projects."""
+    return config_dir() / "projects"
 
 
 def _homes():
